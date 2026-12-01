@@ -5,7 +5,8 @@ const i=s.indexOf('async function _docPdfBlob(');const blk=s.slice(i,s.indexOf('
 t('el PDF se arma con la página arriba y vuelve',/window\.scrollTo\(0,0\)/.test(blk)&&/finally\{w\.remove\(\);window\.scrollTo\(sx,sy\);\}/.test(blk));
 const j=s.indexOf('function _recCruceFalta(');const src=s.slice(j,s.indexOf('\nasync function recRegistrarCruce',j));
 const C={movimientos_caja:[{origen_tipo:'cobro_cruce',origen_id:7}]};
-const f=new Function('C','_planoNorm','chEsCheque','r2',src+';return _recCruceFalta;')(C,p=>(p==='formal'||p==='blanco')?'blanco':(p==='informal'||p==='negro')?'negro':p,v=>!!(v&&(v.numero_cheque||v.fecha_vto)),x=>Math.round(x*100)/100);
+const _rcr=r=>{const no=(r&&r.recibo_valores||[]).filter(v=>!!(v&&(v.numero_cheque||v.fecha_vto))||/compensaci/i.test(String(v.metodo_nombre||''))).reduce((t,v)=>t+(parseFloat(v.monto)||0),0);return Math.round(((parseFloat(r&&r.total_cobrado)||0)-no)*100)/100;};
+const f=new Function('C','_planoNorm','chEsCheque','r2','_recCashRecibo',src+';return _recCruceFalta;')(C,p=>(p==='formal'||p==='blanco')?'blanco':(p==='informal'||p==='negro')?'negro':p,v=>!!(v&&(v.numero_cheque||v.fecha_vto)),x=>Math.round(x*100)/100,_rcr);
 const gal={plano:'blanco'},caja={plano:'negro'};
 t('informal al Galicia sin par → falta',f({id:1,plano:'informal',total_cobrado:1000000,recibo_valores:[{monto:1000000}]},gal)===true);
 t('con par registrado → no falta',f({id:7,plano:'informal',total_cobrado:1000000,recibo_valores:[]},gal)===false);

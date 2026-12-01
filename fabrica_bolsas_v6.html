@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-01b</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-01c</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8286,7 +8286,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-01b';   // 01b: ⚡ ingresos extraordinarios (ganancia que no es del giro): tilde en ➕ Movimiento de caja → suman debajo del resultado del mes, al Resultado FINAL (espejo de los gastos extraordinarios). Antes 01a: remito desde pedido — lo entregado de más de un producto que ya está en el pedido sale al precio del pedido, no al de lista (caso García, NC-X-00017/18)
+const APP_BUILD='2026-12-01c';   // 01c: 🔁 recibo con «Compensación con proveedor» (cliente que también es proveedor, ej. Fénix): no entra a caja, cancela lo que le debemos y deja saldo a favor en su cuenta corriente para ir imputando RV. Antes 01b: ⚡ ingresos extraordinarios (ganancia que no es del giro): tilde en ➕ Movimiento de caja → suman debajo del resultado del mes, al Resultado FINAL (espejo de los gastos extraordinarios). Antes 01a: remito desde pedido — lo entregado de más de un producto que ya está en el pedido sale al precio del pedido, no al de lista (caso García, NC-X-00017/18)
 // 06f: 🔗 ESTADO DEL PEDIDO CON EL MISMO PRODUCTO EN DOS LÍNEAS — el stock (por pedido+producto) se sumaba a cada línea: PED-06016 (DAG, 00123 × 400 + 400) daba 2.472 entregados de 2.000 → «cobrado parcial» y desaparecía de la lista de pedidos. Ahora se cuenta una vez por producto (_estadoOperativoPedido y % de avance de _pedidoInfoProduccion). Sin SQL. · 06d (previo):   // 06d: Corrección de $/kg de MP con revaluación — ✎ en la orden de compra revalúa stock y consumos del mes actual (costo real de bobinas/bolsas); lo consumido en meses cerrados no se reescribe: la diferencia entra al Resultado del mes como «Diferencia de precio de MP» (revaluaciones_mp, también registro de cada corrección). Antes 06c: Pago a proveedor — casilla «Aplicar recargo X % por cheques» (tildada si el proveedor cobra recargo; se puede destildar en ese pago). Antes 06b: Órdenes de compra MP — ✎ corregir el $/kg pactado de un renglón (y lo ya recibido de él). Antes 06a: ♻️ VENTA DE SCRAP (documento VS: comprador, kg por tipo, $/kg; ingreso «venta de subproductos» en el Resultado; compensación sin caja contra la factura de MP del mismo proveedor; balance de scrap: extrusión por diferencia = desperdicio vendido − scrap pesado por corte) + 💳 RECARGO % POR PAGO CON CHEQUES (proveedores.recargo_cheques_pct: costo financiero automático al pagar, aviso en Proveedor 360°). Antes 05k:   // 05k: remito formal: al lado del detalle «500 paq x 10 uni» (no las bolsas sueltas). Antes:
 // 05j:   // 05j: remito formal (formato Arialplast): Cantidad en PAQUETES, no en bolsas (REM-00749 Collinet salía 5.000 en vez de 500). Antes:
 // 05i:   // 05i: «Ordenar por reglas» v2 — hacia atrás desde la entrega: corte primero (último inicio, sin adelantar lo que espera bobina), extrusión derivada del corte, 24 h congeladas intactas. Antes 05h: Despacho ve las líneas POR KILO (bobina entera): stock = rollos en stock de la OE del pedido (PED-06160 PALAZZO no aparecía). Antes:
@@ -31878,8 +31878,8 @@ async function _recCruceConciliacion(rec,totValores,fecha){
   const cuenta=(C.cuentas_caja||[]).find(x=>x.id===cuentaId); if(!cuenta)return;
   const recPlano=_planoNorm(rec.plano);
   if(recPlano===(cuenta.plano||'blanco'))return;           // mismo circuito: sin cruce
-  const cheques=_recCtx.valores.filter(v=>(v.numero||v.vto)).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);
-  const cash=r2((parseFloat(totValores)||0)-cheques);      // lo que cae en la cuenta (los cheques van a cartera)
+  const cheques=_recCtx.valores.filter(v=>(v.numero||v.vto)||_recEsMetodoComp(C.metodos_pago.find(m=>m.id===v.metodo_id))).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);
+  const cash=r2((parseFloat(totValores)||0)-cheques);      // lo que cae en la cuenta (los cheques van a cartera; la compensación no es plata)
   if(cash<=0.01)return;
   const conc=_ctaConciliacion(); if(!conc)return;
   const dPlano=cuenta.plano||'blanco';
@@ -31968,6 +31968,18 @@ function renderValoresRecibo(){
             +'<input type="text" placeholder="CUIT/CUIL emisor" value="'+(v.cuit_emisor||'')+'" oninput="updValorRecibo('+i+',\'cuit_emisor\',this.value)">'
             +'</div>'
           :'')
+        :_recEsMetodoComp(metodo)?(()=>{
+          const provs=(C.proveedores||[]).slice().sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||'')));
+          if(!v.proveedor_id){const sug=_recProvDeCliente(_recCtx.cliente,provs);if(sug)v.proveedor_id=sug.id;}
+          const abiertas=(C.compras_gastos||[]).filter(c=>c.proveedor_id===v.proveedor_id&&cgSaldoDoc(c)>0.01).sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha)));
+          return '<label style="font-size:11px;">Le debemos como proveedor a… · contra qué comprobante</label>'
+            +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">'
+            +'<select onchange="updValorRecibo('+i+',\'proveedor_id\',this.value)"><option value="">— proveedor —</option>'
+              +provs.map(p=>'<option value="'+p.id+'"'+(p.id===v.proveedor_id?' selected':'')+'>'+escapeHtml(p.nombre||'')+'</option>').join('')+'</select>'
+            +'<select onchange="updValorRecibo('+i+',\'cg_id\',this.value)"><option value="">A cuenta (sin comprobante)</option>'
+              +abiertas.map(c=>'<option value="'+c.id+'"'+(c.id===v.cg_id?' selected':'')+'>'+escapeHtml(String(c.fecha||'').slice(0,10)+' · '+(c.descripcion||cgCatLabel(c.categoria))+' · saldo '+fmtMoney(cgSaldoDoc(c)))+'</option>').join('')+'</select>'
+            +'</div><div style="font-size:10.5px;color:var(--text3);margin-top:3px;">🔁 No es plata: no entra a caja ni banco. Cancela lo que le debemos y, lo que no imputes a RV/facturas, le queda <b>a favor</b> en su cuenta corriente.</div>';
+        })()
         :esTransf?
           '<label style="font-size:11px;">Detalle (banco, CBU últimos dígitos)</label>'
           +'<input type="text" value="'+(v.detalle||'')+'" oninput="updValorRecibo('+i+',\'detalle\',this.value)">'
@@ -31985,9 +31997,10 @@ function renderValoresRecibo(){
 function updValorRecibo(i,campo,val){
   if(campo==='metodo_id')val=parseInt(val)||null;
   if(campo==='monto')val=parseFloat(val)||0;
-  if(campo==='banco_id')val=parseInt(val)||null;
+  if(campo==='banco_id'||campo==='proveedor_id'||campo==='cg_id')val=parseInt(val)||null;
+  if(campo==='proveedor_id')_recCtx.valores[i].cg_id=null;
   _recCtx.valores[i][campo]=val;
-  if(campo==='metodo_id'||campo==='es_tercero')renderValoresRecibo();
+  if(campo==='metodo_id'||campo==='es_tercero'||campo==='proveedor_id')renderValoresRecibo();
   recalcRecibo();
 }
 
@@ -32232,7 +32245,7 @@ async function guardarRecibo(){
   // Sin cuenta elegida: se confirma antes de escribir, diciendo dónde va a caer.
   // Solo cuando hay plata que cae en cuenta (los cheques van a cartera, no a caja).
   {
-    const _chq=_recCtx.valores.filter(v=>(v.numero||v.vto)).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);
+    const _chq=_recCtx.valores.filter(v=>(v.numero||v.vto)||_recEsMetodoComp(C.metodos_pago.find(m=>m.id===v.metodo_id))).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);
     const _cash=r2(totValores-_chq);
     if(!_recCuentaCobro() && _cash>0.01 &&
        !confirm('No elegiste la cuenta donde cae la plata.\n\nEstos '+fmtMoney(_cash)+' se van a contar en '+_nrecCuentaAsumidaNombre()+', que es la cuenta del circuito '+_planoNorm(_recCtx.plano)+'.\n\n¿Guardo igual?')){
@@ -32299,8 +32312,21 @@ async function guardarRecibo(){
     }
   }
 
+  // 01c: compensaciones → pago al proveedor que NO mueve caja
+  let _compTxt='';
+  for(const v of _recCtx.valores){
+    const m=C.metodos_pago.find(x=>x.id===v.metodo_id);const monto=r2(parseFloat(v.monto)||0);
+    if(!_recEsMetodoComp(m)||monto<=0||!v.proveedor_id)continue;
+    const{error:eP}=await sb.from('pagos_proveedores').insert({fecha,proveedor_id:v.proveedor_id,monto,medio_pago:_recCompMedio(numero),compra_gasto_id:v.cg_id||null,
+      plano:_planoNorm(_recCtx.plano)==='negro'?'negro':'blanco',afecta_caja:false,
+      observaciones:'Compensado con el recibo '+numero+' de '+(_recCtx.cliente.nombre||'')+' (recibo_id '+rec.id+'): se paga con mercadería, no sale plata'});
+    if(eP){_compTxt+=' · ⚠ la compensación con el proveedor no se guardó ('+eP.message+')';continue;}
+    if(v.cg_id){const cg=(C.compras_gastos||[]).find(x=>x.id===v.cg_id);const pag=r2((C.pagos_proveedores||[]).filter(x=>x.compra_gasto_id===v.cg_id).reduce((s,x)=>s+(parseFloat(x.monto)||0),0)+monto);
+      await sb.from('compras_gastos').update({estado_pago:pag>=(parseFloat(cg?.total)||0)-0.01?'pagado':'parcial'}).eq('id',v.cg_id);}
+    _compTxt+=' · 🔁 '+fmtMoney(monto)+' compensados con '+((C.proveedores||[]).find(p=>p.id===v.proveedor_id)?.nombre||'el proveedor');
+  }
   const _favor=r2(aImputar-totImp);
-  msg.style.color='var(--green)';msg.textContent='✓ Recibo '+numero+' emitido'+(_favor>0.01?' · 💳 saldo a favor del cliente: '+fmtMoney(_favor)+' (lo aplicás desde Cuenta corriente)':'');
+  msg.style.color='var(--green)';msg.textContent='✓ Recibo '+numero+' emitido'+_compTxt+(_favor>0.01?' · 💳 saldo a favor del cliente: '+fmtMoney(_favor)+' (lo aplicás desde Cuenta corriente)':'');
   await reload();
   setTimeout(()=>{imprimirRecibo(rec.id);go('cuenta-corriente');try{docEnviar('recibo',rec.id);}catch(e){}},800);
 }
@@ -32530,10 +32556,16 @@ function anularRecibo(id){
     alert('No se puede anular: este recibo tiene cheque(s) que ya se movieron ('+chequesMovidos.map(c=>chEstLbl(c.estado)).join(', ')+').\n\nPrimero rechazá o revertí esos cheques desde la Cartera, y después anulá el recibo.');
     return;
   }
-  const motivo=prompt('Motivo de la anulación del recibo '+(r.numero||'#'+r.id)+':\n(las facturas/RV que pagó vuelven a quedar pendientes)','Error de carga');
+  const _hayComp=(r.recibo_valores||[]).some(_recEsMetodoComp);
+  const motivo=prompt('Motivo de la anulación del recibo '+(r.numero||'#'+r.id)+':\n(las facturas/RV que pagó vuelven a quedar pendientes'+(_hayComp?'; la compensación con el proveedor se deshace y le volvés a deber':'')+')','Error de carga');
   if(motivo===null)return;
   (async()=>{
     await sb.from('movimientos_caja').delete().eq('origen_tipo','cobro_cruce').eq('origen_id',id);
+    // 01c: la compensación con el proveedor se deshace junto con el recibo
+    const comps=(C.pagos_proveedores||[]).filter(p=>p.afecta_caja===false&&p.medio_pago===_recCompMedio(r.numero)&&String(p.observaciones||'').includes('(recibo_id '+id+')'));
+    for(const p of comps){await sb.from('pagos_proveedores').delete().eq('id',p.id);
+      if(p.compra_gasto_id){const cg=(C.compras_gastos||[]).find(x=>x.id===p.compra_gasto_id);const rest=r2((C.pagos_proveedores||[]).filter(x=>x.compra_gasto_id===p.compra_gasto_id&&x.id!==p.id).reduce((s,x)=>s+(parseFloat(x.monto)||0),0));
+        await sb.from('compras_gastos').update({estado_pago:rest>=(parseFloat(cg?.total)||0)-0.01?'pagado':(rest>0?'parcial':'pendiente')}).eq('id',p.compra_gasto_id);}}
     const{error}=await sb.from('recibos').update({estado:'anulado',fecha_anulacion:localDate(),motivo_anulacion:motivo||null}).eq('id',id);
     if(error){toast('Error: '+error.message,'red');return;}
     toast('✓ Recibo anulado','green');
@@ -32548,9 +32580,7 @@ async function _recRecomputarCruce(rec){
   const cuenta=(C.cuentas_caja||[]).find(x=>x.id===rec.cuenta_id);if(!cuenta)return;
   const recPlano=_planoNorm(rec.plano);
   if(recPlano===(cuenta.plano||'blanco'))return; // mismo circuito: sin cruce
-  const vals=rec.recibo_valores||[];
-  const cheq=vals.filter(chEsCheque).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);
-  const cash=r2((parseFloat(rec.total_cobrado)||0)-cheq);
+  const cash=_recCashRecibo(rec);   // 01c: sin cheques ni compensaciones
   if(cash<=0.01)return;
   const conc=_ctaConciliacion();if(!conc)return;
   const dPlano=cuenta.plano||'blanco';
@@ -32563,10 +32593,10 @@ async function _recRecomputarCruce(rec){
 // cruzan de circuito y no tienen su par en CONCILIACIÓN (se cargaron por otro camino o falló el insert).
 // Pura: ¿le falta el registro del cruce? cash = cobrado − cheques (los cheques van a cartera, no cruzan acá).
 function _recCruceFalta(r,cta){if(!r||!cta||r.estado==='anulado')return false;if(_planoNorm(r.plano)===(cta.plano||'blanco'))return false;
-  const cheq=(r.recibo_valores||[]).filter(v=>chEsCheque(v)).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);if(r2((parseFloat(r.total_cobrado)||0)-cheq)<=0.01)return false;
+  if(_recCashRecibo(r)<=0.01)return false;
   return !(C.movimientos_caja||[]).some(m=>m.origen_tipo==='cobro_cruce'&&String(m.origen_id)===String(r.id));}
 async function recRegistrarCruce(id){const r=(C.recibos||[]).find(x=>x.id===id);if(!r)return;const cta=(C.cuentas_caja||[]).find(x=>x.id===r.cuenta_id);if(!cta)return;
-  const cheq=(r.recibo_valores||[]).filter(v=>chEsCheque(v)).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);const cash=r2((parseFloat(r.total_cobrado)||0)-cheq);
+  const cash=_recCashRecibo(r);
   if(!confirm('Recibo '+(r.numero||'')+' ('+_planoNorm(r.plano)+'): '+fmtMoney(cash)+' cayeron en '+(cta.nombre||'')+' ('+(cta.plano||'blanco')+').\n\nSe registra el cruce '+(cta.plano||'blanco')+' → '+_planoNorm(r.plano)+' en CONCILIACIÓN (entra y sale el mismo monto: el saldo de las cuentas no cambia, queda la traza del cruce).\n\n¿Registrar?'))return;
   const res=await _recRecomputarCruce(r);if(res&&res.error){toast('No se pudo: '+res.error.message,'red');return;}
   toast('✓ Cruce registrado','green');await reload();renderRecibos();}
@@ -88233,9 +88263,7 @@ function ccMovimientosUnificados(){
     out.push({key:'m'+m.id,raw:m,fecha:m.fecha,tipo:m.tipo,cuenta_id:m.cuenta_id,cuenta_destino_id:m.cuenta_destino_id,monto:parseFloat(m.monto)||0,concepto:m.concepto||'',conciliado:!!m.conciliado,fecha_conciliacion:m.fecha_conciliacion||null,origen:'manual',origen_id:m.id,editable:true,sinCuenta:false});
   });
   (C.recibos||[]).forEach(r=>{
-    const vals=r.recibo_valores||[];
-    const cheq=vals.filter(chEsCheque).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);
-    const monto=r2((parseFloat(r.total_cobrado)||0)-cheq); // solo efectivo/transferencia entra ya; el cheque entra al acreditarse
+    const monto=_recCashRecibo(r); // solo efectivo/transferencia entra ya; el cheque entra al acreditarse; la compensación (01c) no es plata
     if(monto<=0.01)return;
     // Fallback de cuenta por PLANO del recibo (no la global, que puede ser negra).
     const _recPl=_planoNorm(r.plano);
@@ -89766,6 +89794,7 @@ function _recValoresParaGuardar(valores,metodos,bancos,reciboId,fecha){
     const n='Valor '+(i+1)+' ('+fmtMoney(r2(v.monto))+')';
     if(!m)return{error:n+': elegí el método de pago (efectivo, transferencia, cheque…).'};
     const esCh=_recEsMetodoCheque(m);
+    if(_recEsMetodoComp(m)&&!v.proveedor_id)return{error:n+': elegí con qué proveedor se compensa.'};
     if(esCh&&!String(v.numero||'').trim())return{error:n+': falta el número del cheque.'};
     if(esCh&&!v.vto)return{error:n+': falta la fecha de vencimiento del cheque (sin ella la cartera y el descuento calculan mal).'};
     const row={
@@ -89778,6 +89807,7 @@ function _recValoresParaGuardar(valores,metodos,bancos,reciboId,fecha){
       fecha_vto:esCh?v.vto:null,detalle:v.detalle||null
     };
     if(!esCh){row.estado='acreditado';row.fecha_acreditacion=fecha;}
+    if(_recEsMetodoComp(m)){row.estado='compensado';row.fecha_acreditacion=fecha;row.detalle='Compensación con su cuenta de proveedor (prov. id '+v.proveedor_id+')'+(v.detalle?' · '+v.detalle:'');}
     rows.push(row);
   }
   return{rows};
@@ -89857,6 +89887,23 @@ async function _valRegularizarAplicar(){
 // ==================== CARTERA DE CHEQUES DE TERCEROS ====================
 let CH={filtro:'en_cartera'};
 function chEsCheque(v){return !!(v&&(v.numero_cheque||v.fecha_vto));}
+// ===== 🔁 COMPENSACIÓN CON LA CUENTA DE PROVEEDOR (01c) =====
+// German 01/12: Codagnone (PAPELERA FENIX) le prestó un servicio por $1.260.005,54 y se lo paga con mercadería:
+// «que en su cuenta corriente le quede todo el monto a favor y luego voy restando los RV». Un valor de recibo con
+// método «Compensación…» NO es plata: no entra a caja/banco ni cruza de circuito; en su lugar cancela lo que le
+// debemos como proveedor (pagos_proveedores con afecta_caja=false, igual que la venta de scrap compensada).
+// Lo que no se imputa a RV/facturas queda como saldo a favor del cliente y se aplica con 💵 Imputar.
+function _recEsMetodoComp(m){return !!(m&&/compensaci/i.test(String(m.nombre||m.metodo_nombre||'')));}
+function _recValNoCaja(v){return chEsCheque(v)||_recEsMetodoComp(v);}
+// Pura: lo que el recibo mete en caja/banco hoy = cobrado − cheques − compensaciones.
+function _recCashRecibo(r){const no=(r&&r.recibo_valores||[]).filter(_recValNoCaja).reduce((s,v)=>s+(parseFloat(v.monto)||0),0);return r2((parseFloat(r&&r.total_cobrado)||0)-no);}
+function _recCompMedio(numero){return 'Compensación recibo '+(numero||'');}
+// Pura: proveedor sugerido para un cliente (mismo nombre: «PAPELERA FENIX» → «PAPELERA FENIX COMPRAS»).
+function _recProvDeCliente(cli,provs){
+  const n=String(cli&&(cli.nombre||cli.razon_social)||'').trim().toUpperCase();if(!n)return null;
+  const L=provs||[];
+  return L.find(p=>String(p.nombre||'').trim().toUpperCase()===n)||L.find(p=>String(p.nombre||'').toUpperCase().startsWith(n))||null;
+}
 function chCheques(){
   const out=[];
   (C.recibos||[]).forEach(r=>{
