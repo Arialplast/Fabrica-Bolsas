@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-01a</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-01b</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8286,7 +8286,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-01a';   // 01a: remito desde pedido — lo entregado de más de un producto que ya está en el pedido sale al precio del pedido, no al de lista (caso García, NC-X-00017/18)
+const APP_BUILD='2026-12-01b';   // 01b: ⚡ ingresos extraordinarios (ganancia que no es del giro): tilde en ➕ Movimiento de caja → suman debajo del resultado del mes, al Resultado FINAL (espejo de los gastos extraordinarios). Antes 01a: remito desde pedido — lo entregado de más de un producto que ya está en el pedido sale al precio del pedido, no al de lista (caso García, NC-X-00017/18)
 // 06f: 🔗 ESTADO DEL PEDIDO CON EL MISMO PRODUCTO EN DOS LÍNEAS — el stock (por pedido+producto) se sumaba a cada línea: PED-06016 (DAG, 00123 × 400 + 400) daba 2.472 entregados de 2.000 → «cobrado parcial» y desaparecía de la lista de pedidos. Ahora se cuenta una vez por producto (_estadoOperativoPedido y % de avance de _pedidoInfoProduccion). Sin SQL. · 06d (previo):   // 06d: Corrección de $/kg de MP con revaluación — ✎ en la orden de compra revalúa stock y consumos del mes actual (costo real de bobinas/bolsas); lo consumido en meses cerrados no se reescribe: la diferencia entra al Resultado del mes como «Diferencia de precio de MP» (revaluaciones_mp, también registro de cada corrección). Antes 06c: Pago a proveedor — casilla «Aplicar recargo X % por cheques» (tildada si el proveedor cobra recargo; se puede destildar en ese pago). Antes 06b: Órdenes de compra MP — ✎ corregir el $/kg pactado de un renglón (y lo ya recibido de él). Antes 06a: ♻️ VENTA DE SCRAP (documento VS: comprador, kg por tipo, $/kg; ingreso «venta de subproductos» en el Resultado; compensación sin caja contra la factura de MP del mismo proveedor; balance de scrap: extrusión por diferencia = desperdicio vendido − scrap pesado por corte) + 💳 RECARGO % POR PAGO CON CHEQUES (proveedores.recargo_cheques_pct: costo financiero automático al pagar, aviso en Proveedor 360°). Antes 05k:   // 05k: remito formal: al lado del detalle «500 paq x 10 uni» (no las bolsas sueltas). Antes:
 // 05j:   // 05j: remito formal (formato Arialplast): Cantidad en PAQUETES, no en bolsas (REM-00749 Collinet salía 5.000 en vez de 500). Antes:
 // 05i:   // 05i: «Ordenar por reglas» v2 — hacia atrás desde la entrega: corte primero (último inicio, sin adelantar lo que espera bobina), extrusión derivada del corte, 24 h congeladas intactas. Antes 05h: Despacho ve las líneas POR KILO (bobina entera): stock = rollos en stock de la OE del pedido (PED-06160 PALAZZO no aparecía). Antes:
@@ -52006,16 +52006,32 @@ function _rmExtraDelMes(ini,fin,lista){
   return{total,docs};
 }
 
-function _rmExtraHtml(ex,resultado,filaCasc){
-  if(!ex||!(ex.total>0))return '';
-  const fin=r2(resultado-ex.total);
+// 01b — INGRESOS EXTRAORDINARIOS (German 01/12: «ganancia pero no del giro», $1.260.005,54 en nov).
+// Espejo de los gastos extraordinarios: no inflan el resultado ordinario (que mide si la fábrica gana
+// operando) pero suman al Resultado FINAL. Se marcan en el movimiento de caja (➕ Movimiento → tilde
+// «ganancia extraordinaria»), que deja «[EXTRAORDINARIO]» en las notas. Derivado del documento (P1).
+// No cuentan: transferencias, préstamos, ventas de bienes de uso ni cobros de clientes (no llevan la marca).
+function _mcEsIngExtra(m){
+  return !!m&&m.tipo==='ingreso'&&/\[EXTRAORDINARIO\]/.test(String(m.notas||'')+' '+String(m.concepto||''));
+}
+function _rmIngExtraDelMes(ini,fin,lista){
+  const docs=(lista||C.movimientos_caja||[]).filter(m=>m.fecha&&String(m.fecha)>=ini&&String(m.fecha)<=fin&&_mcEsIngExtra(m));
+  const total=r2(docs.reduce((s,m)=>s+(parseFloat(m.monto)||0),0));
+  return{total,docs};
+}
+function _rmExtraHtml(ex,resultado,filaCasc,ing){
+  const gx=ex&&ex.total>0?ex.total:0, ix=ing&&ing.total>0?ing.total:0;
+  if(!(gx>0)&&!(ix>0))return '';
+  const fin=r2(resultado-gx+ix);
   const col=fin>=0?'var(--green)':'var(--red)';
   const det=ex.docs.map(c=>{
     const prov=(C.proveedores||[]).find(p=>p.id===c.proveedor_id);
     return escapeHtml(String(c.descripcion||(prov?prov.nombre:'')||'sin descripción').slice(0,70))+(c.comprobante_numero?' · '+escapeHtml(String(c.comprobante_numero)):'');
   }).join(' · ');
+  const detI=ix>0?ing.docs.map(m=>escapeHtml(String(m.concepto||'sin concepto').slice(0,70))).join(' · '):'';
   return '<div style="margin-top:12px;border-top:2px dashed var(--border);padding-top:4px;">'
-    +filaCasc('⚡ Extraordinarios',ex.total,'−',ex.docs.length+' gasto'+(ex.docs.length===1?'':'s')+' fuera de lo normal (neto, sin IVA ni percepciones, que se recuperan): '+det+'. No se cuentan en el resultado del mes ni en el equilibrio, pero la plata se perdió igual.','#ec4899')
+    +(ix>0?filaCasc('⚡ Ingresos extraordinarios',ix,'+',ing.docs.length+' ingreso'+(ing.docs.length===1?'':'s')+' que no son del giro: '+detI+'. No se cuentan en el resultado del mes ni en el equilibrio, pero la plata entró.','#22c55e'):'')
+    +(!(gx>0)?'':filaCasc('⚡ Extraordinarios',ex.total,'−',ex.docs.length+' gasto'+(ex.docs.length===1?'':'s')+' fuera de lo normal (neto, sin IVA ni percepciones, que se recuperan): '+det+'. No se cuentan en el resultado del mes ni en el equilibrio, pero la plata se perdió igual.','#ec4899'))
     +'<div style="display:flex;align-items:baseline;gap:10px;padding:10px 0 2px;">'
       +'<div style="width:22px;text-align:center;font-size:16px;font-weight:900;color:'+col+';">=</div>'
       +'<div style="flex:1;"><div style="font-size:13px;font-weight:800;">Resultado FINAL del mes</div><div style="font-size:11px;color:var(--text3);">con los extraordinarios adentro</div></div>'
@@ -52178,6 +52194,7 @@ async function renderResultadoMes(){
   //     Los EXTRAORDINARIOS (⚡ 13c) tampoco: van debajo del resultado del mes.
   const opMes=(ini,fin,vig)=>_cgResDocs().filter(c=>c.afecta_resultado&&c.fecha&&String(c.fecha)>=ini&&String(c.fecha)<=fin&&!_comprasEsDeFijo(c,vig)&&!_rmEsExtra(c));
   const extraCalcA=_rmExtraDelMes(iniStr,finStr);
+  const ingExtraCalcA=_rmIngExtraDelMes(iniStr,finStr);
   const extraA=extraCalcA.total;
   const gastosOpDocsA=opMes(iniStr,finStr,vigA);
   const gastosOpA=r2(gastosOpDocsA.reduce((s,c)=>s+cgCostoResultado(c),0));
@@ -52325,7 +52342,7 @@ async function renderResultadoMes(){
       +'<div style="font-family:monospace;font-size:28px;font-weight:900;color:'+colRes+';">'+(resultadoA<0?'−':'')+'$'+Math.abs(resultadoA).toLocaleString('es-AR')+'</div>'
     +'</div>'
     +'<div style="text-align:right;font-size:11px;color:var(--text3);">'+rB.label+': '+(resultadoB<0?'−':'')+'$'+Math.abs(resultadoB).toLocaleString('es-AR')+(typeof deltaBadge==='function'?deltaBadge(resultadoA,resultadoB,false):'')+'</div>'
-    +_rmExtraHtml(extraCalcA,resultadoA,filaCasc)
+    +_rmExtraHtml(extraCalcA,resultadoA,filaCasc,ingExtraCalcA)
   +'</div>';
   html+='</div>';
 
@@ -88713,7 +88730,7 @@ function ccMovForm(m,tipoIni){
    '<div class="modal-overlay" id="cc-modal"><div class="modal-card" style="max-width:460px;">'
    +'<div class="modal-title">'+(m?'✎ Editar movimiento':(esTransf?'↔ Transferir entre cuentas':'➕ Nuevo movimiento'))+'</div>'
    +'<input type="hidden" id="mc-id" value="'+(m?.id||'')+'">'
-   +'<div class="fg"><label>Tipo</label><select id="mc-tipo" onchange="document.getElementById(\'mc-destfg\').style.display=this.value===\'transferencia\'?\'block\':\'none\';var l=document.getElementById(\'mc-ctalbl\');if(l)l.textContent=this.value===\'transferencia\'?\'Cuenta origen (de dónde sale)\':\'Cuenta\';" style="width:100%">'
+   +'<div class="fg"><label>Tipo</label><select id="mc-tipo" onchange="document.getElementById(\'mc-destfg\').style.display=this.value===\'transferencia\'?\'block\':\'none\';var xf=document.getElementById(\'mc-extrafg\');if(xf)xf.style.display=this.value===\'ingreso\'?\'flex\':\'none\';var l=document.getElementById(\'mc-ctalbl\');if(l)l.textContent=this.value===\'transferencia\'?\'Cuenta origen (de dónde sale)\':\'Cuenta\';" style="width:100%">'
      +'<option value="ingreso"'+(tini==='ingreso'?' selected':'')+'>Ingreso (entra plata)</option>'
      +'<option value="egreso"'+(tini==='egreso'?' selected':'')+'>Egreso (sale plata)</option>'
      +'<option value="transferencia"'+(tini==='transferencia'?' selected':'')+'>Transferencia / compensación (entre cuentas)</option>'
@@ -88729,6 +88746,7 @@ function ccMovForm(m,tipoIni){
      +'<div class="fg"><label>Monto $</label><input id="mc-monto" type="number" step="0.01" value="'+(m?.monto||'')+'" style="width:100%"></div>'
      +'<div class="fg"><label>Concepto</label><input id="mc-concepto" type="text" value="'+String(m?.concepto||(esTransf?'Transferencia entre cuentas':'')).replace(/"/g,'&quot;')+'" style="width:100%"></div>'
    +'</div>'
+   +'<label id="mc-extrafg" style="display:'+(tini==='ingreso'?'flex':'none')+';gap:8px;align-items:flex-start;margin-top:8px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mc-extra"'+(_mcEsIngExtra(m)?' checked':'')+' style="margin-top:2px;"><span><b>⚡ Ganancia extraordinaria</b> (no es del giro: devolución, indemnización, reintegro…). Suma al <b>Resultado FINAL</b> del mes, debajo del resultado de la fábrica. No tildar en préstamos, aportes, ventas de bienes de uso ni cobros de clientes.</span></label>'
    +'<div style="font-size:10px;color:var(--text3);margin-top:2px;">En ajuste podés poner monto negativo para restar. Una transferencia entre planos distintos es una compensación blanco↔negro.</div>'
    +'<div class="btn-grp" style="margin-top:1rem;"><button class="btn btn-sm" onclick="ccMovGuardar()">💾 Guardar</button>'+(m?'<button class="btn btn-sm btn-del" onclick="ccMovBorrar('+m.id+')">🗑 Borrar</button>':'')+'<button class="btn btn-sm" onclick="document.getElementById(\'cc-modal\').remove()">Cancelar</button><span id="mc-msg" style="font-size:11px;margin-left:8px;"></span></div>'
    +'</div></div>');
@@ -88748,6 +88766,13 @@ function ccMovGuardar(){
     row.cuenta_destino_id=dest;
     if(!row.concepto)row.concepto='Transferencia';
   }else row.cuenta_destino_id=null;
+  { // 01b: marca de ganancia extraordinaria en las notas (sólo ingresos)
+    const prev=id?((C.movimientos_caja||[]).find(x=>x.id===parseInt(id))?.notas||''):'';
+    const base=String(prev).replace(/\s*\[EXTRAORDINARIO\]\s*/g,' ').trim();
+    const ext=tipo==='ingreso'&&!!document.getElementById('mc-extra')?.checked;
+    const notas=ext?(base?base+' ':'')+'[EXTRAORDINARIO]':base;
+    if(id||notas)row.notas=notas||null;
+  }
   (async()=>{
     let error;
     if(id){({error}=await sb.from('movimientos_caja').update(row).eq('id',parseInt(id)));}
