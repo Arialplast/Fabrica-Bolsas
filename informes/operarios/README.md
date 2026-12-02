@@ -65,6 +65,11 @@ aparece. «turno» = horario real que fichó (ej. «22 a 06 (noche)»).
 - **Sábado** (6 h): no se promedia por día; se usan totales y «por jornada» (9 h; 8 h la noche de
   extrusión; 12 h los turnos largos de corte).
 - Cambio de bobina: comparar cuánto tarda cada uno (típico de Celia ~5,5 min).
+- **Paradas largas de corte**: `calc` imprime, al lado de cada una, el motivo que anotaron en la estación
+  (`paradas_motivos`) y cuántas quedaron sin explicar; la hoja de cada cortador trae la tabla «Paradas largas y lo que
+  se anotó». Sin motivo o «Otro» = **sin explicar** (la estación no pide detalle en «Otro»): decirlo en el texto.
+  Si lo anotó otra persona, la tabla dice «lo anotó X». Escribir el motivo tal cual («anotaste: rotura o ajuste de
+  máquina»), sin darlo por bueno ni justificar: si el motivo no alcanza, «preguntar qué pasó».
 - Órdenes con bobinas de metros cargados a mano (anteriores al cuentametros) «no se comparan».
 - Avisos de peso: fina = bajar velocidad, gruesa = subirla. «Ahora lo corrijo» sin cambio de velocidad
   cuenta como no corregido. «Corregí con el tornillo» no se puede verificar con los datos.
@@ -89,6 +94,9 @@ hay que arreglar `calc_corte.cjs` / `sql/datos.sql` (el cierre usa la tabla `cor
 sin ella, OC-1053017 daba «sobran 780» cuando sobraban 122).
 
 ## Cómo se mide (resumen)
+
+- Motivo de una parada larga: la fila de `paradas_motivos` (área corte) de la misma cortadora cuyo inicio cae en la
+  parada (± 2 min) o que se superpone con ella (misma regla que `_parMotivoDe` del MES).
 
 - Corte: mismas reglas que «Corte en vivo» del MES (`fabrica_bolsas_v6.html`). Cortando = tiempo con
   golpes (pausas < 3 min cuentan). Parada «cambio de bobina» = se escaneó una bobina en esa cortadora
