@@ -1,4 +1,4 @@
--- Bobinas cargadas, órdenes, restos de bobina pasados de pista (corte_restos), fichajes, bobinas pesadas y minutos con film del cuentametros (produciendo = seg_prod del PLC ≥ 30 s en el minuto; antes «más de 5 pulsos» contaba como parada el film pesado que corre a ~5 pulsos/min).
+-- Bobinas cargadas, órdenes, motivos de parada que anotan en la estación (paradas_motivos, corte), restos de bobina pasados de pista (corte_restos), fichajes, bobinas pesadas y minutos con film del cuentametros (produciendo = seg_prod del PLC ≥ 30 s en el minuto; antes «más de 5 pulsos» contaba como parada el film pesado que corre a ~5 pulsos/min).
 -- Reemplazar __DESDE__ y __HASTA__ (timestamptz).
 with m as (select grupo, ts, odo_film - lag(odo_film) over (partition by grupo order by ts) dm, seg_prod - lag(seg_prod) over (partition by grupo order by ts) dp, ts - lag(ts) over (partition by grupo order by ts) gp
            from plc_minutos where ts >= '__DESDE__' and ts < '__HASTA__')
@@ -11,6 +11,7 @@ select json_build_object(
   from ordenes_corte oc join productos p on p.id=oc.producto_id where oc.id in (select orden_corte_id from orden_corte_bobinas where fecha_asignacion >= timestamptz '__DESDE__' - interval '5 days' and fecha_asignacion < '__HASTA__')),
 'restos',(select json_agg(r order by r.id) from corte_restos r where r.orden_corte_id in (select orden_corte_id from orden_corte_bobinas where fecha_asignacion >= timestamptz '__DESDE__' - interval '5 days' and fecha_asignacion < '__HASTA__')),
 'fich',(select json_agg(json_build_object('empleado_id',empleado_id,'fecha',fecha,'hora',hora,'tipo',tipo) order by fecha,hora) from fichajes where fecha >= (timestamptz '__DESDE__')::date - 1 and fecha <= (timestamptz '__HASTA__')::date),
+'mot',(select coalesce(json_agg(json_build_object('maq',maquina_id,'desde',desde,'hasta',hasta,'min',minutos,'motivo',motivo,'nota',nota) order by desde),'[]'::json) from paradas_motivos where area='corte' and desde >= timestamptz '__DESDE__' - interval '1 day' and desde < '__HASTA__'),
 'emp',(select json_agg(json_build_object('id',id,'apellido_nombre',apellido_nombre)) from empleados),
 'bob',(select json_agg(json_build_object('id',bp.id,'nro',bp.numero_bobina,'ext',bp.extrusora_id,'op',bp.operario,'ca',bp.created_at,'m',bp.metros_reales,'kg',bp.kg_reales,'err',bp.error_pct,'cal',bp.estado_calidad,'anul',bp.anulada,'resp',(select count(*) from plc_respuestas r where r.bobina_id=bp.id)) order by bp.extrusora_id,bp.created_at)
   from bobinas_producidas bp where bp.created_at >= '__DESDE__' and bp.created_at < '__HASTA__'),

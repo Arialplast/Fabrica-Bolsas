@@ -31,6 +31,22 @@ def prod_corto(p):
 
 
 # ---------------- períodos ----------------
+def motivo_txt(l, nombre):
+    """Motivo anotado en la estación para una parada larga de corte -> (texto, explicada).
+    «Otro» no explica nada (la estación no pide detalle). Si lo anotó otra persona, se dice quién."""
+    if 'motivo' not in l: return ('sin dato', True)   # datos viejos, sin la tabla de motivos
+    m = l.get('motivo')
+    if not m: return ('Sin motivo anotado', False)
+    q = l.get('quien') or ''
+    ape = nombre.split()[-1].upper()
+    otro = f" (lo anotó {q.split()[1].capitalize() if len(q.split()) > 1 else q.title()})" if q and ape not in q.upper() else ''
+    return (('«Otro», sin detalle' if m == 'Otro' else m) + otro, m != 'Otro')
+
+
+def sin_explicar(rs, nombre):
+    return sum(1 for r in rs if not r.get('excl') for l in r.get('largas', []) if not motivo_txt(l, nombre)[1])
+
+
 def periodos(tipo, fecha):
     """Devuelve lista [(clave, etiqueta, desde, hasta)] — el primero es el período del informe."""
     hoy = datetime.now(L).date()
@@ -152,9 +168,11 @@ def calc(args):
             t = dt(r['a'])
             extra = f" EXCLUIDO: {r['excl']}" if r['excl'] else ''
             if x['area'] == 'Corte':
-                print(f"    {DIAS[t.weekday()]} {t.strftime('%d/%m %H:%M')} fich {hm(r['fich'])} cort {hm(r['cort'])} cambios {r['cbN']} largas {r['largas']} entrar/salir {hm(r['arr'])}/{hm(r['cie'])} golpes {r['golpes']} mano {r['mano']} sinEsc {r['sinEsc']}{extra}")
+                print(f"    {DIAS[t.weekday()]} {t.strftime('%d/%m %H:%M')} fich {hm(r['fich'])} cort {hm(r['cort'])} cambios {r['cbN']} largas {[(l['a'], l['z'], l['min'], 'C' + str(l.get('maq')), motivo_txt(l, x['nombre'])[0]) for l in r['largas']]} entrar/salir {hm(r['arr'])}/{hm(r['cie'])} golpes {r['golpes']} mano {r['mano']} sinEsc {r['sinEsc']}{extra}")
             else:
                 print(f"    {DIAS[t.weekday()]} {t.strftime('%d/%m %H:%M')} fich {hm(r['fich'])} maq {r['maq']} arranque {r['arr']} bobinas {r['n']} finas {r['fino']} gruesas {r['grueso']} sin corregir {r['nocorr_l']} rechazos {r['rech_l']}{extra}")
+        if x['area'] == 'Corte':
+            print(f"    paradas largas sin explicar (sin motivo o «Otro»): {sin_explicar(x['turnos'], x['nombre'])} de {sum(len(r['largas']) for r in x['turnos'] if not r.get('excl'))}")
         for c in x.get('cierres', []):
             if c.get('sinPlc'): print(f"    OC {c['n']} no se compara: {c['sinPlc']} de {c['nb']} bobinas sin metros del PLC"); continue
             print(f"    OC {c['n']} {c['prod'][:30]} {'faltan' if c['faltan']>0 else 'sobran'} {abs(round(c['faltan']))} ({abs(c['pct'])*100:.1f}%) golpes {c['dif'] and round(c['dif']*100,1)}% expl: {c['expl']}")
@@ -230,6 +248,21 @@ def render(args):
         return ('<h3>Arranque de máquinas (calentamiento, no cuenta como parada)</h3><div class="tw"><table class="t sm"><tr><th>Día · máquina</th><th>Empezó a producir</th><th>Después de fichar</th></tr>'
                 + ''.join(filas) + '</table></div>')
 
+    def largas_html(rs, nombre):
+        ls = [(r, l) for r in rs if not r.get('excl') for l in r.get('largas', [])]
+        if not ls: return ''
+        if dia:
+            filas = []
+            for r, l in ls:
+                t, ok = motivo_txt(l, nombre)
+                filas.append(f"<tr><th>{l['a']}–{l['z']}</th><td>C{l.get('maq', '?')}</td><td>{l['min']} min</td><td class='l{'' if ok else ' bad'}'>{esc(t)}</td></tr>")
+            return ('<h3>Paradas largas y lo que se anotó en la estación</h3><div class="tw"><table class="t sm"><tr><th>Parada</th><th>Cortadora</th><th>Duró</th><th class="l">Motivo anotado</th></tr>'
+                    + ''.join(filas) + '</table></div>')
+        cnt = collections.Counter(motivo_txt(l, nombre)[0].split(' (lo anotó')[0] for r, l in ls)
+        sx = sin_explicar(rs, nombre)
+        return (f'<h3>Paradas largas: lo que se anotó en la estación</h3><p class="nota">{len(ls)} paradas largas, <b>{sx} sin explicar</b> (sin motivo o «Otro»). '
+                + ' · '.join(f'{esc(k)}: {v}' for k, v in cnt.most_common()) + '</p>')
+
     def cierres_html(cs):
         if not cs: return ''
         rows = []
@@ -276,7 +309,7 @@ def render(args):
                    cmp_row(e, 'Golpes por hora cortando', lambda w: w['golpes']/(w['cort']/60), lambda v: n(v), 'up'),
                    cmp_row(e, 'Bobinas cargadas a mano', lambda w: w['mano'] if w.get('hayOrigen') else None, lambda v: n(v), 'down'),
                    cmp_row(e, 'Bobinas cortadas sin escanear', lambda w: w['sinEsc'] if w.get('hayOrigen') else None, lambda v: n(v), 'down')]
-            extra = cierres_html(x.get('cierres', []))
+            extra = largas_html(x['turnos'], x['nombre']) + cierres_html(x.get('cierres', []))
         else:
             tiles = [tile('Horas fichadas', n(w.get('fich', 0)/60, 1) + ' h', f"{int(w.get('dias',0))} turno(s)" + (' con sábado' if w.get('sab') else ''), ('', '')),
                      tile('Máquinas produciendo', pct(w['film']/w['pos']) if w.get('pos') else '—', 'sin contar el arranque', delta(e, lambda w: w['film']/w['pos'], 'up', pct)),
@@ -328,7 +361,7 @@ def render(args):
                 ci = sum(1 for c in cs if abs(c['pct']) <= 0.01); fa = [c for c in cs if c['pct'] > 0.01]; so = [c for c in cs if c['pct'] < -0.01]
                 rows.append(f"<tr><th>{esc(M['emp'][e]['nombre'])}</th><td>{n(w['fich']/60,1)} h</td><td class='{d(lambda w:w['cort']/w['fich'],'up')}'>{pct(w['cort']/w['fich'])}</td>"
                             f"<td class='{d(lambda w:w['pj'],'down')}'>{hm(w['pj'])}<span class='j'> /{n(w['ref'])} h</span></td><td>{int(w['cbN'])} · <span class='{d(lambda w:w['cbMed'],'down')}'>{n(w['cbMed'] or 0,1)} min</span></td>"
-                            f"<td>{int(w['ocN'])} · {hm(w['ocT'])}</td><td class='{d(lambda w:w['nLarga'],'down')}'>{int(w['nLarga'])} · {hm(w['larga'])}</td><td>{hm(w['arr']+w['cie']+w['sinG'])}</td><td>{n(w['golpes'])}</td>"
+                            f"<td>{int(w['ocN'])} · {hm(w['ocT'])}</td><td class='{d(lambda w:w['nLarga'],'down')}'>{int(w['nLarga'])} · {hm(w['larga'])}{(lambda sx: f"<span class='j'><br>{sx} sin explicar</span>" if sx else '')(sin_explicar(M['emp'][e]['turnos'], M['emp'][e]['nombre']))}</td><td>{hm(w['arr']+w['cie']+w['sinG'])}</td><td>{n(w['golpes'])}</td>"
                             f"<td>{len(cs)}: {ci} justas · {len(fa)} faltan ({n(sum(c['faltan'] for c in fa))}) · {len(so)} sobran ({n(-sum(c['faltan'] for c in so))})</td></tr>")
             else:
                 rows.append(f"<tr><th>{esc(M['emp'][e]['nombre'])}</th><td>{n(w['fich']/60,1)} h</td><td class='{d(lambda w:w['film']/w['pos'],'up')}'>{pct(w['film']/w['pos']) if w['pos'] else '—'}</td>"
