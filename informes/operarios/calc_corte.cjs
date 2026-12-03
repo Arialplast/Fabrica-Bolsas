@@ -40,6 +40,13 @@ const ocsR=_cvvOCs(tandas,cargas,ocs);const ocPor={};ocsR.forEach(o=>ocPor[o.id]
 const fins=tandas.map(t=>t.tf).sort((x,y)=>x-y);const huecos=[];
 for(let i=1;i<fins.length;i++)if(fins[i]-fins[i-1]>3*3600000)huecos.push([fins[i-1],fins[i]]);
 const hhmm=t=>new Date(t).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Argentina/Buenos_Aires'});
+// motivos que anotan en la estación (paradas_motivos, corte): el de la misma cortadora cuyo inicio cae en la parada (± 2 min)
+// o que se superpone con ella; misma regla que _parMotivoDe del MES. «nota» = «estación · NOMBRE» (quién estaba logueado).
+if(D.mot===undefined)console.error('AVISO: datos.json sin motivos de parada (correr sql/datos.sql actualizado)');
+const MOT=(D.mot||[]).map(r=>Object.assign({ta:new Date(r.desde).getTime(),tz:r.hasta?new Date(r.hasta).getTime():null},r));
+const motivoDe=(maq,a,z)=>{const mia=r=>String(r.maq)===String(maq);
+  const r=MOT.find(r=>mia(r)&&r.ta>=a-120000&&r.ta<=z+60000)||MOT.find(r=>mia(r)&&r.tz&&r.ta<=z+60000&&r.tz>=a+120000);
+  if(!r)return null;const q=(r.nota||'').split('·')[1];return {motivo:r.motivo,quien:q?q.trim():null};};
 const out=[];const corteDesde=new Date(CFG.corte_desde).getTime();
 for(const e of Object.keys(CFG.cortadores)){(turnos[e]||[]).forEach(([ta,tz])=>{if(ta<DESDE||ta>=HASTA)return;
   const O=_cvvOperarios(tandas,cargas,{[e]:[[ta,tz]]},ta-1,tz+1).find(x=>x.emp===e);
@@ -69,7 +76,7 @@ for(const e of Object.keys(CFG.cortadores)){(turnos[e]||[]).forEach(([ta,tz])=>{
     sinEsc:conOrigen?cs.filter(esSinEsc).length:null,
     cbN:P.filter(p=>p.cambio&&!p.larga).length,cbT:P.filter(p=>p.cambio&&!p.larga).reduce((s,p)=>s+p.min,0),cbL:P.filter(p=>p.cambio&&!p.larga).map(p=>p.min),
     ocN:P.filter(p=>!p.cambio&&!p.larga).length,ocT:P.filter(p=>!p.cambio&&!p.larga).reduce((s,p)=>s+p.min,0),
-    largas:O?O.largas.filter(l=>!(l.z-l.a-justOv(l.a,l.z)<=CVV_LARGA_MIN*60000)).map(l=>({a:hhmm(l.a),z:hhmm(l.z),min:Math.round((l.z-l.a-justOv(l.a,l.z))/60000)})):[]});
+    largas:O?O.largas.filter(l=>!(l.z-l.a-justOv(l.a,l.z)<=CVV_LARGA_MIN*60000)).map(l=>{const m=D.mot===undefined?undefined:motivoDe(l.maq,l.a,l.z);return {a:hhmm(l.a),z:hhmm(l.z),min:Math.round((l.z-l.a-justOv(l.a,l.z))/60000),maq:l.maq,motivo:m===undefined?undefined:(m&&m.motivo),quien:m?m.quien:null};}):[]});
   // parada justificada de una cortadora (ajustes.json, maq «C1»/«C2»): el tiempo sin golpes dentro de la ventana
   // no es del operario: se saca del fichado y de las paradas (como salida_tope), así el % cortando y golpes/h no se inflan
   const r=out[out.length-1];
