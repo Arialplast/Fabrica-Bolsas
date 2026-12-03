@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-01c</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-03a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -3724,6 +3724,15 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
             <div class="fg"><label>Confirmar clave</label><input id="adm-new-prodkey2" type="password" placeholder="Repetir clave"></div>
           </div>
           <div class="btn-grp"><button class="btn btn-primary btn-sm" onclick="cambiarClaveProduccion()">Cambiar clave</button><span id="msg-adm-prodkey" style="font-size:12px;"></span></div>
+        </div>
+        <div class="fp">
+          <div class="fp-t">🔑 Clave de encargado de corte</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:10px;">Sólo para el encargado (Guaraz). En el panel de corte permite cortar una OC en una cortadora que no tiene asignada (C1 ↔ C2) y pasar un resto de bobina de una cortadora a otra. Cada uso queda escrito en la OC. La clave admin también sirve. Actual: <b id="adm-enckey-show">—</b></div>
+          <div class="fgrid">
+            <div class="fg"><label>Nueva clave encargado</label><input id="adm-new-enckey" type="password" placeholder="Nueva clave"></div>
+            <div class="fg"><label>Confirmar clave</label><input id="adm-new-enckey2" type="password" placeholder="Repetir clave"></div>
+          </div>
+          <div class="btn-grp"><button class="btn btn-primary btn-sm" onclick="cambiarClaveEncargado()">Cambiar clave</button><span id="msg-adm-enckey" style="font-size:12px;"></span></div>
         </div>
         <div class="fp">
           <div class="fp-t">🧾 Datos fiscales de la empresa</div>
@@ -7817,6 +7826,7 @@ let xlsCliData=null,xlsCliCols=[];
 let cfg={
   clave_admin:'1234',
   clave_produccion:'5678',
+  clave_encargado:'',   // 03a: sin configurar = sólo la admin
   tolerancia_pesada_pct:10,
   tolerancia_liviana_pct:15,
   tolerancia_advertencia_pesada_pct:2,
@@ -8286,7 +8296,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-01c';   // 01c: 🔁 recibo con «Compensación con proveedor» (cliente que también es proveedor, ej. Fénix): no entra a caja, cancela lo que le debemos y deja saldo a favor en su cuenta corriente para ir imputando RV. Antes 01b: ⚡ ingresos extraordinarios (ganancia que no es del giro): tilde en ➕ Movimiento de caja → suman debajo del resultado del mes, al Resultado FINAL (espejo de los gastos extraordinarios). Antes 01a: remito desde pedido — lo entregado de más de un producto que ya está en el pedido sale al precio del pedido, no al de lista (caso García, NC-X-00017/18)
+const APP_BUILD='2026-12-03a';   // 03a: 🔑 CLAVE DE ENCARGADO (Administración; German se la da sólo a Guaraz; la admin también sirve): en el panel de corte «🔀 Cortar acá una OC de otra máquina» (pasarla o cortarla también acá; si estaba Pendiente la inicia) y al cargar una bobina de una OC no asignada a esa cortadora pide la clave y la asigna (antes sólo preguntaba). ♻ RESTO A OTRA CORTADORA: «🔀 LO PUSE EN OTRA CORTADORA» en el aviso de restos, en «♻ PUSE UN RESTO…» y escaneando el resto en la otra máquina; el resto cuenta en la cortadora nueva y deja de bloquear «Terminó de cortar» (OC-1053199, C1 → C2). Todo queda escrito en la OC. Antes 01c: 🔁 recibo con «Compensación con proveedor» (cliente que también es proveedor, ej. Fénix): no entra a caja, cancela lo que le debemos y deja saldo a favor en su cuenta corriente para ir imputando RV. Antes 01b: ⚡ ingresos extraordinarios (ganancia que no es del giro): tilde en ➕ Movimiento de caja → suman debajo del resultado del mes, al Resultado FINAL (espejo de los gastos extraordinarios). Antes 01a: remito desde pedido — lo entregado de más de un producto que ya está en el pedido sale al precio del pedido, no al de lista (caso García, NC-X-00017/18)
 // 06f: 🔗 ESTADO DEL PEDIDO CON EL MISMO PRODUCTO EN DOS LÍNEAS — el stock (por pedido+producto) se sumaba a cada línea: PED-06016 (DAG, 00123 × 400 + 400) daba 2.472 entregados de 2.000 → «cobrado parcial» y desaparecía de la lista de pedidos. Ahora se cuenta una vez por producto (_estadoOperativoPedido y % de avance de _pedidoInfoProduccion). Sin SQL. · 06d (previo):   // 06d: Corrección de $/kg de MP con revaluación — ✎ en la orden de compra revalúa stock y consumos del mes actual (costo real de bobinas/bolsas); lo consumido en meses cerrados no se reescribe: la diferencia entra al Resultado del mes como «Diferencia de precio de MP» (revaluaciones_mp, también registro de cada corrección). Antes 06c: Pago a proveedor — casilla «Aplicar recargo X % por cheques» (tildada si el proveedor cobra recargo; se puede destildar en ese pago). Antes 06b: Órdenes de compra MP — ✎ corregir el $/kg pactado de un renglón (y lo ya recibido de él). Antes 06a: ♻️ VENTA DE SCRAP (documento VS: comprador, kg por tipo, $/kg; ingreso «venta de subproductos» en el Resultado; compensación sin caja contra la factura de MP del mismo proveedor; balance de scrap: extrusión por diferencia = desperdicio vendido − scrap pesado por corte) + 💳 RECARGO % POR PAGO CON CHEQUES (proveedores.recargo_cheques_pct: costo financiero automático al pagar, aviso en Proveedor 360°). Antes 05k:   // 05k: remito formal: al lado del detalle «500 paq x 10 uni» (no las bolsas sueltas). Antes:
 // 05j:   // 05j: remito formal (formato Arialplast): Cantidad en PAQUETES, no en bolsas (REM-00749 Collinet salía 5.000 en vez de 500). Antes:
 // 05i:   // 05i: «Ordenar por reglas» v2 — hacia atrás desde la entrega: corte primero (último inicio, sin adelantar lo que espera bobina), extrusión derivada del corte, 24 h congeladas intactas. Antes 05h: Despacho ve las líneas POR KILO (bobina entera): stock = rollos en stock de la OE del pedido (PED-06160 PALAZZO no aparecía). Antes:
@@ -22802,6 +22812,7 @@ function verificarAdminPage(){
     document.getElementById('adm-key-show').textContent=cfg.clave_admin;
     const ps=document.getElementById('adm-prodkey-show');
     if(ps)ps.textContent=cfg.clave_produccion||'(no configurada)';
+    const es=document.getElementById('adm-enckey-show');if(es)es.textContent=cfg.clave_encargado||'(no configurada)';   // 03a
     document.getElementById('adm-op-cnt').textContent=C.operarios.length;
     document.getElementById('adm-stk').textContent=C.bobinas_prod.filter(b=>b.en_stock).length;
     document.getElementById('adm-fl').textContent=C.bobinas_prod.filter(b=>b.flexxus==='No pasada'&&b.en_stock).length;
@@ -23548,6 +23559,19 @@ async function cambiarClaveProduccion(){
   document.getElementById('adm-prodkey-show').textContent=k1;
   msg.style.color='var(--green)';msg.textContent='✓ Clave de producción cambiada.';
   document.getElementById('adm-new-prodkey').value='';document.getElementById('adm-new-prodkey2').value='';
+}
+async function cambiarClaveEncargado(){   // 03a
+  const k1=document.getElementById('adm-new-enckey').value;
+  const k2=document.getElementById('adm-new-enckey2').value;
+  const msg=document.getElementById('msg-adm-enckey');
+  if(!k1||k1!==k2){msg.style.color='var(--red)';msg.textContent='Las claves no coinciden.';return;}
+  if(k1===cfg.clave_admin||k1===cfg.clave_produccion){msg.style.color='var(--red)';msg.textContent='Tiene que ser distinta de la admin y de la de producción.';return;}
+  const{error}=await sb.from('configuracion').upsert({clave:'clave_encargado',valor:k1},{onConflict:'clave'});
+  if(error){msg.style.color='var(--red)';msg.textContent='✕ '+(error.message||error);return;}
+  cfg.clave_encargado=k1;
+  document.getElementById('adm-enckey-show').textContent=k1;
+  msg.style.color='var(--green)';msg.textContent='✓ Clave de encargado guardada.';
+  document.getElementById('adm-new-enckey').value='';document.getElementById('adm-new-enckey2').value='';
 }
 async function guardarTolerancias(){
   const p=parseFloat(document.getElementById('adm-tol-p').value);
@@ -55274,12 +55298,109 @@ function _pcorteConfirmarMaquina(oc,maqId){
         +'<button class="btn" style="flex:1;min-width:220px;padding:20px;font-size:20px;font-weight:900;color:#04210f;background:var(--green);border-color:var(--green);" onclick="_pcmnaRes(true)">Sí, la corto en '+escapeHtml(maqNom)+'</button>'
         +'<button id="pcmna-no" class="btn" style="flex:1;min-width:220px;padding:20px;font-size:20px;font-weight:900;color:var(--red);border:3px solid var(--red);" onclick="_pcmnaRes(false)">No</button>'
       +'</div>'
-      +'<div style="font-size:14px;color:var(--text3);margin-top:16px;">Si decís que sí, la bobina queda registrada en '+escapeHtml(maqNom)+' y le avisa a la oficina para reasignar la máquina.</div>'
+      +'<div style="font-size:14px;color:var(--text3);margin-top:16px;">Si decís que sí, te pide la clave de encargado y la orden queda asignada también a '+escapeHtml(maqNom)+'.</div>'
       +'</div></div>');
     // Foco en «No»: un Enter de la pistola (otra bobina escaneada) nunca contesta «Sí» solo.
     setTimeout(()=>{try{document.getElementById('pcmna-no')?.focus();}catch(e){}},30);
   });
 }
+
+// ===== 🔑 03a: CLAVE DE ENCARGADO + PASAR UNA OC A OTRA CORTADORA =====
+// German (03/12): «la posibilidad de iniciar una OC en otra máquina… por clave, que yo se la daría nada más
+// que a Guaraz. Es por si la OC está asignada a C1 y la cortan en C2 o al revés». Mismo criterio para pasar
+// un resto de una cortadora a otra (OC-1053199). La clave de admin también sirve. Cada uso queda escrito en
+// la OC con quién y con qué clave. Nunca se guarda sesión: se pide cada vez.
+function _claveEncargadoTipo(key){   // pura → 'admin' | 'encargado' | null
+  if(key&&key===cfg.clave_admin)return 'admin';
+  if(key&&cfg.clave_encargado&&key===String(cfg.clave_encargado))return 'encargado';
+  return null;
+}
+function pedirClaveEncargado(accion){
+  return new Promise(res=>{
+    document.getElementById('enc-modal')?.remove();
+    window._encRes=v=>{document.getElementById('enc-modal')?.remove();window._encRes=null;res(v);setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),80);};
+    window._encOk=()=>{const k=(document.getElementById('enc-key')||{}).value||'';const t=_claveEncargadoTipo(k);
+      if(!t){const e=document.getElementById('enc-err');if(e){e.textContent=cfg.clave_encargado?'Clave incorrecta.':'Todavía no hay clave de encargado: la configura el dueño en Administración.';}return;}
+      window._encRes({autorizadoPor:t,operario:(window._pcorteOperario||'').trim()||'sin nombre'});};
+    document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="enc-modal" style="z-index:2147483000;"><div class="modal-card" style="max-width:640px;width:94%;border:5px solid var(--amber);padding:26px;text-align:center;">'
+      +'<div style="font-size:28px;font-weight:900;color:var(--amber);">🔑 CLAVE DE ENCARGADO</div>'
+      +'<div style="font-size:19px;font-weight:700;margin:14px 0;line-height:1.35;">'+escapeHtml(accion||'')+'</div>'
+      +'<input id="enc-key" type="password" placeholder="••••" style="font-size:28px;text-align:center;width:70%;padding:10px;" onkeydown="if(event.key===\'Enter\')_encOk()">'
+      +'<div id="enc-err" style="color:var(--red);font-size:15px;font-weight:700;margin-top:8px;min-height:18px;"></div>'
+      +'<div style="display:flex;gap:12px;justify-content:center;margin-top:14px;">'
+        +'<button class="btn" style="flex:1;padding:16px;font-size:18px;font-weight:900;color:#04210f;background:var(--green);border-color:var(--green);" onclick="_encOk()">Confirmar</button>'
+        +'<button class="btn" style="flex:1;padding:16px;font-size:18px;font-weight:900;" onclick="_encRes(null)">Cancelar</button></div>'
+      +'</div></div>');
+    _focoEnInput('enc-key');
+  });
+}
+// Asigna la OC a la máquina. modo 'agregar' (sigue también en la otra) | 'mover' (sale de las otras).
+// → true si quedó asignada. Deja la marca en la OC.
+async function _pcorteAsignarMaq(ocId,maqId,modo,au,motivo){
+  const oc=(C.ord_corte||[]).find(o=>o.id===ocId);const maq=(C.maq_corte||[]).find(m=>m.id===maqId);
+  if(!oc||!maq)return false;
+  try{
+    if(!_ocMaqAsignada(oc,maqId)){
+      const{error}=await sb.from('orden_corte_maquinas').insert({orden_corte_id:ocId,maquina_id:maqId});
+      if(error)throw error;
+    }
+    const antes=(oc.orden_corte_maquinas||[]).filter(om=>om.maquina_id!==maqId).map(om=>((C.maq_corte||[]).find(x=>x.id===om.maquina_id)||{}).nombre).filter(Boolean);
+    if(modo==='mover'){
+      const{error}=await sb.from('orden_corte_maquinas').delete().eq('orden_corte_id',ocId).neq('maquina_id',maqId);
+      if(error)throw error;
+    }
+    const marca='[🔀 '+(modo==='mover'?'Pasada a ':'También en ')+maq.nombre+' '+localDate()+' '+localTime().slice(0,5)+' por '+(au&&au.operario||'sin nombre')+' · clave '+(au&&au.autorizadoPor||'?')+(antes.length?' · estaba en '+antes.join(' y '):'')+(motivo?' · '+motivo:'')+']';
+    try{await _ocAnotar(ocId,marca);}catch(e){console.warn('marca máquina',e);}
+    await _refrescarOC(ocId);
+    return true;
+  }catch(e){_pcorteFeedback('✕ No se pudo asignar la máquina: '+(e.message||e),'var(--red)','error');return false;}
+}
+// Botón de la tarjeta: elegir una OC de OTRA cortadora para cortarla en ésta.
+function _pcortePasarOCElegir(maqId){
+  const maq=(C.maq_corte||[]).find(m=>m.id===maqId);if(!maq)return;
+  const L=(C.ord_corte||[]).filter(o=>(o.estado==='Pendiente'||o.estado==='En proceso')&&!_ocMaqAsignada(o,maqId))
+    .sort((a,b)=>(a.estado==='En proceso'?0:1)-(b.estado==='En proceso'?0:1)||(a.prioridad||99)-(b.prioridad||99));
+  document.getElementById('pcmna-modal')?.remove();
+  const nomM=o=>(o.orden_corte_maquinas||[]).map(om=>((C.maq_corte||[]).find(x=>x.id===om.maquina_id)||{}).nombre).filter(Boolean).join(' y ')||'ninguna';
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="pcmna-modal" style="z-index:2147482500;"><div class="modal-card" style="max-width:820px;width:96%;border:4px solid var(--amber);padding:22px;max-height:90vh;overflow:auto;">'
+    +'<div style="font-size:26px;font-weight:900;color:var(--amber);">🔀 CORTAR EN '+escapeHtml(String(maq.nombre).toUpperCase())+' UNA OC DE OTRA MÁQUINA</div>'
+    +'<div style="font-size:15px;color:var(--text2);margin:6px 0 14px;">Pide la clave de encargado. Queda escrito en la orden.</div>'
+    +(L.length?L.map(o=>{const prod=o.productos||(C.productos||[]).find(p=>p.id===o.producto_id)||{};
+      return '<div style="border:2px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
+        +'<div style="font-size:20px;font-weight:900;">'+escapeHtml(o.numero_orden)+' <span style="font-size:14px;font-weight:700;color:'+(o.estado==='En proceso'?'var(--green)':'var(--text3)')+'">· '+escapeHtml(o.estado)+' · asignada a '+escapeHtml(nomM(o))+'</span></div>'
+        +'<div style="font-size:15px;">'+escapeHtml(prod.descripcion||'—')+' · '+escapeHtml(o.cliente||'—')+'</div>'
+        +'<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">'
+          +'<button class="btn" style="flex:1;min-width:200px;padding:12px;font-size:16px;font-weight:900;color:#04210f;background:var(--green);border-color:var(--green);" onclick="_pcortePasarOC('+o.id+','+maqId+',\'mover\')">Pasarla a '+escapeHtml(maq.nombre)+'<div style="font-size:12px;font-weight:700;">sale de '+escapeHtml(nomM(o))+'</div></button>'
+          +'<button class="btn" style="flex:1;min-width:200px;padding:12px;font-size:16px;font-weight:900;color:var(--accent);border:2px solid var(--accent);" onclick="_pcortePasarOC('+o.id+','+maqId+',\'agregar\')">Cortarla también acá<div style="font-size:12px;font-weight:700;">sigue en '+escapeHtml(nomM(o))+'</div></button>'
+        +'</div></div>';}).join(''):'<div style="font-size:16px;color:var(--text3);">No hay órdenes pendientes ni en proceso de otras máquinas.</div>')
+    +'<div style="text-align:center;margin-top:10px;"><button class="btn" style="padding:10px 22px;" onclick="document.getElementById(\'pcmna-modal\').remove()">Cancelar</button></div>'
+    +'</div></div>');
+}
+async function _pcortePasarOC(ocId,maqId,modo){
+  document.getElementById('pcmna-modal')?.remove();
+  const oc=(C.ord_corte||[]).find(o=>o.id===ocId);const maq=(C.maq_corte||[]).find(m=>m.id===maqId);if(!oc||!maq)return;
+  const opNom=(window._pcorteOperario||'').trim();
+  if(!opNom){_pcorteFeedback('⚠ Elegí primero tu nombre arriba.','var(--amber)','error');return;}
+  // con otra OC en proceso en esta máquina no se pisa
+  const otra=(C.ord_corte||[]).find(o=>o.id!==ocId&&_pcorteEnMaq(o,maq));
+  if(otra){_pcorteFeedback('⚠ En '+maq.nombre+' sigue en proceso '+otra.numero_orden+': terminala o pausala primero.','var(--amber)','error');return;}
+  const au=await pedirClaveEncargado((modo==='mover'?'Pasar ':'Cortar también ')+oc.numero_orden+' a '+maq.nombre);
+  if(!au)return;
+  if(!await _pcorteAsignarMaq(ocId,maqId,modo,au))return;
+  const oc2=(C.ord_corte||[]).find(o=>o.id===ocId)||oc;
+  if(oc2.estado==='Pendiente'){
+    try{const r=await _ocAnotar(ocId,'[Iniciada en panel '+localDate()+' '+fmtHora(new Date())+' por '+opNom+']',{estado:'En proceso'},['Pendiente']);
+      if(!r.ok)return _ocNoSeTocó(ocId,r);
+      if(typeof congelarBaselineCorte==='function')await congelarBaselineCorte(ocId);}catch(e){_pcorteFeedback('✕ Error iniciando la OC: '+(e.message||e),'var(--red)','error');return;}
+  }
+  window._pcorteOCobjetivo=ocId;window._pcorteMaquinaId=maqId;
+  try{localStorage.setItem('conf_last_maq',String(maqId));}catch(e){}
+  window._pcorteOkFueraMaq[ocId+'-'+maqId]=true;
+  try{await reload();}catch(e){}
+  _pcorteFeedback('🔀 '+oc.numero_orden+' → '+maq.nombre+' · bobinas se cargan acá','var(--green)','ok',{titulo:'🔀 '+maq.nombre,numero:oc.numero_orden,detalle:(modo==='mover'?'pasada':'también')+' · '+opNom});
+  setTimeout(_pintarPanelCorte,400);
+}
+// ===== FIN 🔑 03a =====
 
 // ===== ⚠ AVISOS DE CORTE EN SU PROPIA HOJA (10a) =====
 // German (10/10): «no en el lugar que está, la pantalla se hace un lío, esa pantalla es para ver
@@ -73883,6 +74004,7 @@ function _pintarPanelCorte(){
     } else if(!fuera&&!enProc){
       html+='<div style="border-top:1px dashed var(--border);margin-top:14px;padding-top:12px;font-size:13px;color:var(--green);">✓ Sin cola para esta máquina</div>';
     }
+    if(!fuera&&!window._pcorteImpresora)html+='<div style="text-align:right;margin-top:10px;"><button class="btn btn-sm" style="font-size:12px;color:var(--text3);border-color:var(--border);" onclick="_pcortePasarOCElegir('+maq.id+')" title="Pide la clave de encargado">🔀 Cortar acá una OC de otra máquina 🔑</button></div>';   // 03a
     html+='</div>';
   });
   html+=_impTileHTML();   // 16b: 🖨 impresora
@@ -74166,6 +74288,11 @@ async function _pcorteCargarBobina(ocId,bobId,maquinaId,origen,nota){
   if(!_ocMaqAsignada(oc,maqId)&&!window._pcorteOkFueraMaq[ocId+'-'+maqId]){
     const si=await _pcorteConfirmarMaquina(oc,maqId);
     if(!si){_pcorteFeedback('No se cargó la bobina '+b.numero_bobina+'. Tocá «📷 Cargar bobinas acá» en la tarjeta de la máquina donde estás cortando.','var(--red)','error');return;}
+    // 03a: cortar la OC en una máquina que no tiene asignada → clave de encargado y queda asignada también acá
+    const _mqN=((C.maq_corte||[]).find(m=>m.id===maqId)||{}).nombre||'esta máquina';
+    const au=await pedirClaveEncargado('Cortar '+oc.numero_orden+' en '+_mqN+' (no está asignada a esta máquina)');
+    if(!au){_pcorteFeedback('No se cargó la bobina '+b.numero_bobina+': hace falta la clave de encargado para cortar esa orden en '+_mqN+'.','var(--red)','error');return;}
+    if(!await _pcorteAsignarMaq(ocId,maqId,'agregar',au,'al cargar '+b.numero_bobina))return;
     window._pcorteOkFueraMaq[ocId+'-'+maqId]=true;
   }
   // Advertencia de desalineo: es de su OE pero de otro espesor que el que pide el producto
@@ -74783,10 +74910,18 @@ function _pstRestoCarga(r,orig,mpb){
     pista_en:r.pista_en,fecha_asignacion:r.pista_en,t:new Date(r.pista_en).getTime(),maquina_id:r.maquina_id!=null?r.maquina_id:orig.maquina_id,
     metros_usados:mpb?gr*mpb/m:0,mpb:orig.mpb||mpb});
 }
+// 03a: restos pendientes (sacados a medio cortar) de las OTRAS cortadoras → [{...x, om:máquina de origen}]
+function _pstRestosDeOtras(maqId){
+  const out=[];
+  Object.keys(PST.est||{}).forEach(m=>{if(String(m)===String(maqId))return;
+    ((PST.est[m]||{}).restosPos||[]).forEach(x=>out.push(Object.assign({om:Number(m)},x)));});
+  return out;
+}
 // pura: suma los restos a las cargas (mpbDe(c) = metros por bolsa de la OC de esa carga)
-function _pstConRestos(cargas,restos,mpbDe){
-  const out=(cargas||[]).slice();
-  (restos||[]).forEach(r=>{const o=(cargas||[]).find(c=>String(c.id)===String(r.ocb_id));if(!o)return;
+// 03a: extra = cargas de OTRA cortadora de donde vienen restos puestos en ésta (sólo para buscar el origen)
+function _pstConRestos(cargas,restos,mpbDe,extra){
+  const out=(cargas||[]).slice();const pool=(cargas||[]).concat(extra||[]);
+  (restos||[]).forEach(r=>{const o=pool.find(c=>String(c.id)===String(r.ocb_id));if(!o)return;
     const v=_pstRestoCarga(r,o,mpbDe?mpbDe(o):o.mpb);if(v)out.push(v);});
   return out;
 }
@@ -74963,9 +75098,16 @@ async function _pstCargarMaq(maqId){
   PST.cont[maqId]=e?Number(e.contador):null;PST.contAct[maqId]=act;
   const cargas0=(r2.data||[]).map(c=>Object.assign(c,{mpb:parseFloat(c.ordenes_corte&&c.ordenes_corte.productos&&c.ordenes_corte.productos.metros_por_bolsa)||0}));
   let restos=[];try{const rr=await sb.from('corte_restos').select('*').eq('maquina_id',maqId).gte('pista_en',desde);if(!rr.error)restos=rr.data||[];}catch(e){}   // 27c
-  const cargas=_pstConRestos(cargas0,restos);
+  // 03a: restos puestos ACÁ que vienen de otra cortadora → traer su carga de origen (sólo para armar el resto)
+  let extra=[];try{const ids0=new Set(cargas0.map(c=>String(c.id)));const faltan=[...new Set(restos.filter(r=>!ids0.has(String(r.ocb_id))).map(r=>r.ocb_id))];
+    if(faltan.length){const rx=await sb.from('orden_corte_bobinas').select('id,orden_corte_id,bobina_producida_id,maquina_id,metros_usados,fecha_asignacion,pista,pista_contador,pista_en,bobinas_producidas(id,numero_bobina,metros_reales,extrusora_id,plc_cierre_id),ordenes_corte(numero_orden,productos(metros_por_bolsa))').in('id',faltan);
+      if(!rx.error)extra=(rx.data||[]).map(c=>Object.assign(c,{mpb:parseFloat(c.ordenes_corte&&c.ordenes_corte.productos&&c.ordenes_corte.productos.metros_por_bolsa)||0}));}}catch(e){console.warn('restos de otra cortadora',e);}
+  // 03a: bobinas sacadas ACÁ cuyo resto ya se puso en OTRA cortadora → no son restos pendientes
+  let yaFuera=new Set();try{const ids=cargas0.map(c=>c.id);if(ids.length){const ry=await sb.from('corte_restos').select('ocb_id,maquina_id').in('ocb_id',ids);
+    if(!ry.error)(ry.data||[]).filter(r=>String(r.maquina_id)!==String(maqId)).forEach(r=>yaFuera.add(String(r.ocb_id)));}}catch(e){}
+  const cargas=_pstConRestos(cargas0,restos,null,extra);
   PST.est[maqId]={pistas:_pstEstado(cargas,PST.cont[maqId]),cargas,
-    restosPos:_pstRestosPosibles(cargas,id=>(C.ord_corte||[]).some(o=>o.id===id&&o.estado==='En proceso')),
+    restosPos:_pstRestosPosibles(cargas,id=>(C.ord_corte||[]).some(o=>o.id===id&&o.estado==='En proceso')).filter(x=>!yaFuera.has(String(x.c.id))),
     sinPista:cargas.filter(c=>!c.pista&&c.fecha_asignacion>=PST.DESDE&&(C.ord_corte||[]).some(o=>o.id===c.orden_corte_id&&o.estado==='En proceso'))};
   try{if(Date.now()-SNS.t>30000)await _snsCargar();}catch(e){}   // 23n: pistas medidas (sólo se muestran)
   return PST.est[maqId];
@@ -74983,7 +75125,7 @@ function _pstCardHTML(maqId){
   let h='<div id="pst-'+maqId+'" style="margin-top:12px;">';
   if(!E){return h+'<div style="font-size:12px;color:var(--text3)">🧵 Pistas: cargando…</div></div>';}
   if(E.sinPista.length)h+=E.sinPista.map(c=>'<button onclick="_pstPreguntar('+c.orden_corte_id+','+c.bobina_producida_id+','+maqId+')" style="display:block;width:100%;background:#b91c1c;color:#fff;border:0;border-radius:12px;padding:14px;margin-bottom:10px;font-size:22px;font-weight:900;animation:clLatido 1.2s ease-in-out infinite;cursor:pointer;">⛔ '+escapeHtml(c.bobinas_producidas&&c.bobinas_producidas.numero_bobina||'')+' SIN PISTA · TOCÁ ACÁ</button>').join('');
-  if((E.restosPos||[]).length)h+='<button onclick="_pstRestoElegir('+maqId+')" style="display:block;width:100%;background:#0f766e;color:#fff;border:0;border-radius:12px;padding:10px;margin-bottom:8px;font-size:17px;font-weight:900;cursor:pointer;">♻ PUSE UN RESTO EN OTRA PISTA</button>';   // 27c
+  if((E.restosPos||[]).length||_pstRestosDeOtras(maqId).length)h+='<button onclick="_pstRestoElegir('+maqId+')" style="display:block;width:100%;background:#0f766e;color:#fff;border:0;border-radius:12px;padding:10px;margin-bottom:8px;font-size:17px;font-weight:900;cursor:pointer;">♻ PUSE UN RESTO EN OTRA PISTA</button>';   // 27c
   try{h+=_snsBannerHTML(maqId,E);}catch(e){}   // 23n
   const snsOk=_snsFresco(SNS.est,maqId,Date.now());   // 23n
   if(!PST.contAct[maqId])h+='<div style="font-size:12px;color:var(--amber);margin-bottom:6px;">⚠ El contador de golpes no se actualiza (registrador): los golpes de las pistas pueden estar atrasados.</div>';
@@ -75211,31 +75353,36 @@ async function _pstCambiarPistaOk(maqId,p,q){
 }
 // ---- 27c: ♻ RESTO EN OTRA PISTA ----
 function _pstRestoElegir(maqId){
-  const E=PST.est[maqId];const L=(E&&E.restosPos)||[];
-  if(!L.length){_pcorteFeedback('No hay bobinas sacadas a medio cortar en esta máquina','var(--amber)','error');return;}
-  if(L.length===1){_pstResto(maqId,L[0].c.id);return;}
+  const E=PST.est[maqId];
+  // 03a: también los restos de OTRAS cortadoras (van con clave de encargado)
+  const L=((E&&E.restosPos)||[]).map(x=>Object.assign({om:null},x)).concat(_pstRestosDeOtras(maqId));
+  if(!L.length){_pcorteFeedback('No hay bobinas sacadas a medio cortar','var(--amber)','error');return;}
+  if(L.length===1){_pstResto(maqId,L[0].c.id,L[0].om);return;}
   const F=n=>Math.round(n).toLocaleString('es-AR');
   PST.abierto=true;document.getElementById('pst-modal')?.remove();
   document.body.insertAdjacentHTML('beforeend','<div id="pst-modal" style="position:fixed;inset:0;z-index:10070;background:rgba(10,12,16,.96);overflow:auto;padding:20px;"><div style="max-width:900px;margin:0 auto;color:#fff;">'
     +'<div style="font-size:34px;font-weight:900;color:#2dd4bf;margin-bottom:14px;">♻ ¿DE QUÉ BOBINA ES EL RESTO?</div>'
-    +L.map(x=>'<button onclick="_pstResto('+maqId+','+x.c.id+')" style="display:block;width:100%;background:#2a2f3a;border:4px solid #0f766e;border-radius:16px;color:#fff;padding:16px 18px;margin-bottom:12px;text-align:left;font-size:26px;font-weight:900;cursor:pointer;">'+escapeHtml(x.nro)+' <span style="font-size:18px;font-weight:600;color:#c9d1dc">· sacada de la pista '+x.c.pista+' · le quedaban ≈ '+F(x.quedanM)+' m</span></button>').join('')
+    +L.map(x=>'<button onclick="_pstResto('+maqId+','+x.c.id+(x.om!=null?','+x.om:'')+')" style="display:block;width:100%;background:#2a2f3a;border:4px solid '+(x.om!=null?'#e8b23a':'#0f766e')+';border-radius:16px;color:#fff;padding:16px 18px;margin-bottom:12px;text-align:left;font-size:26px;font-weight:900;cursor:pointer;">'+escapeHtml(x.nro)+' <span style="font-size:18px;font-weight:600;color:#c9d1dc">· '+(x.om!=null?'🔀 de la '+escapeHtml(_cvvMaqNom(x.om))+' · ':'')+'sacada de la pista '+x.c.pista+' · le quedaban ≈ '+F(x.quedanM)+' m</span></button>').join('')
     +'<button onclick="_pstDespues()" style="margin-top:8px;background:transparent;border:2px solid #555;color:#9aa3b2;border-radius:10px;padding:10px 16px;font-size:15px;">Cancelar</button></div></div>');
 }
-function _pstResto(maqId,ocbId){
+function _pstResto(maqId,ocbId,origMaq){
   const E=PST.est[maqId];if(!E)return;
-  const x=(E.restosPos||[]).find(r=>String(r.c.id)===String(ocbId));if(!x){_pstDespues();return;}
+  const O=PST.est[origMaq||maqId];   // 03a: el resto puede venir de OTRA cortadora (origMaq)
+  const x=O&&(O.restosPos||[]).find(r=>String(r.c.id)===String(ocbId));if(!x){_pstDespues();return;}
+  const cruza=origMaq!=null&&String(origMaq)!==String(maqId);
   const F=n=>n==null?'—':Math.round(n).toLocaleString('es-AR');
   const sug=_pstSugeridas(E.pistas);
   PST.abierto=true;document.getElementById('pst-modal')?.remove();
   const bt=o=>{const ok=sug.includes(o.p),esSug=sug[0]===o.p;
-    return '<button '+(ok?'onclick="_pstRestoOk('+maqId+','+ocbId+','+o.p+')"':'disabled')+' style="display:flex;align-items:center;gap:18px;width:100%;min-height:110px;background:'+(esSug?'#173a26':ok?'#2a2f3a':'#1a1d23')+';border:'+(esSug?'6px solid #22c55e':ok?'4px solid #22c55e':'4px solid #333')+';border-radius:16px;color:'+(ok?'#fff':'#555')+';padding:12px 18px;margin-bottom:14px;text-align:left;cursor:'+(ok?'pointer':'not-allowed')+';">'
+    return '<button '+(ok?'onclick="_pstRestoOk('+maqId+','+ocbId+','+o.p+(cruza?','+origMaq:'')+')"':'disabled')+' style="display:flex;align-items:center;gap:18px;width:100%;min-height:110px;background:'+(esSug?'#173a26':ok?'#2a2f3a':'#1a1d23')+';border:'+(esSug?'6px solid #22c55e':ok?'4px solid #22c55e':'4px solid #333')+';border-radius:16px;color:'+(ok?'#fff':'#555')+';padding:12px 18px;margin-bottom:14px;text-align:left;cursor:'+(ok?'pointer':'not-allowed')+';">'
       +'<span style="font-size:70px;font-weight:900;line-height:1;width:60px;text-align:center;">'+o.p+'</span><span style="flex:1"><div style="font-size:14px;font-weight:800;color:#9aa3b2;">'+(o.p%2?'ARRIBA':'ABAJO')+'</div>'
       +(o.vacia?'<div style="font-size:18px;">vacía</div>':'<div style="font-size:18px;font-weight:800;">'+escapeHtml(o.nro)+(ok?' (terminó)':' · sigue cortando')+'</div>')
       +(esSug?'<div style="font-size:20px;font-weight:900;color:#22c55e;">👉 PONELO ACÁ</div>':'')+'</span></button>';};
   document.body.insertAdjacentHTML('beforeend','<div id="pst-modal" style="position:fixed;inset:0;z-index:10070;background:rgba(10,12,16,.96);overflow:auto;padding:20px;"><div style="max-width:900px;margin:0 auto;color:#fff;">'
     +'<div style="font-size:18px;color:#9aa3b2;">'+escapeHtml(_cvvMaqNom(maqId))+' · '+escapeHtml(_pstOcNro(x.c))+'</div>'
     +'<div style="font-size:40px;font-weight:900;line-height:1.1;margin:6px 0 4px;">♻ RESTO DE '+escapeHtml(x.nro)+'</div>'
-    +'<div style="font-size:20px;color:#c9d1dc;margin-bottom:6px;">Se sacó de la pista '+x.c.pista+' con '+F(x.g)+' de '+F(x.esp)+' golpes: le quedan ≈ '+F(x.quedanM)+' m.</div>'
+    +'<div style="font-size:20px;color:#c9d1dc;margin-bottom:6px;">Se sacó de la pista '+x.c.pista+(cruza?' de la <b>'+escapeHtml(_cvvMaqNom(Number(origMaq)))+'</b>':'')+' con '+F(x.g)+' de '+F(x.esp)+' golpes: le quedan ≈ '+F(x.quedanM)+' m.</div>'
+    +(cruza?'<div style="font-size:20px;font-weight:900;color:#e8b23a;margin-bottom:6px;">🔀 Lo ponés en la '+escapeHtml(_cvvMaqNom(maqId))+'</div>':'')
     +'<div style="font-size:34px;font-weight:900;color:#2dd4bf;margin-bottom:14px;">¿EN QUÉ PISTA LO PUSISTE?</div>'
     +(sug.length?'':'<div style="font-size:18px;color:#e8b23a;margin-bottom:10px;">Todas las pistas siguen cortando: ponelo cuando una termine.</div>')
     +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">'
@@ -75245,20 +75392,42 @@ function _pstResto(maqId,ocbId){
     +'<button onclick="_pstDespues()" style="margin-top:8px;background:transparent;border:2px solid #555;color:#9aa3b2;border-radius:10px;padding:10px 16px;font-size:15px;">Cancelar</button></div></div>');
   _pstBeep(1);
 }
-async function _pstRestoOk(maqId,ocbId,p){
-  const E=PST.est[maqId];const x=E&&(E.restosPos||[]).find(r=>String(r.c.id)===String(ocbId));
-  if(!x||!_pstSugeridas(E.pistas).includes(p)){_pstDespues();return;}
+async function _pstRestoOk(maqId,ocbId,p,origMaq){
+  const E=PST.est[maqId];const O=PST.est[origMaq||maqId];
+  const x=O&&(O.restosPos||[]).find(r=>String(r.c.id)===String(ocbId));
+  if(!x||!E||!_pstSugeridas(E.pistas).includes(p)){_pstDespues();return;}
+  const cruza=origMaq!=null&&String(origMaq)!==String(maqId);
+  if(cruza){   // 03a: resto a OTRA cortadora → clave de encargado y la OC queda asignada también a esta máquina
+    const au=await pedirClaveEncargado('Pasar el resto de '+x.nro+' de '+_cvvMaqNom(Number(origMaq))+' a '+_cvvMaqNom(maqId));
+    if(!au){_pstDespues();return;}
+    const ok=await _pcorteAsignarMaq(x.c.orden_corte_id,maqId,'agregar',au,'resto de '+x.nro);
+    if(!ok){_pstDespues();return;}
+  }
   const cont=PST.cont[maqId];const op=(window._pcorteOperario||'').trim()||'sin nombre';
   const{error}=await sb.from('corte_restos').insert({ocb_id:x.c.id,orden_corte_id:x.c.orden_corte_id,bobina_producida_id:x.c.bobina_producida_id,maquina_id:maqId,
     pista:p,pista_contador:cont!=null?cont:null,golpes_resto:Math.round(x.golpesResto),operario:op});
   if(error){_pcorteFeedback('✕ No se pudo guardar el resto: '+(error.message||error),'var(--red)','error');return;}
   const F=n=>Math.round(n).toLocaleString('es-AR');
-  const marca='[♻ Resto '+localDate()+' '+localTime().slice(0,5)+' por '+op+': '+x.nro+' (≈ '+F(x.quedanM)+' m) de la pista '+x.c.pista+' a la pista '+p+' en '+_cvvMaqNom(maqId)+(cont!=null?' · contador '+cont:'')+']';
+  const marca='[♻ Resto '+localDate()+' '+localTime().slice(0,5)+' por '+op+': '+x.nro+' (≈ '+F(x.quedanM)+' m) de la pista '+x.c.pista+(cruza?' de '+_cvvMaqNom(Number(origMaq)):'')+' a la pista '+p+' en '+_cvvMaqNom(maqId)+(cont!=null?' · contador '+cont:'')+']';
   try{await _ocAnotar(x.c.orden_corte_id,marca);}catch(e){console.warn('nota resto',e);}
   document.getElementById('pst-modal')?.remove();PST.abierto=false;
   _pcorteFeedback('✓ Resto de '+x.nro+' en la pista '+p,'var(--green)','ok',{titulo:'♻ PISTA '+p,numero:x.nro,detalle:'resto ≈ '+F(x.quedanM)+' m'});
   await _pstCargarMaq(maqId);_pstRepintar(maqId);
+  if(cruza){try{await _pstCargarMaq(Number(origMaq));_pstRepintar(Number(origMaq));}catch(e){}}
   setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),100);
+}
+// 03a: ♻ el resto va a OTRA cortadora (German 03/12, OC-1053199: se sacó en C1 y se terminó en C2).
+// Elegir la cortadora destino; después la pista (con clave de encargado al confirmar).
+function _pstRestoOtraMaq(origMaq,ocbId){
+  document.getElementById('pct-modal')?.remove();
+  const otras=(CVV.maqs||[]).filter(m=>String(m)!==String(origMaq)&&PST.est[m]);
+  if(!otras.length){_pcorteFeedback('No hay otra cortadora con pistas para poner el resto','var(--amber)','error');return;}
+  if(otras.length===1){_pstResto(otras[0],ocbId,origMaq);return;}
+  PST.abierto=true;document.getElementById('pst-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div id="pst-modal" style="position:fixed;inset:0;z-index:10070;background:rgba(10,12,16,.96);overflow:auto;padding:20px;"><div style="max-width:900px;margin:0 auto;color:#fff;">'
+    +'<div style="font-size:34px;font-weight:900;color:#2dd4bf;margin-bottom:14px;">🔀 ¿EN QUÉ CORTADORA LO PUSISTE?</div>'
+    +otras.map(m=>'<button onclick="_pstResto('+m+','+ocbId+','+origMaq+')" style="display:block;width:100%;background:#2a2f3a;border:4px solid #0f766e;border-radius:16px;color:#fff;padding:18px;margin-bottom:12px;font-size:30px;font-weight:900;cursor:pointer;">'+escapeHtml(_cvvMaqNom(m))+'</button>').join('')
+    +'<button onclick="_pstDespues()" style="margin-top:8px;background:transparent;border:2px solid #555;color:#9aa3b2;border-radius:10px;padding:10px 16px;font-size:15px;">Cancelar</button></div></div>');
 }
 // 27c: escanear una bobina que ya no está en stock: si es una sacada a medio cortar de una OC en marcha → es su resto
 function _pstRestoPorEscaneo(bobId){
@@ -75267,6 +75436,8 @@ function _pstRestoPorEscaneo(bobId){
       // 27d: el resto se termina en SU orden y en SU máquina — nunca en otra
       const obj=window._pcorteOCobjetivo,maqSel=window._pcorteMaquinaId;
       const suOC=_pstOcNro(x.c)||'su orden';
+      // 03a: misma orden en OTRA cortadora sí se puede (con clave de encargado al elegir la pista)
+      if(!(obj&&String(obj)!==String(x.c.orden_corte_id))&&maqSel&&String(maqSel)!==String(m)&&PST.est[maqSel]){_pstResto(Number(maqSel),x.c.id,Number(m));return true;}
       if((obj&&String(obj)!==String(x.c.orden_corte_id))||(maqSel&&String(maqSel)!==String(m))){
         const otra=obj?((C.ord_corte||[]).find(o=>o.id===obj)||{}).numero_orden:'';
         _pcorteFeedback('⛔ '+x.nro+' es un RESTO de '+suOC+' ('+_cvvMaqNom(Number(m))+'): se termina en esa orden'+(otra?', no en '+otra:'')+'.','var(--red)','error',
@@ -75455,6 +75626,7 @@ async function _pcorteRestosBloquean(id,seguir){
       +'<div style="font-size:26px;font-weight:900;">'+escapeHtml(x.nro)+' <span style="font-size:17px;font-weight:600;color:#c9d1dc">· '+escapeHtml(_cvvMaqNom(x.maq))+' · sacada de la pista '+x.c.pista+' · quedan ≈ '+F(x.quedanM)+' m</span></div>'
       +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">'
         +'<button onclick="document.getElementById(\'pct-modal\').remove();_pstResto('+x.maq+','+x.c.id+')" style="flex:2;min-width:220px;background:#16a34a;color:#fff;border:0;border-radius:12px;padding:16px;font-size:20px;font-weight:900;cursor:pointer;">♻ LO PUSE EN UNA PISTA</button>'
+        +((CVV.maqs||[]).filter(m=>String(m)!==String(x.maq)).length?'<button onclick="_pstRestoOtraMaq('+x.maq+','+x.c.id+')" style="flex:2;min-width:220px;background:#0f766e;color:#fff;border:0;border-radius:12px;padding:16px;font-size:18px;font-weight:900;cursor:pointer;">🔀 LO PUSE EN OTRA CORTADORA <span style="font-size:13px;font-weight:700;display:block;">clave de encargado</span></button>':'')   // 03a
         +'<button onclick="_pcorteRestoScrap('+id+','+x.c.id+')" style="flex:1;min-width:200px;background:#7c2d12;color:#fff;border:0;border-radius:12px;padding:16px;font-size:16px;font-weight:900;cursor:pointer;">SE ROMPIÓ: VA AL SCRAP</button></div></div>').join('')
     +'<div role="button" style="text-align:center;margin-top:10px;color:#9aa3b2;font-size:16px;cursor:pointer;" onclick="document.getElementById(\'pct-modal\').remove()">Volver (sigo cortando)</div></div></div>');
   return true;
