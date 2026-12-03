@@ -49,7 +49,7 @@ t(h2.includes('−$800')&&h2.includes('var(--red)'),'final negativo en rojo con 
 // el resultado ordinario excluye los extraordinarios (filtro de opMes)
 const rm=cut('async function renderResultadoMes','// 2b-bis)');
 t(/!_comprasEsDeFijo\(c,vig\)&&!_rmEsExtra\(c\)\)/.test(rm),'opMes excluye extraordinarios');
-t(src.includes('+_rmExtraHtml(extraCalcA,resultadoA,filaCasc)'),'cascada dibuja los extraordinarios debajo del resultado');
+t(src.includes('+_rmExtraHtml(extraCalcA,resultadoA,filaCasc,ingExtraCalcA)'),'cascada dibuja los extraordinarios debajo del resultado');
 
 console.log((bad?'✗':'✓')+' smoke_extraordinarios: '+ok+' OK'+(bad?', '+bad+' FALLAN':''));
 process.exit(bad?1:0);

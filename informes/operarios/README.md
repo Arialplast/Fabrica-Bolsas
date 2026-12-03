@@ -81,6 +81,7 @@ Correcciones que dio German y que el cálculo aplica solo:
 - `salida_falta` / `entrada_falta`: `{"emp": 6, "fecha": "AAAA-MM-DD", "hora": "06:00", "motivo": "..."}` — fichaje que no se hizo, con la hora que dio German (los turnos se arman de a pares de fichajes, sin mirar si dice entrada o salida).
 - `fichaje_sobra`: `{"emp": 2, "fecha": "AAAA-MM-DD", "hora": "15:09", "motivo": "..."}` — fichaje repetido que se saca antes de armar los turnos (si no, corre el par y arma un turno falso).
 - `excluir_turno`: `{"emp": 1, "fecha": "AAAA-MM-DD", "motivo": "..."}`.
+- `otra_tarea`: `{"emp": 1, "desde": "AAAA-MM-DDTHH:MM:00-03:00", "hasta": "...", "motivo": "..."}` — rato del turno de corte en que el cortador hizo otra cosa (ej. envasar); se descuenta del fichado y de la parada larga que lo contiene.
 - `parada_justificada`: `{"maq": "EXT-03", "desde": "AAAA-MM-DDTHH:MM:00-03:00", "minutos": 29, "motivo": "..."}` — minutos de máquina parada que German dio por causa técnica (ej. corte de film); se suman como «produciendo» en el turno que contiene `desde`.
   En corte, `maq` = `C1`/`C2`: el tiempo sin golpes de esa cortadora dentro de la ventana se saca del fichado y de las paradas del operario (no se suma a «cortando», para no inflar golpes por hora).
 Si German da una corrección nueva, agregarla acá, commitear y volver a calcular.

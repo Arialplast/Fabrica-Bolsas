@@ -80,6 +80,15 @@ for(const e of Object.keys(CFG.cortadores)){(turnos[e]||[]).forEach(([ta,tz])=>{
       else{r.ocT-=m;if(p.min-m<=CVV_PAUSA_MIN)r.ocN-=1;}});
     r.larga=Math.max(0,r.larga);r.fich-=J/60000;r.just=J/60000;r.justMotivo=JW.map(w=>w.motivo).join('; ');}
   });}
+// otra_tarea (ajustes.json): rato del turno en que German dice que el cortador estuvo en otra cosa (ej. envasando).
+// Se descuenta del fichado y de la parada larga que lo contiene; si lo que queda de esa parada es ≤ 20 min deja de ser larga.
+(AJ.otra_tarea||[]).forEach(x=>{const a=new Date(x.desde).getTime(),z=new Date(x.hasta).getTime();
+  out.filter(r=>String(r.emp)===String(x.emp)).forEach(r=>{const ov=(Math.min(z,r.z)-Math.max(a,r.a))/60000;if(ov<=0)return;
+    r.fich-=ov;r.otra=(r.otra||[]).concat([{a:hhmm(Math.max(a,r.a)),z:hhmm(Math.min(z,r.z)),min:Math.round(ov),motivo:x.motivo}]);
+    const toMin=h=>{const[H,M]=h.split(':').map(Number);return H*60+M;};const a0=toMin(hhmm(a)),z0=toMin(hhmm(z));
+    r.largas=r.largas.filter(l=>{const la=toMin(l.a),lz=toMin(l.z),o=Math.max(0,Math.min(lz,z0)-Math.max(la,a0));if(!o)return true;
+      const resto=l.min-o;if(resto<=CVV_LARGA_MIN){r.larga-=l.min;r.nLarga-=1;r.ocN+=resto>CVV_PAUSA_MIN?1:0;r.ocT+=resto>CVV_PAUSA_MIN?resto:0;return false;}
+      r.larga-=o;l.min=resto;if(la>=a0)l.a=hhmm(z);else if(lz<=z0)l.z=hhmm(a);return true;});});});
 // cierres de OC completadas en el período
 // corte_restos (MES 27c): restos de bobina pasados a otra pista; sin esta tabla el cierre da SOBRAN falsos (OC-1053017)
 if(D.restos===undefined){console.error('FALTA corte_restos en datos.json: correr sql/datos.sql actualizado');process.exit(1);}

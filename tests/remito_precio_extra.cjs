@@ -1,0 +1,15 @@
+const fs=require('fs');const src=fs.readFileSync(process.argv[2],'utf8');
+const a=src.indexOf('function _nrModo(){');const b=src.indexOf('function onNrModoChange(){');
+global.r2=x=>Math.round(x*100)/100;
+let modo='pedido',pedSel='482';
+global.document={querySelector:()=>({value:modo}),getElementById:id=>id==='nr-pedido'?{value:pedSel}:null};
+global.C={pedidos:[{id:482,numero_pedido:'PED-1',pedido_lineas:[{producto_id:47,precio_paquete:91.41},{producto_id:9,precio_paquete:0}]}]};
+global.getPrecioVenta=(p,c)=>({precio_paquete:100.55,fuente:'lista'});
+eval(src.slice(a,b).replace('function _nrModo','global._nrModo=function').replace('function _nrPrecioExtra','global._nrPrecioExtra=function'));
+const ok=(c,m)=>{if(!c){console.log('FAIL',m);process.exitCode=1}else console.log('ok',m)};
+ok(_nrPrecioExtra(47,34).precio_paquete===91.41,'extra de producto del pedido → precio del pedido');
+ok(_nrPrecioExtra(5,34).precio_paquete===100.55,'producto que no está en el pedido → lista');
+ok(_nrPrecioExtra(9,34).precio_paquete===100.55,'línea del pedido con precio 0 → lista');
+modo='directa';ok(_nrPrecioExtra(47,34).precio_paquete===100.55,'venta directa → lista');
+ok(_nrPrecioExtra(47,0)===null,'directa sin cliente → null');
+modo='pedido';pedSel='';ok(_nrPrecioExtra(47,34).precio_paquete===100.55,'sin pedido elegido → lista');
