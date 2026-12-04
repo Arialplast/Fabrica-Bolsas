@@ -22,5 +22,7 @@ A(L.length===1&&L[0].recibo==='REC-4'&&L[0].neto===50000&&L[0].com===5000,'lo ya
 A(dev(rec,fac,rvs,clis,10,'2027-01-01','2027-01-31',new Set()).length===1,'el filtro de período es por fecha del cobro');
 A(/function _bolsilloCond[\s\S]{0,700}_cvPctDe\(cliId\)/.test(src),'si el campo de comisión está vacío y lo trajo un vendedor, el bolsillo usa el % del vendedor');
 A(/id="cpc-vend"/.test(src)&&/clave:'cliente_vendedor',valor/.test(src),'«Lo trajo» se elige en las condiciones y se guarda en configuracion');
-A(/function lcomLiqRegistrar[\s\S]{0,400}pedirAdminYEjecutar/.test(src)&&/claves:cl\}/.test(src),'registrar la liquidación pide clave y guarda qué cobros incluyó');
+A(/function lcomLiqRegistrar[\s\S]{0,1500}pedirAdminYEjecutar/.test(src)&&/claves:cl\}/.test(src),'registrar la liquidación pide clave y guarda qué cobros incluyó');
+A(/function lcomLiqRegistrar[\s\S]{0,2500}from\('compras_gastos'\)\.insert\(\{[^}]*categoria:'comisiones'[\s\S]{0,400}plano:'negro'[\s\S]{0,200}estado_pago:'pendiente'/.test(src),'registrar carga sola el gasto: comisiones, en negro, pendiente');
+A(/if\(error\)\{await sb\.from\('compras_gastos'\)\.delete\(\)\.eq\('id',g\.id\)/.test(src),'si no se puede guardar la liquidación, deshace el gasto');
 console.log('✓ lcom_liquidacion '+n+' ok');
