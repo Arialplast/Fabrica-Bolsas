@@ -1,6 +1,6 @@
 // 04d: «Lo trajo» + liquidación de comisiones — 10 % del NETO (sin IVA) de lo COBRADO a los clientes que trajo, cada cobro una vez
 const fs=require('fs');const src=fs.readFileSync(process.argv[2],'utf8');let n=0;const A=(c,t)=>{if(!c){console.error('✗ '+t);process.exit(1);}n++;};
-const dev=eval('('+src.match(/function _lcomDevengado\(recibos,facturas,rvs,clis,pct,desde,hasta,ya\)\{[\s\S]*?\n  return out\.sort[^\n]*\n\}/)[0]+')');
+const dev=eval('('+src.match(/function _lcomDevengado\(recibos,facturas,rvs,clis,pct,desde,hasta,ya,pctCli\)\{[^\n]*[\s\S]*?\n  return out\.sort[^\n]*\n\}/)[0]+')');
 const fac=[{id:1,numero:'A-1',cliente_id:50,fecha:'2026-12-10',subtotal:100000,total:121000},   // cliente que trajo
            {id:2,numero:'A-2',cliente_id:60,fecha:'2026-12-10',subtotal:100000,total:121000},   // cliente directo
            {id:3,numero:'A-3',cliente_id:50,fecha:'2026-11-20',subtotal:100000,total:121000},   // de antes de traerlo
