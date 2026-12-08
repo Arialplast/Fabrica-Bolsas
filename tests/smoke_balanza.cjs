@@ -128,7 +128,9 @@ t(BAL.est.estado==='sin_senal','balanza apagada → sin señal');
 AHORA+=3000;_balTick();
 t(!_balManualPermitido(),'sin señal hace 3 s → todavía no se habilita el manual');
 AHORA+=2100;_balTick();
-t(_balManualPermitido()&&el('bal-manual').style.display==='','sin señal > 5 s → aparece el peso manual');
+t(_balFallaVista(BAL,AHORA)==='sin_senal'&&!_balManualPermitido()&&el('bal-manual').style.display==='none','08a: sin señal > 5 s → se ve la falla, pero el manual no aparece solo');
+BAL.manualHab={motivo:'Conectada pero no marca el peso',por:'balanza: conectada sin señal',t:AHORA};_balAplicarKg(true);
+t(_balManualPermitido()&&el('bal-manual').style.display==='','08a: con «La balanza no anda» + motivo → aparece el peso manual');
 el('cb-bruto').value='45';_balAplicarKg(true);
 t(el('cb-kg').value==='45'&&BAL.ultimoCalc.origen==='manual','07f: manual 45 → 45, marcado manual');
 // vuelve la señal → se borra lo manual
@@ -136,7 +138,10 @@ pesar(58.3,2600);
 t(el('cb-bruto').value===''&&el('cb-kg').value==='58.3'&&BAL.ultimoCalc.origen==='balanza','vuelve la balanza → se borra el manual y manda la balanza');
 // desconectada
 _balPerdida();
-t(!BAL.conectada&&_balManualPermitido(),'cable desenchufado → manual permitido');
+t(BAL.manualHab===null,'08a: volvió la balanza → se corta el permiso de pesar a mano');
+t(!BAL.conectada&&!_balManualPermitido(),'08a: cable desenchufado → el manual NO aparece solo');
+BAL.manualHab={motivo:'La balanza no conecta con la PC',por:'clave de encargado',t:AHORA};
+t(_balManualPermitido(),'08a: desenchufada + «no anda» con clave → manual permitido');
 t(el('cb-kg').value==='58.3','lo ya tomado no se pierde al desconectar');
 _balLimpiar();el('cb-bruto').value='70';_balAplicarKg(true);
 t(el('cb-kg').value==='70'&&_balPesoParaGuardar(70).origen==='manual','07f: sin balanza: manual 70 → 70');

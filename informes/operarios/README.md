@@ -67,7 +67,7 @@ aparece. «turno» = horario real que fichó (ej. «22 a 06 (noche)»).
 - Cambio de bobina: comparar cuánto tarda cada uno (típico de Celia ~5,5 min).
 - **Paradas largas de corte**: `calc` imprime, al lado de cada una, el motivo que anotaron en la estación
   (`paradas_motivos`) y cuántas quedaron sin explicar; la hoja de cada cortador trae la tabla «Paradas largas y lo que
-  se anotó». Sin motivo o «Otro» = **sin explicar** (la estación no pide detalle en «Otro»): decirlo en el texto.
+  se anotó». Sin motivo o «Otro» sin detalle = **sin explicar**: decirlo en el texto. Desde el build 08b del MES la estación pide qué pasó en «Otro» y no deja seguir sin motivo (paradas > 20 min en corte, > 10 min en extrusión): el detalle sale en la tabla («Otro»: …).
   Si lo anotó otra persona, la tabla dice «lo anotó X». Escribir el motivo tal cual («anotaste: rotura o ajuste de
   máquina»), sin darlo por bueno ni justificar: si el motivo no alcanza, «preguntar qué pasó».
 - Órdenes con bobinas de metros cargados a mano (anteriores al cuentametros) «no se comparan».

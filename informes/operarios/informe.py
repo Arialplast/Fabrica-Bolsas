@@ -33,13 +33,15 @@ def prod_corto(p):
 # ---------------- períodos ----------------
 def motivo_txt(l, nombre):
     """Motivo anotado en la estación para una parada larga de corte -> (texto, explicada).
-    «Otro» no explica nada (la estación no pide detalle). Si lo anotó otra persona, se dice quién."""
+    «Otro» sin detalle no explica nada; desde el build 08b la estación pide el detalle y se muestra. Si lo anotó otra persona, se dice quién."""
     if 'motivo' not in l: return ('sin dato', True)   # datos viejos, sin la tabla de motivos
     m = l.get('motivo')
     if not m: return ('Sin motivo anotado', False)
     q = l.get('quien') or ''
     ape = nombre.split()[-1].upper()
     otro = f" (lo anotó {q.split()[1].capitalize() if len(q.split()) > 1 else q.title()})" if q and ape not in q.upper() else ''
+    det = l.get('detalle')
+    if m == 'Otro' and det: return (f'«Otro»: {det}' + otro, True)   # 08b: la estación ya pide el detalle de «Otro»
     return (('«Otro», sin detalle' if m == 'Otro' else m) + otro, m != 'Otro')
 
 

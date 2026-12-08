@@ -38,7 +38,8 @@ if(D.mot===undefined)console.error('AVISO: datos.json sin motivos de parada (cor
 const MOT=(D.mot||[]).map(r=>Object.assign({ta:new Date(r.desde).getTime(),tz:r.hasta?new Date(r.hasta).getTime():null},r));
 const motivoDe=(maq,a,z)=>{const mia=r=>String(r.maq)===String(maq);
   const r=MOT.find(r=>mia(r)&&r.ta>=a-120000&&r.ta<=z+60000)||MOT.find(r=>mia(r)&&r.tz&&r.ta<=z+60000&&r.tz>=a+120000);
-  if(!r)return null;const q=(r.nota||'').split('·')[1];return {motivo:r.motivo,quien:q?q.trim():null};};
+  if(!r)return null;const ps=(r.nota||'').split('·');const q=ps[1];const dt=ps.slice(2).join('·').trim();   // 08b: «estación · quién · detalle» (el detalle de «Otro»)
+  return {motivo:r.motivo,quien:q&&q.trim()!=='sin nombre'?q.trim():null,detalle:dt||null};};
 const out=[];const corteDesde=new Date(CFG.corte_desde).getTime();
 for(const e of Object.keys(CFG.cortadores)){(turnos[e]||[]).forEach(([ta,tz])=>{if(ta<DESDE||ta>=HASTA)return;
   const O=_cvvOperarios(tandas,cargas,{[e]:[[ta,tz]]},ta-1,tz+1).find(x=>x.emp===e);
@@ -65,7 +66,7 @@ for(const e of Object.keys(CFG.cortadores)){(turnos[e]||[]).forEach(([ta,tz])=>{
     sinEsc:conOrigen?cs.filter(esSinEsc).length:null,
     cbN:P.filter(p=>p.cambio&&!p.larga).length,cbT:P.filter(p=>p.cambio&&!p.larga).reduce((s,p)=>s+p.min,0),cbL:P.filter(p=>p.cambio&&!p.larga).map(p=>p.min),
     ocN:P.filter(p=>!p.cambio&&!p.larga).length,ocT:P.filter(p=>!p.cambio&&!p.larga).reduce((s,p)=>s+p.min,0),
-    largas:O?O.largas.map(l=>{const m=D.mot===undefined?undefined:motivoDe(l.maq,l.a,l.z);return {a:hhmm(l.a),z:hhmm(l.z),min:Math.round((l.z-l.a)/60000),maq:l.maq,motivo:m===undefined?undefined:(m&&m.motivo),quien:m?m.quien:null};}):[]});});}
+    largas:O?O.largas.map(l=>{const m=D.mot===undefined?undefined:motivoDe(l.maq,l.a,l.z);return {a:hhmm(l.a),z:hhmm(l.z),min:Math.round((l.z-l.a)/60000),maq:l.maq,motivo:m===undefined?undefined:(m&&m.motivo),quien:m?m.quien:null,detalle:m?m.detalle:null};}):[]});});}
 // otra_tarea (ajustes.json): rato del turno en que German dice que el cortador estuvo en otra cosa (ej. envasando).
 // Se descuenta del fichado y de la parada larga que lo contiene; si lo que queda de esa parada es ≤ 20 min deja de ser larga.
 (AJ.otra_tarea||[]).forEach(x=>{const a=new Date(x.desde).getTime(),z=new Date(x.hasta).getTime();
