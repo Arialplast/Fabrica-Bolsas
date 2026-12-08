@@ -11,7 +11,7 @@ for(const [area,p] of [['extrusion',{nom:'EXT-01',desde:now,hasta:now,min:12,e0:
   const m=h.match(/onclick="([^"]*)"/g)||[];
   ok(m.length===2,area+': 2 botones con onclick');
   ok(!/onclick=""/.test(h),area+': sin comilla doble de más');
-  ok(m.every(x=>/^onclick="parResp\('(extrusion|corte)',7,\d+\)"$/.test(x)),area+': onclick llama a parResp → '+m[0]);
+  ok(m.every(x=>/^onclick="parResp\('(extrusion|corte)',7,\d+,'[^'"]*'\)"$/.test(x)),area+': onclick llama a parResp (con la parada) → '+m[0]);   // 08b: 4.º argumento = la parada
 }
 ok(/ prim/.test(_parPregHtml('extrusion',7,[{nom:'E',desde:now,hasta:now,min:12,e0:'F',f0:3}])),'resalta pinchadura con firma del sensor');
 ok(_parPregHtml('corte',1,[])==='','sin pendientes no pinta nada');

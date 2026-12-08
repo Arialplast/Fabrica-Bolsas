@@ -1,0 +1,23 @@
+// 03a: clave de encargado + resto de bobina pasado de una cortadora a otra
+const fs=require('fs');const src=fs.readFileSync(process.argv[2],'utf8');
+const get=n=>{const m=src.match(new RegExp('function '+n+'\\([^)]*\\)\\{[\\s\\S]*?\\n\\}'));if(!m){console.error('FALTA '+n);process.exit(1);}return m[0];};
+let n=0;const A=(c,t)=>{if(!c){console.error('✗ '+t);process.exit(1);}n++;};
+global.cfg={clave_admin:'1234',clave_encargado:''};
+eval(get('_claveEncargadoTipo').replace('function _claveEncargadoTipo','global._claveEncargadoTipo=function'));
+A(_claveEncargadoTipo('1234')==='admin','la admin siempre sirve');
+A(_claveEncargadoTipo('')===null&&_claveEncargadoTipo('999')===null,'sin clave de encargado configurada no entra nada más');
+cfg.clave_encargado='777';A(_claveEncargadoTipo('777')==='encargado'&&_claveEncargadoTipo('778')===null,'la de encargado sirve y otra no');
+global._cvvMargen=()=>1;
+eval(get('_pstRestoCarga').replace('function _pstRestoCarga','global._pstRestoCarga=function'));
+eval(get('_pstConRestos').replace('function _pstConRestos','global._pstConRestos=function'));
+const orig={id:9500,orden_corte_id:1231,bobina_producida_id:9027,maquina_id:1,pista:3,pista_contador:745114,mpb:1.18,bobinas_producidas:{metros_reales:1004}};
+const r={id:9,ocb_id:9500,maquina_id:2,pista:1,pista_contador:738752,pista_en:'2026-12-02T19:17:00Z',golpes_resto:623};
+A(_pstConRestos([],[r]).length===0,'sin la carga de origen el resto no aparece (lo de antes)');
+const out=_pstConRestos([],[r],null,[orig]);
+A(out.length===1&&out[0].resto&&out[0].maquina_id===2&&out[0].pista===1&&out[0].pista_contador===738752,'con la carga de la otra cortadora el resto queda en C2 pista 1');
+A(!out.some(c=>c.id===9500),'la carga de origen no se suma a la cortadora destino');
+global.PST={est:{1:{restosPos:[{c:{id:9500},nro:'BOB-08958'}]},2:{restosPos:[]}}};
+eval(get('_pstRestosDeOtras').replace('function _pstRestosDeOtras','global._pstRestosDeOtras=function'));
+const o2=_pstRestosDeOtras(2);A(o2.length===1&&o2[0].om===1,'desde C2 se ven los restos pendientes de C1');
+A(_pstRestosDeOtras(1).length===0,'desde C1 no se ven sus propios restos como de otra');
+console.log('✓ resto_otra_cortadora: '+n+' pruebas');

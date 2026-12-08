@@ -33,13 +33,15 @@ def prod_corto(p):
 # ---------------- períodos ----------------
 def motivo_txt(l, nombre):
     """Motivo anotado en la estación para una parada larga de corte -> (texto, explicada).
-    «Otro» no explica nada (la estación no pide detalle). Si lo anotó otra persona, se dice quién."""
+    «Otro» sin detalle no explica nada; desde el build 08b la estación pide el detalle y se muestra. Si lo anotó otra persona, se dice quién."""
     if 'motivo' not in l: return ('sin dato', True)   # datos viejos, sin la tabla de motivos
     m = l.get('motivo')
     if not m: return ('Sin motivo anotado', False)
     q = l.get('quien') or ''
     ape = nombre.split()[-1].upper()
     otro = f" (lo anotó {q.split()[1].capitalize() if len(q.split()) > 1 else q.title()})" if q and ape not in q.upper() else ''
+    det = l.get('detalle')
+    if m == 'Otro' and det: return (f'«Otro»: {det}' + otro, True)   # 08b: la estación ya pide el detalle de «Otro»
     return (('«Otro», sin detalle' if m == 'Otro' else m) + otro, m != 'Otro')
 
 
@@ -92,7 +94,7 @@ def agg(rs, ext):
         if r['excl']: continue
         w['dias'] += 1
         for k in ['fich', 'cort', 'golpes', 'cargas', 'nLarga', 'larga', 'arr', 'cie', 'sinG', 'cbN', 'cbT', 'ocN', 'ocT',
-                  'n', 'kg', 'fino', 'grueso', 'adv', 'resp', 'nocorr', 'rech']:
+                  'n', 'np', 'nm', 'kg', 'fino', 'grueso', 'adv', 'resp', 'nocorr', 'rech']:
             v = r.get(k, 0)
             if isinstance(v, (int, float)): w[k] += v
         for k in ['mano', 'sinEsc']:
@@ -162,7 +164,7 @@ def calc(args):
                       f"sin cortar {hm(w['arr']+w['cie']+w['sinG'])} golpes {int(w['golpes'])} mano {w.get('mano')} sinEsc {w.get('sinEsc')}")
             else:
                 print(f"  {k} {et}: turnos {int(w['dias'])}/{int(w['trab'])} fich {w['fich']/60:.1f}h produciendo {100*w['film']/w['pos'] if w['pos'] else 0:.0f}% parada/jornada {hm(w['pj'])} "
-                      f"kg {w['kg']:.0f} kg/hf {w['kg']/(w['fich']/60):.0f} justas {100*(1-(w['fino']+w['grueso'])/w['n']) if w['n'] else 0:.0f}% finas {int(w['fino'])} gruesas {int(w['grueso'])} "
+                      f"kg {w['kg']:.0f} kg/hf {w['kg']/(w['fich']/60):.0f} justas {100*(1-(w['fino']+w['grueso'])/w['np']) if w['np'] else 0:.0f}% (de {int(w['np'])}; EXT-02 aparte {int(w['nm'])}) finas {int(w['fino'])} gruesas {int(w['grueso'])} "
                       f"avisos {int(w['adv'])} contestó {int(w['resp'])} sin corregir {int(w['nocorr'])} rechazos {int(w['rech'])}")
         for r in x['turnos']:
             t = dt(r['a'])
@@ -236,7 +238,7 @@ def render(args):
                 pos = sum(v[0] for v in r['maq'].values()); film = sum(v[1] for v in r['maq'].values()); fuera = r['fino'] + r['grueso']
                 out.append(f"<tr><th>{fecha}</th><td>{a.strftime('%H:%M')}–{z.strftime('%H:%M')}</td><td>{n(r['fich']/60,1)} h</td>"
                            f"<td{' class=bad' if pos and film/pos<0.9 else ''}>{pct(film/pos) if pos else '—'}</td><td>{hm(pos-film)}</td><td>{r['n']} · {n(r['kg'])} kg</td>"
-                           f"<td{' class=bad' if r['n'] and fuera/r['n']>0.4 else ''}>{fuera} de {r['n']}</td><td{' class=bad' if r['nocorr'] else ''}>{r['nocorr']}</td><td>{r['rech']}</td></tr>")
+                           f"<td{' class=bad' if r.get('np') and fuera/r['np']>0.4 else ''}>{fuera} de {r.get('np', r['n'])}</td><td{' class=bad' if r['nocorr'] else ''}>{r['nocorr']}</td><td>{r['rech']}</td></tr>")
         return out
 
     def arranques(e, rs):
@@ -313,16 +315,16 @@ def render(args):
         else:
             tiles = [tile('Horas fichadas', n(w.get('fich', 0)/60, 1) + ' h', f"{int(w.get('dias',0))} turno(s)" + (' con sábado' if w.get('sab') else ''), ('', '')),
                      tile('Máquinas produciendo', pct(w['film']/w['pos']) if w.get('pos') else '—', 'sin contar el arranque', delta(e, lambda w: w['film']/w['pos'], 'up', pct)),
-                     tile('Peso justo (±3 %)', pct(1-(w['fino']+w['grueso'])/w['n']) if w.get('n') else '—', f"{int(w.get('fino',0))} finas · {int(w.get('grueso',0))} gruesas", delta(e, lambda w: 1-(w['fino']+w['grueso'])/w['n'], 'up', pct)),
+                     tile('Peso justo (±3 %)', pct(1-(w['fino']+w['grueso'])/w['np']) if w.get('np') else '—', f"{int(w.get('fino',0))} finas · {int(w.get('grueso',0))} gruesas", delta(e, lambda w: 1-(w['fino']+w['grueso'])/w['np'], 'up', pct)),
                      tile('Avisos sin corregir', str(int(w.get('nocorr', 0))), f"de {int(w.get('adv',0))} avisos · contestó {int(w.get('resp',0))}", delta(e, lambda w: w['nocorr'], 'down', lambda v: n(v)))]
-            head = '<tr><th>Día</th><th>Fichó</th><th>Fichado</th><th>Máquinas produciendo</th><th>Máquina parada</th><th>Bobinas</th><th>Fuera de ±3 %</th><th>Avisos sin corregir</th><th>Rechazos</th></tr>'
+            head = '<tr><th>Día</th><th>Fichó</th><th>Fichado</th><th>Máquinas produciendo</th><th>Máquina parada</th><th>Bobinas</th><th>Fuera de ±3 % (sin EXT-02)</th><th>Avisos sin corregir</th><th>Rechazos</th></tr>'
             cmp = [txt_row(e, 'Días trabajados' if not dia else 'Turnos', dtrab),
                    cmp_row(e, 'Horas fichadas', lambda w: w['fich']/60, lambda v: n(v, 1) + ' h', 'up'),
                    cmp_row(e, 'Máquinas produciendo', lambda w: w['film']/w['pos'], pct, 'up'),
                    cmp_row(e, 'Máquina parada (total, 3 máquinas)', lambda w: w['pos']-w['film'], hm, 'down'),
                    cmp_row(e, 'Máquina parada por jornada (sumando las 3; 8 h de noche)', lambda w: w['pj'], hm, 'down'),
                    cmp_row(e, 'kg por hora fichada', lambda w: w['kg']/(w['fich']/60), lambda v: n(v), 'up'),
-                   cmp_row(e, 'Bobinas con el peso justo (±3 %)', lambda w: 1-(w['fino']+w['grueso'])/w['n'], pct, 'up'),
+                   cmp_row(e, 'Bobinas con el peso justo (±3 %)', lambda w: 1-(w['fino']+w['grueso'])/w['np'], pct, 'up'),
                    cmp_row(e, 'Avisos sin corregir', lambda w: w['nocorr'], lambda v: n(v), 'down'),
                    cmp_row(e, 'Rechazos', lambda w: w['rech'], lambda v: n(v), 'down')]
             extra = arranques(e, x['turnos'])
@@ -366,7 +368,7 @@ def render(args):
             else:
                 rows.append(f"<tr><th>{esc(M['emp'][e]['nombre'])}</th><td>{n(w['fich']/60,1)} h</td><td class='{d(lambda w:w['film']/w['pos'],'up')}'>{pct(w['film']/w['pos']) if w['pos'] else '—'}</td>"
                             f"<td>{hm(w['pj'])}<span class='j'> /{n(w['ref'])} h</span></td><td>{n(w['kg'])} kg · {n(w['kg']/(w['fich']/60))}</td>"
-                            f"<td class='{d(lambda w:1-(w['fino']+w['grueso'])/w['n'],'up')}'>{pct(1-(w['fino']+w['grueso'])/w['n']) if w['n'] else '—'}</td><td>{int(w['fino'])} / {int(w['grueso'])}</td>"
+                            f"<td class='{d(lambda w:1-(w['fino']+w['grueso'])/w['np'],'up')}'>{pct(1-(w['fino']+w['grueso'])/w['np']) if w['np'] else '—'}</td><td>{int(w['fino'])} / {int(w['grueso'])}</td>"
                             f"<td>{int(w['adv'])} · {int(w['resp'])}</td><td class='{d(lambda w:w['nocorr'],'down')}'>{int(w['nocorr'])}</td><td>{int(w['rech'])}</td></tr>")
         if area == 'Corte':
             hd = "<tr><th>Operario</th><th>Fichado</th><th>Cortando</th><th>Parado por jornada</th><th>Cambios de bobina · tarda</th><th>Otras cortas</th><th>Paradas largas</th><th>Fichado sin cortar</th><th>Golpes</th><th>Órdenes cerradas</th></tr>"
@@ -384,6 +386,7 @@ def render(args):
     res = resumen('Corte', 'corte') + resumen('Extrusión', 'ext')
     pie = """<div class="pie"><b>Cómo se mide</b><ul>
 <li>Fichado: reloj. Cortando: tiempo con golpes (pausas de menos de 3 min cuentan como cortando). Tiempo muerto = cambios de bobina + otras paradas cortas (3 a 20 min) + paradas largas (más de 20 min) + fichado sin cortar. Una parada es «cambio de bobina» si se escaneó una bobina en esa cortadora durante la parada o hasta 5 min después.</li>
+<li>Peso justo, finas, gruesas, avisos y rechazos: solo bobinas de la EXT-01, EXT-03 y EXT-07, que tienen cuentametros. La EXT-02 no se cuenta porque sus metros se cargan a mano y no se pueden verificar; sus bobinas sí suman en kg y kg por hora.</li>
 <li>Extrusión: «máquinas produciendo» = minutos con film corriendo en el cuentametros mientras el operario estaba fichado. Si la máquina venía parada (más de 12 h sin producir), el tiempo hasta que arranca es calentamiento y no cuenta como parada.</li>
 <li>Sábado de 6 h: por eso se comparan totales y tiempos «por jornada» (9 h; 8 h la noche de extrusión; 12 h los turnos largos de corte).</li>
 <li>Un turno no cuenta si ese día no hubo registro, si las máquinas estuvieron paradas casi todo el turno o si falta la entrada o la salida del reloj.</li></ul></div>"""

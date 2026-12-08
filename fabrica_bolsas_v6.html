@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-01c</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-08b</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -3001,6 +3001,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
               <span id="bal-con" class="bal-con">⚪ Balanza no conectada</span>
               <span class="btn-grp" style="margin:0;">
                 <button id="bal-btn" class="btn btn-sm" onclick="balConectar()">🔌 Conectar balanza</button>
+                <button id="bal-noanda" class="btn btn-sm" onclick="balNoAnda()" title="Sólo si la balanza no funciona: pide motivo y queda escrito en la bobina">✍ La balanza no anda</button>
                 <button class="btn btn-sm" onclick="balTarasEditar()" title="Peso del tubo de cartón por ancho de bobina (admin)">⚙ Tubos</button>
               </span>
             </div>
@@ -3724,6 +3725,15 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
             <div class="fg"><label>Confirmar clave</label><input id="adm-new-prodkey2" type="password" placeholder="Repetir clave"></div>
           </div>
           <div class="btn-grp"><button class="btn btn-primary btn-sm" onclick="cambiarClaveProduccion()">Cambiar clave</button><span id="msg-adm-prodkey" style="font-size:12px;"></span></div>
+        </div>
+        <div class="fp">
+          <div class="fp-t">🔑 Clave de encargado de corte</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:10px;">Sólo para el encargado (Guaraz). En el panel de corte permite cortar una OC en una cortadora que no tiene asignada (C1 ↔ C2) y pasar un resto de bobina de una cortadora a otra. Cada uso queda escrito en la OC. La clave admin también sirve. Actual: <b id="adm-enckey-show">—</b></div>
+          <div class="fgrid">
+            <div class="fg"><label>Nueva clave encargado</label><input id="adm-new-enckey" type="password" placeholder="Nueva clave"></div>
+            <div class="fg"><label>Confirmar clave</label><input id="adm-new-enckey2" type="password" placeholder="Repetir clave"></div>
+          </div>
+          <div class="btn-grp"><button class="btn btn-primary btn-sm" onclick="cambiarClaveEncargado()">Cambiar clave</button><span id="msg-adm-enckey" style="font-size:12px;"></span></div>
         </div>
         <div class="fp">
           <div class="fp-t">🧾 Datos fiscales de la empresa</div>
@@ -5658,8 +5668,10 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
             <div id="cp-lista-info" style="font-size:11px;margin-top:4px;"></div>
           </div>
         </div>
-        <div class="fp-t" style="margin-top:12px">Condiciones del cliente · precio de bolsillo</div>
+        <div class="fp-t" style="margin-top:12px">Condiciones del cliente · precio de bolsillo <span style="text-transform:none;letter-spacing:0;font-weight:400">(cuando le VENDEMOS a este cliente)</span></div>
         <div id="cp-cond"></div>
+        <div class="fp-t" style="margin-top:12px">🤝 Este cliente VENDE para nosotros · lista atada a su precio</div>
+        <div id="cp-lcom"></div>
       </div>
 
       <!-- Tabla con mismo formato que Listas de precios -->
@@ -7817,6 +7829,7 @@ let xlsCliData=null,xlsCliCols=[];
 let cfg={
   clave_admin:'1234',
   clave_produccion:'5678',
+  clave_encargado:'',   // 03a: sin configurar = sólo la admin
   tolerancia_pesada_pct:10,
   tolerancia_liviana_pct:15,
   tolerancia_advertencia_pesada_pct:2,
@@ -8286,7 +8299,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-01c';   // 01c: 🔁 recibo con «Compensación con proveedor» (cliente que también es proveedor, ej. Fénix): no entra a caja, cancela lo que le debemos y deja saldo a favor en su cuenta corriente para ir imputando RV. Antes 01b: ⚡ ingresos extraordinarios (ganancia que no es del giro): tilde en ➕ Movimiento de caja → suman debajo del resultado del mes, al Resultado FINAL (espejo de los gastos extraordinarios). Antes 01a: remito desde pedido — lo entregado de más de un producto que ya está en el pedido sale al precio del pedido, no al de lista (caso García, NC-X-00017/18)
+const APP_BUILD='2026-12-08b';   // 08b: 🔒 contestar antes de seguir — corte: con una parada de más de 20 min sin motivo la estación no toma el próximo escaneo; extrusión: no registra la bobina con una parada de más de 10 min sin motivo en el turno o la alarma de peso sin contestar. «Cambio de filtro» es motivo aparte; «Otro» pide qué pasó. 08a: 🔒 el peso a mano de las bobinas ya no aparece solo al no conectar la balanza: sólo con «✍ La balanza no anda» + motivo (clave de encargado/admin si la pantalla no ve la falla); el motivo queda en la bobina. 05f: comisión sobre precio de lista (contado −2 % lo pone Arialplast); 30/45/60 días = cheque entregado en 7 días. 05e:   // 05e: el pedido nuevo aplica la condición de pago (contado −2 %, 45 d +1 %…) con la del cliente por defecto; queda en las notas internas. 05d:   // 05d: Precios → Un cliente ordenado (condiciones en grilla, vendedor aparte, ayuda plegada) y «Aumento aplicado desde el 01/12» en el resumen. 05c:   // 05c: 📜 condiciones de venta (escala por forma de pago al pie de las listas, condición por cliente, banda del vendedor: el descuento sale de su comisión). 05b:   // 05b: cartas de precios con formato claro (cliente y venta a comisión): medida primero, nombre claro, cada bolsa y bulto; condiciones de la comisión en hoja aparte. 05a:   // 04f: las cartas de precios (cliente y venta a comisión) salen agrupadas — Poliplast con funda, Arial, rollos, granel; negras/verdes — y por medida 45-50-60… 04e: registrar la liquidación de comisiones carga sola el gasto (comisión por ventas, en negro, pendiente) a nombre de «VENDEDOR COMISION». 04d: «Lo trajo» en las condiciones del cliente (la comisión sale de la regla del vendedor) y 💰 Comisiones a liquidar (10 % del neto cobrado, cada cobro una sola vez). 04c: dos comisiones con nombre claro en Precios → Un cliente (la que pagamos por venderle · la que él cobra por vender). 04b: 🤝 lista atada para vender a comisión (Precios → 👤 Un cliente): sale sola de su precio de cliente ÷ (1 − comisión), con piso; imprimir / WhatsApp. 04a: la llegada de MP explica «prometida X · este proveedor suele atrasarse N días → Y» en la tarjeta de la orden, y la compra tiene «✓ Confirmada por el proveedor» (planifica con la prometida, sin el atraso típico). Antes 03c: devolución de bobinas (Balance) revalida contra la base y ya no devuelve a stock bobinas cortadas (caso BOB-04121/04122). Antes 03b: precio con «Rige desde» (fecha futura = programado; era 27a, se perdió antes de subir); recibo y orden de pago dicen a qué se aplica con «cancelado» o «queda $ X», y el recibo trae el estado de cuenta del cliente (PDF y mensaje). Antes 03a: 🔑 CLAVE DE ENCARGADO (Administración; German se la da sólo a Guaraz; la admin también sirve): en el panel de corte «🔀 Cortar acá una OC de otra máquina» (pasarla o cortarla también acá; si estaba Pendiente la inicia) y al cargar una bobina de una OC no asignada a esa cortadora pide la clave y la asigna (antes sólo preguntaba). ♻ RESTO A OTRA CORTADORA: «🔀 LO PUSE EN OTRA CORTADORA» en el aviso de restos, en «♻ PUSE UN RESTO…» y escaneando el resto en la otra máquina; el resto cuenta en la cortadora nueva y deja de bloquear «Terminó de cortar» (OC-1053199, C1 → C2). Todo queda escrito en la OC. Antes 01c: 🔁 recibo con «Compensación con proveedor» (cliente que también es proveedor, ej. Fénix): no entra a caja, cancela lo que le debemos y deja saldo a favor en su cuenta corriente para ir imputando RV. Antes 01b: ⚡ ingresos extraordinarios (ganancia que no es del giro): tilde en ➕ Movimiento de caja → suman debajo del resultado del mes, al Resultado FINAL (espejo de los gastos extraordinarios). Antes 01a: remito desde pedido — lo entregado de más de un producto que ya está en el pedido sale al precio del pedido, no al de lista (caso García, NC-X-00017/18)
 // 06f: 🔗 ESTADO DEL PEDIDO CON EL MISMO PRODUCTO EN DOS LÍNEAS — el stock (por pedido+producto) se sumaba a cada línea: PED-06016 (DAG, 00123 × 400 + 400) daba 2.472 entregados de 2.000 → «cobrado parcial» y desaparecía de la lista de pedidos. Ahora se cuenta una vez por producto (_estadoOperativoPedido y % de avance de _pedidoInfoProduccion). Sin SQL. · 06d (previo):   // 06d: Corrección de $/kg de MP con revaluación — ✎ en la orden de compra revalúa stock y consumos del mes actual (costo real de bobinas/bolsas); lo consumido en meses cerrados no se reescribe: la diferencia entra al Resultado del mes como «Diferencia de precio de MP» (revaluaciones_mp, también registro de cada corrección). Antes 06c: Pago a proveedor — casilla «Aplicar recargo X % por cheques» (tildada si el proveedor cobra recargo; se puede destildar en ese pago). Antes 06b: Órdenes de compra MP — ✎ corregir el $/kg pactado de un renglón (y lo ya recibido de él). Antes 06a: ♻️ VENTA DE SCRAP (documento VS: comprador, kg por tipo, $/kg; ingreso «venta de subproductos» en el Resultado; compensación sin caja contra la factura de MP del mismo proveedor; balance de scrap: extrusión por diferencia = desperdicio vendido − scrap pesado por corte) + 💳 RECARGO % POR PAGO CON CHEQUES (proveedores.recargo_cheques_pct: costo financiero automático al pagar, aviso en Proveedor 360°). Antes 05k:   // 05k: remito formal: al lado del detalle «500 paq x 10 uni» (no las bolsas sueltas). Antes:
 // 05j:   // 05j: remito formal (formato Arialplast): Cantidad en PAQUETES, no en bolsas (REM-00749 Collinet salía 5.000 en vez de 500). Antes:
 // 05i:   // 05i: «Ordenar por reglas» v2 — hacia atrás desde la entrega: corte primero (último inicio, sin adelantar lo que espera bobina), extrusión derivada del corte, 24 h congeladas intactas. Antes 05h: Despacho ve las líneas POR KILO (bobina entera): stock = rollos en stock de la OE del pedido (PED-06160 PALAZZO no aparecía). Antes:
@@ -8789,6 +8802,7 @@ async function reload(){
     sb.from('cliente_productos_baja').select('*').then(r=>r).catch(()=>({data:[]})),   // 26c
     sb.from('cliente_condiciones').select('*').then(r=>r).catch(()=>({data:[]})),   // 26d
     sb.from('plan_empresa').select('anio,datos').then(r=>r).catch(()=>({data:[]})),   // 26d: objetivo de margen del plan anual (precios)
+    sb.from('ocmp_confirmaciones').select('*').then(r=>r).catch(()=>({data:[]})),   // 04a: compras confirmadas por el proveedor
   ]);
   const d=r=>results[r].status==='fulfilled'?results[r].value.data||[]:[];
   // 19b: lecturas CRÍTICAS que fallaron. Antes un error dejaba la lista vacía en
@@ -8889,6 +8903,7 @@ async function reload(){
   C.cli_bajas=d(86)||[];   // 26c: productos que el cliente ya no lleva
   C.cli_cond=d(87)||[];   // 26d: comisión, flete, días de cobro → precio de bolsillo
   C.plan_emp=d(88)||[];   // 26d
+  C.ocmp_conf=d(89)||[];   // 04a
   _costoBobinaIdx=null; // invalidar índice de costo real por bobina al recargar
   const rcfg=results[8].status==='fulfilled'?results[8].value:null;
   if(rcfg?.data){rcfg.data.forEach(r=>{
@@ -12842,6 +12857,7 @@ function _plcPideMotivo(RX,rs,producing,ahora){
 }
 function eeResp(extId,mot){
   const a=EST.alarma&&EST.alarma[extId];if(!a)return;
+  if(mot==='a_proposito'||mot==='otro')document.getElementById('parbloq-modal')?.remove();   // 08b: que no tape el recuadro del motivo
   if(mot==='a_proposito'||mot==='otro'){
     _eeModal('<div class="modal-title">'+escapeHtml(_RESP_MOT[mot])+'</div>'
       +'<div style="font-size:13px;color:var(--text2);margin-bottom:8px">'+escapeHtml(a.nro)+' salió '+(a.dv>0?'pesada':'liviana')+' y no se corrigió la velocidad. Contá por qué:</div>'
@@ -12859,6 +12875,7 @@ async function eeRespOk(extId,mot){
     vel_antes:a.vA!=null?Math.round(a.vA*10)/10:null,vel_despues:a.vD!=null?Math.round(a.vD*10)/10:null,motivo:mot,detalle:det||null,operario:a.op||null});
   if(error){alert('No se pudo guardar la respuesta: '+error.message);return;}
   const m=document.getElementById('ee-modal');if(m)m.remove();
+  if(window._eeFrenoActivo){window._eeFrenoActivo=false;document.getElementById('parbloq-modal')?.remove();toast('✓ Respuesta guardada: ahora tocá «Registrar bobina»','green');}   // 08b
   EST.datos={};renderEstacionExt();
 }
 function _eeBeep(){
@@ -14256,7 +14273,7 @@ function _mpAsignar(activas,stock0,hoyStr,llegadas0){
     Object.keys(falta).forEach(k=>{
       let f=falta[k],fk=null;
       for(const a of (arr[k]||[])){if(f<=0.5)break;if(a.kg<=0.5)continue;const u=Math.min(a.kg,f);a.kg-=u;f-=u;fk=a.fecha;if(a.estimada)estimado=true;
-        (cubre[k]=cubre[k]||[]).push({pc:a.pc,kg:u,fecha:a.fecha});}
+        (cubre[k]=cubre[k]||[]).push({pc:a.pc,kg:u,fecha:a.fecha,prometida:a.prometida,atraso:a.atraso,confirmada:a.confirmada});}
       if(f>0.5){const L=_mpLlegada(k,hoyStr);if(!fk||L.fecha>fk)fk=L.fecha;estimado=true;sinCompra[k]=f;}
       if(!llega||fk>llega)llega=fk;
     });
@@ -14498,11 +14515,23 @@ function _ocmpProvStats(hoyStr,ords){
   return out;
 }
 // Lo que se espera que llegue, por MP, para el motor de Planificar (04l): [{fecha,kg,pc,estimada,...}] ordenado.
+function _ocmpConfirmada(id){return (C.ocmp_conf||[]).find(x=>x.orden_id===id)||null;}
+async function ocmpConfirmar(id,si){
+  pedirAdminYEjecutar(async()=>{const q=si?sb.from('ocmp_confirmaciones').upsert({orden_id:id,confirmada_el:new Date().toISOString()},{onConflict:'orden_id'}):sb.from('ocmp_confirmaciones').delete().eq('orden_id',id);
+    const{error}=await q;if(error){toast('No se pudo: '+error.message,'red');return;}
+    toast(si?'✓ Confirmada: el plan cuenta con la fecha prometida, sin el atraso típico':'Confirmación quitada: el plan vuelve a sumar el atraso típico del proveedor','green');_ocmpRecargar();});}
+// Pura: texto de la llegada de una compra. a = {fecha,prometida,atraso,confirmada,pc}
+function _ocmpLlegaTxt(a){const fd=d=>{const x=d instanceof Date?d:new Date(String(d).slice(0,10)+'T12:00:00');return String(x.getDate()).padStart(2,'0')+'/'+String(x.getMonth()+1).padStart(2,'0');};
+  if(!a||!a.prometida)return a&&a.fecha?'llega '+fd(a.fecha)+' (estimada: la compra no tiene fecha prometida)':'';
+  const d=Math.round(a.atraso||0);return 'prometida '+fd(a.prometida)+(a.confirmada?' · confirmada por el proveedor':d>0?' · este proveedor suele atrasarse '+d+' día'+(d===1?'':'s')+' → '+fd(a.fecha):'');}
 function _ocmpLlegadas(hoyStr){
   const hoy=hoyStr||localDate();const ords=_ocmpTodas(hoy);const st=_ocmpProvStats(hoy,ords);
   const out={};
   ords.forEach(R=>{if(!R.abierta)return;const s=st[R.o.proveedor_id||0]||{};
-    const fill=s.fill!=null?Math.min(1,s.fill):1,atr=Math.max(0,s.atraso||0);
+    // 04a (German 04/12: «¿por qué dice que llega mañana si puse que llega hoy?»): a la prometida se le suma el atraso típico
+    // del proveedor (mediana de sus entregas). Si el proveedor CONFIRMÓ esta entrega, se planifica con la prometida tal cual.
+    const conf=typeof _ocmpConfirmada==='function'?_ocmpConfirmada(R.o.id):null;
+    const fill=s.fill!=null?Math.min(1,s.fill):1,atr=conf?0:Math.max(0,s.atraso||0);
     R.lin.forEach(x=>{if(!x.abierta)return;
       const esperado=Math.max(0,x.pedido*fill-x.recibido);if(esperado<0.5)return;
       let f,estimada=false;
@@ -14510,7 +14539,7 @@ function _ocmpLlegadas(hoyStr){
       else{f=_mpLlegada(x.l.tipo_mp_id,hoy).fecha;estimada=true;}
       const h=new Date(hoy+'T'+String(J_INI).padStart(2,'0')+':00:00');if(f<h)f=h;
       const k=String(x.l.tipo_mp_id);
-      (out[k]=out[k]||[]).push({fecha:f,kg:esperado,pc:R.o.numero,lineaId:x.l.id,estimada,pedido:x.pedido,recibido:x.recibido,fill,atraso:atr,prometida:x.prometida});
+      (out[k]=out[k]||[]).push({fecha:f,kg:esperado,pc:R.o.numero,lineaId:x.l.id,estimada,pedido:x.pedido,recibido:x.recibido,fill,atraso:atr,prometida:x.prometida,confirmada:!!conf});
     });
   });
   Object.keys(out).forEach(k=>out[k].sort((a,b)=>a.fecha-b.fecha));
@@ -15493,6 +15522,139 @@ function _pdxTabSimCli(D){
         +'<td class="l">'+(x.estado==='nivel'?'en su nivel':x.estado==='arriba'?'arriba del nivel':'<span style="color:var(--amber);font-weight:600">excepción (abajo)</span>')+'</td><td class="dk-mut">'+_pdx$(nuevo)+'</td></tr>';}).join('')
     +'</tbody></table></div><div class="dk-mut" style="font-size:12px;margin-top:8px">«Así quedaría» es sólo para ver: el precio que sale en los pedidos sigue siendo el de hoy.</div></div>';
 }
+// ===== 📜 CONDICIONES DE VENTA (05c) =====
+// German 07/12: «armá las condiciones de venta como los mejores sistemas, con flexibilidad para vender».
+// Como en las empresas serias: UNA lista (vale para la condición base, pago a 30 días) + una escala de ajustes por forma
+// y plazo de pago + reglas comerciales. Todo en configuracion.condiciones_venta (sin SQL nuevo); sale impreso al pie de
+// cada lista. Cada cliente tiene su condición (configuracion.cliente_condventa). La banda del vendedor: puede bajar hasta
+// N % de la lista sin consultar y ese descuento sale de SU comisión (Arialplast cobra siempre lo mismo).
+const CV_DEFAULT={escala:[
+    {n:'Contado: transferencia o efectivo hasta 7 días de la factura',d:7,a:-2},
+    {n:'A 30 días: cheque o e-cheq con fecha de cobro a 30 días de la factura',d:30,a:0},
+    {n:'A 45 días: cheque o e-cheq con fecha de cobro a 45 días de la factura',d:45,a:1},
+    {n:'A 60 días (plazo máximo): cheque o e-cheq con fecha de cobro a 60 días de la factura',d:60,a:2}],
+  banda:5,
+  reglas:['Pedido mínimo: bulto cerrado.',
+    'Primer pedido de un cliente nuevo: contado.',
+    'La financiación es el cheque: el cheque o e-cheq se entrega como máximo a los 7 días de la factura, con la fecha de cobro que corresponde a la condición. Sin cheque a los 7 días, la factura se considera vencida.',
+    'Cheque rechazado: se cobran los gastos y se suspende la cuenta.',
+    'Con facturas vencidas no se entregan pedidos nuevos.',
+    'Precios sin IVA. La lista se actualiza avisando con 15 días de anticipación.']};
+function _cvCond(){try{const v=getCfg('condiciones_venta','');const o=v?JSON.parse(v):null;if(o&&Array.isArray(o.escala)&&o.escala.length)return Object.assign({},CV_DEFAULT,o);}catch(e){}return JSON.parse(JSON.stringify(CV_DEFAULT));}
+function _cvAjTxt(a){a=parseFloat(a)||0;return a===0?'precio de lista':(a>0?'+':'−')+String(Math.abs(a)).replace('.',',')+' %';}
+function _cvCliTodos(){try{const v=getCfg('cliente_condventa','');const o=v?JSON.parse(v):{};return o&&typeof o==='object'?o:{};}catch(e){return {};}}
+function _cvCliCond(cliId){const i=_cvCliTodos()[String(cliId)];const E=_cvCond().escala;return i!=null&&E[i]?Object.assign({i:+i},E[i]):null;}
+// Pie de las listas: escala + reglas
+function _cvCondHTML(cliId){
+  const K=_cvCond(),mia=cliId?_cvCliCond(cliId):null;
+  return '<div style="margin-top:12px;page-break-inside:avoid"><div style="font-weight:800;font-size:10pt;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em">Condiciones de venta</div>'
+    +'<table style="width:auto;min-width:60%;margin-bottom:6px"><thead><tr><th>Forma de pago</th><th class="r">Ajuste sobre la lista</th></tr></thead><tbody>'
+    +K.escala.map((e,i)=>'<tr'+(mia&&mia.i===i?' style="font-weight:800"':'')+'><td>'+escapeHtml(e.n)+(mia&&mia.i===i?' ◀ su condición':'')+'</td><td class="r">'+_cvAjTxt(e.a)+'</td></tr>').join('')
+    +'</tbody></table><div style="font-size:8.6pt;color:#334155;line-height:1.55">'+K.reglas.filter(Boolean).map(r=>'• '+escapeHtml(r)).join('<br>')+'</div></div>';
+}
+function _cvCondTxt(){const K=_cvCond();return '*CONDICIONES DE VENTA*\n'+K.escala.map(e=>'• '+e.n+': '+_cvAjTxt(e.a)).join('\n')+'\n'+K.reglas.filter(Boolean).map(r=>'• '+r).join('\n');}
+// Editor (clave de admin)
+function _cvFila(e){return '<tr><td><input class="cv-n" value="'+escapeHtml(e.n||'')+'" style="width:100%"></td><td><input class="cv-d" type="number" value="'+(e.d!=null?e.d:'')+'" style="width:60px"></td><td><input class="cv-a" type="number" step="0.5" value="'+(e.a!=null?e.a:0)+'" style="width:70px"></td><td><button type="button" class="btn btn-sm" onclick="this.closest(\'tr\').remove()">✕</button></td></tr>';}
+function cvAgregarFila(){document.querySelector('#cv-tab tbody')?.insertAdjacentHTML('beforeend',_cvFila({n:'',d:'',a:0}));}
+function cvEditar(){
+  const K=_cvCond();document.getElementById('cv-modal')?.remove();
+  const fila=_cvFila;
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="cv-modal" onclick="if(event.target===this)this.remove()"><div class="modal-card pc-card" style="max-width:820px">'
+    +'<div class="modal-title">📜 Condiciones de venta</div>'
+    +'<div class="pc-sub">La lista vale para la condición de <b>ajuste 0</b> (hoy: a 30 días). El resto se ajusta sobre la lista: negativo = descuento, positivo = recargo. Sale impreso al pie de todas las listas.</div>'
+    +'<div class="pc-tw"><table class="pc-t" id="cv-tab"><thead><tr><th class="l">Forma de pago (como sale en la lista)</th><th>Días</th><th>Ajuste %</th><th></th></tr></thead><tbody>'+K.escala.map(fila).join('')+'</tbody></table></div>'
+    +'<button type="button" class="btn btn-sm" style="margin:6px 0" onclick="cvAgregarFila()">＋ Agregar forma de pago</button>'
+    +'<div class="fg" style="margin-top:8px"><label>Banda del vendedor a comisión: puede bajar hasta este % de la lista sin consultar (sale de su comisión)</label><input id="cv-banda" type="number" step="0.5" value="'+K.banda+'" style="width:80px"></div>'
+    +'<div class="fg" style="margin-top:8px"><label>Reglas comerciales (una por renglón)</label><textarea id="cv-reglas" style="width:100%;height:130px">'+escapeHtml(K.reglas.join('\n'))+'</textarea></div>'
+    +'<div class="btn-grp" style="margin-top:10px"><button class="btn btn-sm btn-primary" onclick="cvGuardar()">💾 Guardar</button><button class="btn btn-sm" onclick="document.getElementById(\'cv-modal\').remove()">Cerrar</button></div></div></div>');
+}
+function cvGuardar(){
+  const tr=[...document.querySelectorAll('#cv-tab tbody tr')];
+  const escala=tr.map(r=>({n:r.querySelector('.cv-n').value.trim(),d:parseInt(r.querySelector('.cv-d').value)||null,a:parseFloat(String(r.querySelector('.cv-a').value).replace(',','.'))||0})).filter(e=>e.n);
+  if(!escala.length){toast('Tiene que haber al menos una forma de pago','amber');return;}
+  if(!escala.some(e=>e.a===0)){toast('Una forma de pago tiene que tener ajuste 0: es la condición para la que vale la lista','amber');return;}
+  if(escala.some(e=>Math.abs(e.a)>15)){toast('Un ajuste de más de 15 % no parece una condición de pago: revisalo','amber');return;}
+  const banda=parseFloat(String(document.getElementById('cv-banda').value).replace(',','.'));if(!(banda>=0&&banda<10)){toast('La banda tiene que estar entre 0 y 10 %','amber');return;}
+  const reglas=document.getElementById('cv-reglas').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  pedirAdminYEjecutar(async()=>{
+    const valor=JSON.stringify({escala,banda,reglas,actualizado:localDate()});
+    const{error}=await sb.from('configuracion').upsert({clave:'condiciones_venta',valor},{onConflict:'clave'});
+    if(error){toast('No se pudo guardar: '+error.message,'red');return;}
+    cfg.condiciones_venta=valor;toast('✓ Condiciones de venta guardadas: ya salen en las listas','green');document.getElementById('cv-modal')?.remove();try{renderTablaCP();}catch(e){}
+  });
+}
+
+// ===== 🗂 CARTAS DE PRECIOS · FORMATO CLARO (05b) =====
+// German 07/12: «aplicá este formato que me gusta y parece más claro; creo que está bueno para todos los clientes».
+// Una sola carta para la lista del cliente y la lista para vender a comisión: grupos por presentación y marca
+// (Poliplast con funda · Arial con funda · Rollos · Paquete de 50 · Granel suelto), dentro por color y medida;
+// la medida grande y primero, el nombre escrito claro (no la descripción de la ficha), y al lado lo que sale
+// cada bolsa y el bulto cerrado. Todo se deduce de la ficha (descripción + empaque): no hay que cargar nada.
+function _cartaInfo(p,upq){
+  const d=String((p&&p.descripcion)||'').toUpperCase().replace(/BOLSARESIDUO/g,'BOLSA RESIDUO').replace(/RESIDUOVERDE/g,'RESIDUO VERDE');
+  const m=d.match(/(\d{2,3})\s*X\s*(\d{2,3})/);const an=m?parseInt(m[1]):999,la=m?parseInt(m[2]):999;
+  const marca=/POLIPLAST/.test(d)?'Poliplast':/ARIAL/.test(d)?'Arial':'';
+  const color=/VERDE/.test(d)?'Verde':/ROJ[AO]/.test(d)?'Roja':/AZUL/.test(d)?'Azul':/AMARILL/.test(d)?'Amarilla':/NEGR[AO]/.test(d)?'Negra':'';
+  const cO={Negra:0,Verde:1,Roja:2,Azul:3,Amarilla:4,'':5}[color];
+  const rollo=/ROLLO/.test(d),u=parseInt(upq)||0;
+  let g,sub,o;
+  if(rollo){g='Rollos';sub=marca;o=300+(marca==='Poliplast'?0:marca==='Arial'?1:2)*10+cO;}
+  else if(u<=1){g='Granel · bolsas sueltas por bulto';sub=color?color+'s':'';o=600+cO;}
+  else if(/GRANEL/.test(d)){g='Paquete de '+u+' bolsas';sub=color?color+'s':'';o=400+u+cO/10;}
+  else{g=(marca||'Otras marcas')+' · paquete con funda';sub=color?color+'s':'';o=(marca==='Poliplast'?0:marca==='Arial'?100:200)+cO;}
+  const ext=[];if(/\bMAX\b/.test(d))ext.push('MAX');if(/\bECO\b/.test(d))ext.push('ECO');
+  const mic=d.match(/(\d{2,3})\s*MIC/);if(mic)ext.push(mic[1]+' micrones');if(/\bBIO\b/.test(d))ext.push('biodegradable');
+  let nombre=(/ESCOMBRO/.test(d)?'Bolsa de escombro':/CONSORCIO/.test(d)?'Bolsa de consorcio':'Bolsa de residuo')+(color?' '+color.toLowerCase():'');
+  if(ext.length)nombre+=' · '+ext.join(' · ');
+  if((u<=1||/GRANEL/.test(d))&&marca)nombre+=' · '+marca;
+  const pres=u<=1?'Suelta':rollo?'Rollo de '+u:'Paquete de '+u;
+  return {g,sub,o,an,la,mx:/\bMAX\b/.test(d)?1:0,cod:String((p&&p.codigo)||''),medida:(an<999?an+' × '+la:'—'),nombre,pres,u};
+}
+function _cartaOrden(F){
+  return (F||[]).map(x=>({x,k:_cartaInfo(x.p,x.upq)})).sort((a,b)=>a.k.o-b.k.o||a.k.an-b.k.an||a.k.la-b.k.la||a.k.mx-b.k.mx||a.k.cod.localeCompare(b.k.cod)).map(o=>o.x);
+}
+// [{g, items}] (compatibilidad) — en el orden de la carta
+function _cartaGrupos(F){const out=[];_cartaOrden(F).forEach(x=>{const k=_cartaInfo(x.p,x.upq);let G=out[out.length-1];if(!G||G.g!==k.g){G={g:k.g,items:[]};out.push(G);}G.items.push(x);});return out;}
+// Precio final redondeado hacia arriba a un número limpio (nunca baja): < $100 a 10 centavos, < $1.000 a $1, si no a $10
+function _cartaRedondeo(v){const paso=v<100?0.1:v<1000?1:10;return Math.round(Math.ceil(v/paso-1e-9)*paso*100)/100;}
+const _carta$=(v,d)=>'$ '+(+v).toLocaleString('es-AR',{minimumFractionDigits:d==null?2:d,maximumFractionDigits:d==null?2:d});
+// filas: [{p, upq, bul, precio}] · o: {titulo, etiqueta, quien, nota, pie}
+function _cartaHTML(filas,o){
+  o=o||{};const rs=getCfg('empresa_razon_social','')||'',dir=getCfg('empresa_direccion','')||'',cuit=getCfg('empresa_cuit','')||'',tel=getCfg('empresa_telefono','')||'';
+  let rows='',g0=null,s0=null;
+  _cartaOrden(filas).forEach(x=>{const k=_cartaInfo(x.p,x.upq);
+    if(k.g!==g0){rows+='<tr class="g"><td colspan="7">'+escapeHtml(k.g)+'</td></tr>';g0=k.g;s0=null;}
+    if(k.sub&&k.sub!==s0){rows+='<tr class="s"><td colspan="7">'+escapeHtml(k.sub)+'</td></tr>';s0=k.sub;}
+    const cu=k.u>1?_carta$(x.precio/k.u):'—',bt=x.bul>0?(x.bul.toLocaleString('es-AR')+(k.u<=1?' bolsas':' paq.')+' · <b>'+_carta$(x.precio*x.bul,0)+'</b>'):'—';
+    rows+='<tr><td class="cod">'+escapeHtml(k.cod)+'</td><td class="med">'+k.medida+'</td><td>'+escapeHtml(k.nombre)+'</td><td class="mut">'+k.pres+'</td><td class="r pre">'+_carta$(x.precio)+'</td><td class="r mut">'+cu+'</td><td class="r mut">'+bt+'</td></tr>';});
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+escapeHtml(o.titulo||'Lista de precios')+'</title><style>'
+    +'@page{size:A4;margin:12mm 12mm 14mm}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#1e293b;font-size:9.5pt}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'
+    +'.hdr{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0f172a;padding-bottom:8px;margin-bottom:10px}.rs{font-size:20pt;font-weight:900;letter-spacing:.02em}.sub{font-size:9pt;color:#475569;margin-top:2px}'
+    +'.tit{font-size:13pt;font-weight:800;text-align:right;text-transform:uppercase}.vig{font-size:9pt;color:#475569;text-align:right;margin-top:2px}'
+    +'.ven{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:5px;padding:7px 12px;margin-bottom:10px;display:flex;justify-content:space-between;gap:16px;font-size:9.5pt}.l{color:#64748b;font-size:7.5pt;text-transform:uppercase;letter-spacing:.06em;font-weight:700}'
+    +'table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid}'
+    +'th{background:#0f172a;color:#fff;padding:6px 7px;font-size:7.8pt;text-transform:uppercase;letter-spacing:.05em;text-align:left}th.r,td.r{text-align:right}td{padding:4px 7px;border-bottom:1px solid #e2e8f0;font-size:9.3pt;vertical-align:middle}'
+    +'tr.g td{background:#1e3a8a;color:#fff;font-weight:800;font-size:9.5pt;padding:7px 8px;letter-spacing:.03em;border:none}tr.s td{background:#e2e8f0;font-weight:700;font-size:8.5pt;text-transform:uppercase;letter-spacing:.06em;color:#334155;padding:4px 8px}'
+    +'td.cod{color:#64748b;font-size:8.3pt;width:44px}td.med{font-weight:800;font-size:10.5pt;white-space:nowrap;width:74px}td.pre{font-weight:800;font-size:10.5pt;white-space:nowrap}td.mut{color:#64748b;font-size:8.3pt;white-space:nowrap}td.mut b{color:#1e293b}'
+    +'.pie{margin-top:10px;font-size:8.3pt;color:#475569;line-height:1.5;border-top:1px solid #cbd5e1;padding-top:6px}</style></head><body>'
+    +'<div class="hdr"><div><div class="rs">'+escapeHtml(rs)+'</div><div class="sub">'+[dir,cuit?'CUIT '+cuit:'',tel?'Tel. '+tel:''].filter(Boolean).map(escapeHtml).join(' · ')+'</div></div>'
+    +'<div><div class="tit">'+escapeHtml(o.titulo||'Lista de precios')+'</div><div class="vig">Vigente desde el <b>'+_aumFechaLarga(localDate())+'</b><br>Precios en pesos, <b>sin IVA</b></div></div></div>'
+    +'<div class="ven"><div><div class="l">'+escapeHtml(o.etiqueta||'Cliente')+'</div><b>'+escapeHtml(o.quien||'—')+'</b></div><div style="text-align:right"><div class="l">Cómo leer la lista</div>Precio por paquete (o por bolsa en granel) · al lado, lo que sale cada bolsa y el bulto cerrado</div></div>'
+    +'<table><thead><tr><th>Código</th><th>Medida (cm)</th><th>Producto</th><th>Presentación</th><th class="r">Precio</th><th class="r">Cada bolsa</th><th class="r">Bulto cerrado</th></tr></thead><tbody>'+rows+'</tbody></table>'
+    +(o.cond||'')+'<div class="pie">'+(o.pie||'Precios sin IVA, en pesos argentinos. Sujetos a modificación por variación del costo de la materia prima. La entrega se coordina al confirmar el pedido.')+'</div>'
+    +'<scr'+'ipt>window.onload=function(){setTimeout(function(){try{window.print();}catch(e){}},400);};<\/scr'+'ipt></body></html>';
+}
+function _cartaTexto(filas,o){
+  o=o||{};const rs=getCfg('empresa_razon_social','')||'';
+  let t='*'+(rs||'Lista de precios')+' — '+(o.titulo||'Lista de precios')+'*\n'+(o.etiqueta?o.etiqueta+': ':'')+(o.quien||'')+'\nVigente desde el '+_aumFechaLarga(localDate())+'. Precios SIN IVA, en pesos.\n';
+  let g0=null,s0=null;
+  _cartaOrden(filas).forEach(x=>{const k=_cartaInfo(x.p,x.upq);
+    if(k.g!==g0){t+='\n*'+k.g.toUpperCase()+'*\n';g0=k.g;s0=null;}
+    if(k.sub&&k.sub!==s0){t+='_'+k.sub+'_\n';s0=k.sub;}
+    t+='• '+k.medida+' · '+k.nombre+' · '+k.pres.toLowerCase()+': *'+_carta$(x.precio)+'*'+(k.u>1?' ('+_carta$(x.precio/k.u)+' c/u)':'')+(x.bul>0?' · bulto '+x.bul.toLocaleString('es-AR')+' '+(k.u<=1?'bolsas':'paq.')+' '+_carta$(x.precio*x.bul,0):'')+'  [cód. '+k.cod+']\n';});
+  return t+(o.condTxt?'\n'+o.condTxt+'\n':'')+(o.pieTxt?'\n'+o.pieTxt+'\n':'');
+}
+
 // ===== 🖨 / 💬 LISTA DE PRECIOS VIGENTE DEL CLIENTE (06h) =====
 // Los precios de HOY (los mismos que salen en un pedido: precio especial o lista), sin kg ni $/kg (regla de German
 // para lo que se manda al cliente). Productos: los que tienen precio para ese cliente y compró en 12 meses, más sus
@@ -15502,17 +15664,13 @@ function _lpvFilas(cliId){
   (C.cli_precios_esp||[]).forEach(e=>{if(e.cliente_id===cliId&&e.producto_id&&!_cpBajaVigente(_cpBajaDe(cliId,e.producto_id),((_aumProdsDeClienteTodo(cliId,24)[e.producto_id])||{}).ultFecha))ids.add(e.producto_id);});
   const F=[];ids.forEach(pid=>{const p=(C.productos||[]).find(x=>x.id===pid);if(!p)return;const pv=getPrecioVenta(pid,cliId);if(!pv||!(pv.precio_paquete>0))return;
     const emp=(C.emp||[]).find(e=>e.id===p.empaque_id);const upq=parseFloat(emp&&emp.unidades)||0;let bul=0;try{bul=_aumPaqBulto(pid,cliId)||0;}catch(e){}
-    F.push({p,pp:pv.precio_paquete,upq,bul});});
-  return _prodOrdenados(F.map(x=>x.p)).map(p=>F.find(x=>x.p===p));
+    F.push({p,pp:pv.precio_paquete,upq,bul,fuente:pv.fuente});});
+  return _cartaOrden(F);   // 04f: agrupada (Poliplast con funda, Arial, rollos, granel) y por medida
 }
-function _lpvTexto(cliId,F){
-  const cli=(C.clientes||[]).find(c=>c.id===cliId)||{};const emp=getCfg('empresa_razon_social','')||'';
-  const m=v=>'$ '+v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  let t='*'+(emp||'Lista de precios')+' — Lista de precios*\n'+(cli.razon_social||cli.nombre||'')+'\nVigente al '+_aumFechaLarga(localDate())+'. Precios SIN IVA, en pesos.\n\n';
-  F.forEach(x=>{t+='• '+(x.p.codigo?x.p.codigo+' · ':'')+(x.p.descripcion||'')+(x.upq>1?' (paquete de '+x.upq+' u)':'')+'\n   '+m(x.pp)+(x.upq>1?' el paquete':'')+(x.bul>0?'  ('+m(r2(x.pp*x.bul))+' el bulto de '+x.bul+')':'')+'\n';});
-  return t;
+function _lpvTexto(cliId,F){   // 05b: formato claro (_cartaTexto)
+  const cli=(C.clientes||[]).find(c=>c.id===cliId)||{};
+  return _cartaTexto((F||[]).map(x=>({p:x.p,upq:x.upq,bul:x.bul,precio:x.pp})),{titulo:'Lista de precios',etiqueta:'Cliente',quien:cli.razon_social||cli.nombre||'',condTxt:_cvCondTxt()});   // 05c
 }
-// 06k: el dueño elige qué productos van en la lista (por defecto todos). La selección vive mientras el modal está abierto.
 let _lpvSel=null,_lpvCli=null;
 function _lpvSeleccion(cliId){const F=_lpvFilas(cliId);return _lpvSel?F.filter(x=>_lpvSel.has(x.p.id)):F;}
 function lpvToggle(pid,on){if(!_lpvSel)return;if(on)_lpvSel.add(pid);else _lpvSel.delete(pid);_lpvRefrescar();}
@@ -15521,6 +15679,8 @@ function _lpvRefrescar(){const S=_lpvSeleccion(_lpvCli);const t=document.getElem
 function lpvLista(cliId){
   cliId=parseInt(cliId)||0;if(!cliId){toast('Elegí un cliente','amber');return;}
   const F=_lpvFilas(cliId);if(!F.length){toast('Ese cliente no tiene precios cargados para mandar','amber');return;}
+  // 27a: si tiene precios programados, la carta con los tramos (hoy → desde la fecha) es la de Aumentos
+  try{const pg=_aumProgPend().filter(h=>h.cliente_id===cliId);if(pg.length&&confirm('Este cliente tiene '+pg.length+' precio'+(pg.length===1?'':'s')+' programado'+(pg.length===1?'':'s')+' desde el '+pg.map(h=>String(h.vigencia_desde)).sort()[0].split('-').reverse().join('/')+'.\n\n¿Abrir la carta con el precio nuevo y su fecha (Aumentos)?\n\nCancelar = mandar la lista con los precios de hoy.')){go('aumentos');setTimeout(()=>aumAbrirCliente(cliId),400);return;}}catch(e){}
   _lpvCli=cliId;_lpvSel=new Set(F.map(x=>x.p.id));
   const txt=_lpvTexto(cliId,F);
   const mny=v=>'$ '+v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -15537,6 +15697,7 @@ function lpvLista(cliId){
     +'<div class="btn-grp" style="margin-top:10px"><button type="button" class="btn btn-sm btn-primary" onclick="lpvImprimir('+cliId+')">🖨 Imprimir / PDF</button>'
     +'<button type="button" class="btn btn-sm" onclick="lpvCopiar()">📋 Copiar texto</button>'
     +'<button type="button" class="btn btn-sm" onclick="lpvWhatsApp()">💬 Abrir WhatsApp</button>'
+    +(_lcomDe(cliId)?'<button type="button" class="btn btn-sm" title="La lista que él usa para vender a comisión (atada a estos precios)" onclick="lcomLista('+cliId+')">🤝 Para vender a comisión</button>':'')   // 04b
     +'<button type="button" class="btn btn-sm" onclick="document.getElementById(\'lpv-modal\').remove()">Cerrar</button></div></div></div>');
 }
 function lpvCopiar(){const el=document.getElementById('lpv-txt');if(!el)return;try{navigator.clipboard.writeText(el.value);toast('Copiado: pegalo en el chat','green');}catch(e){el.select();document.execCommand('copy');toast('Copiado','green');}}
@@ -15546,25 +15707,270 @@ function lpvWhatsApp(){
   try{navigator.clipboard.writeText(el.value);}catch(e){}
   window.open('https://wa.me/'+(tel||'')+'?text='+encodeURIComponent(el.value),'_blank','noopener');
 }
-function lpvImprimir(cliId){
+function lpvImprimir(cliId){   // 05b: formato claro (_cartaHTML)
   const F=_lpvCli===cliId?_lpvSeleccion(cliId):_lpvFilas(cliId);if(!F.length){toast('Elegí al menos un producto','amber');return;}const cli=(C.clientes||[]).find(c=>c.id===cliId)||{};
-  const rs=getCfg('empresa_razon_social','')||'',cuit=getCfg('empresa_cuit',''),dir=getCfg('empresa_direccion',''),tel=getCfg('empresa_telefono',''),mail=getCfg('empresa_email','');
-  const m=v=>'$ '+v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Lista de precios '+escapeHtml(cli.razon_social||cli.nombre||'')+'</title><style>'
-    +'@page{size:A4;margin:14mm}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#1e293b;font-size:10pt}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'
-    +'.hdr{display:grid;grid-template-columns:1.5fr 1fr;gap:20px;border-bottom:3px solid #1e293b;padding-bottom:12px;margin-bottom:14px}.rs{font-size:16pt;font-weight:900}.meta{font-size:9pt;color:#475569;margin-top:3px;line-height:1.45}'
-    +'.tag{display:inline-block;background:#1e293b;color:#fff;padding:3px 12px;border-radius:3px;font-size:9pt;letter-spacing:.08em;text-transform:uppercase;font-weight:700}.r{text-align:right}'
-    +'.cli{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:5px;padding:10px 14px;margin-bottom:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:9.5pt}.l{color:#64748b;font-size:8pt;text-transform:uppercase;letter-spacing:.05em;font-weight:600}'
-    +'table{width:100%;border-collapse:collapse;margin-bottom:12px}th{background:#1e293b;color:#fff;padding:8px 10px;font-size:8.5pt;text-align:left;text-transform:uppercase;letter-spacing:.05em}th.r{text-align:right}td{padding:7px 10px;border-bottom:1px solid #e2e8f0;font-size:10pt}tr:nth-child(even) td{background:#f8fafc}'
-    +'.cond{background:#fffbeb;border:1px solid #fde68a;border-radius:5px;padding:10px 14px;font-size:9pt;line-height:1.55}</style></head><body>'
-    +'<div class="hdr"><div><div class="rs">'+escapeHtml(rs)+'</div><div class="meta">'+(dir?escapeHtml(dir)+'<br>':'')+(cuit?'CUIT: '+escapeHtml(cuit)+'<br>':'')+(tel?'Tel: '+escapeHtml(tel)+' ':'')+(mail?'· '+escapeHtml(mail):'')+'</div></div>'
-    +'<div class="r"><div class="tag">Lista de precios</div><div class="meta">Vigente al <b>'+_aumFechaLarga(localDate())+'</b></div></div></div>'
-    +'<div class="cli"><div><div class="l">Cliente</div><b>'+escapeHtml(cli.razon_social||cli.nombre||'—')+'</b></div><div><div class="l">CUIT</div>'+escapeHtml(cli.cuit||'—')+'</div></div>'
-    +'<table><thead><tr><th style="width:30px">#</th><th>Producto</th><th class="r" style="width:60px">u/paq</th><th class="r" style="width:120px">Precio por paquete</th><th class="r" style="width:120px">Precio por bulto</th></tr></thead><tbody>'
-    +F.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+escapeHtml((x.p.codigo?x.p.codigo+' · ':'')+(x.p.descripcion||''))+'</td><td class="r">'+(x.upq||'—')+'</td><td class="r"><b>'+m(x.pp)+'</b></td><td class="r">'+(x.bul>0?m(r2(x.pp*x.bul))+' <span style="color:#64748b;font-size:8.5pt">('+x.bul+' paq)</span>':'—')+'</td></tr>').join('')
-    +'</tbody></table><div class="cond"><b>Condiciones</b><br>• Los precios NO incluyen IVA y están expresados en pesos argentinos.<br>• Sujetos a modificación por variación del costo de la materia prima.<br>• La entrega se coordina al confirmar el pedido.</div>'
+  _imprimirHTML(_cartaHTML(F.map(x=>({p:x.p,upq:x.upq,bul:x.bul,precio:x.pp})),{titulo:'Lista de precios',etiqueta:'Cliente',quien:cli.razon_social||cli.nombre||'',cond:_cvCondHTML(cliId)}),'Lista de precios');   // 05c
+}
+// ===== 🤝 LISTA ATADA PARA VENDER A COMISIÓN (04b) =====
+// German 04/12: un cliente que además sale a vender para nosotros cobrando comisión (AGUACA MANA, 10 %).
+// «atemos la lista como hacen los mejores sistemas». Cómo lo resuelven los ERP: la lista del vendedor NO tiene precios
+// propios; es una lista DERIVADA (precio de referencia + condición). Acá la referencia es el precio de cliente del mismo
+// vendedor (getPrecioVenta: especial > lista), así:
+//   lo que nos queda = su precio de cliente (nunca menos que el piso)
+//   precio de lista para vender a comisión = lo que nos queda ÷ (1 − comisión %), redondeado hacia arriba
+// Por qué atada a SU precio de cliente: si la lista de comisión fuera más de lo que él paga ÷ (1 − %), le convendría
+// comprar y revender (gana más que la comisión y nosotros cobramos menos). Atándola, los dos caminos nos dejan lo mismo.
+// P1: no se guarda ningún precio de esta lista. Se guarda sólo la regla (configuracion.listas_comision, JSON por cliente)
+// y su historial; los precios se calculan cada vez. Cambia su precio de cliente (a mano, aumento o programado aplicado)
+// → la lista se mueve sola. No se puede editar un precio suelto de esta lista: se cambia el precio del cliente.
+function _lcomTodas(){try{const v=getCfg('listas_comision','');const o=v?JSON.parse(v):{};return o&&typeof o==='object'?o:{};}catch(e){return {};}}
+function _lcomDe(cliId){const o=_lcomTodas()[String(cliId)];return o&&o.activa?o:null;}
+// Pura: filas = [{p,pp,upq,bul}] (las de la carta del cliente) · R = regla · kgPaqDe(p) → kg por paquete
+function _lcomCalc(filas,R,kgPaqDe){   // 05b: el precio final se redondea por paquete/bolsa hacia arriba (_cartaRedondeo)
+  const pct0=parseFloat(R&&R.pct)||0,piso=parseFloat(R&&R.piso_kg)||0;
+  const exc=new Set(((R&&R.excluir)||[]).map(Number)),pp=(R&&R.pct_prod)||{};
+  const out=[];
+  (filas||[]).forEach(x=>{
+    if(!x||!x.p||exc.has(x.p.id))return;
+    const k=kgPaqDe(x.p);if(!(k>0)||!(x.pp>0))return;
+    const pct=pp[x.p.id]!=null&&pp[x.p.id]!==''?parseFloat(pp[x.p.id]):pct0;
+    if(!(pct>=0&&pct<50))return;
+    const pk=x.pp/k;                       // su precio de cliente $/kg
+    const queda=Math.max(pk,piso);         // lo que nos queda por kg
+    const lp=_cartaRedondeo(queda*k/(1-pct/100));
+    out.push({p:x.p,upq:x.upq,bul:x.bul||0,kgPaq:k,pct,pkCli:pk,queda,listaKg:lp/k,listaPaq:lp,comKg:lp/k*pct/100,bajoPiso:piso>0&&pk<piso-0.5});
+  });
+  return out;
+}
+function _lcomFilas(cliId){const R=_lcomDe(cliId);if(!R)return [];   // 05b: sólo lo que tiene precio acordado con él (precio especial), sin lo que compró alguna vez a precio de lista
+  return _lcomCalc(_lpvFilas(cliId).filter(x=>x.fuente==='especial'),R,lpGetKgPaq);}
+const _lcom$=(v,d)=>'$ '+(+v).toLocaleString('es-AR',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
+// Bloque en 💲 Precios → 👤 Un cliente (debajo de las condiciones)
+function _lcomPintar(cliId){   // 05d: ordenado (regla arriba, botones en una fila, explicación plegada)
+  const el=document.getElementById('cp-lcom');if(!el)return;
+  const T=_lcomTodas(),R=T[String(cliId)]||{};const on=!!R.activa;
+  const inp=(id,v,ph)=>'<input id="'+id+'" type="number" step="any" value="'+(v!=null&&v!==''?v:'')+'" placeholder="'+ph+'">';
+  let res='';
+  if(on){const F=_lcomFilas(cliId);const bp=F.filter(x=>x.bajoPiso);const tr=Object.keys(_cvClientesDe(cliId));
+    res='<div style="font-size:12px;margin-top:10px;line-height:1.6;color:#334155">'
+      +'<b>'+F.length+' productos</b> en su lista para vender a comisión · '
+      +(bp.length?'<span class="cpx-mal">⚠ '+bp.length+' con su precio de cliente debajo del piso ('+bp.map(x=>escapeHtml(x.p.codigo||'')).join(', ')+'): ahí le conviene comprar y revender. Subí su precio de cliente al piso.</span>':'<span class="cpx-ok">✓ todos sus precios de cliente están en el piso o arriba</span>')
+      +'<br>Clientes que trajo: '+(tr.length?tr.map(k=>'<b>'+escapeHtml(_pdxCliTxt(+k))+'</b>').join(', '):'<span class="dk-mut">ninguno todavía (se marca en las condiciones de cada cliente nuevo: «Lo trajo»)</span>')+'</div>';}
+  el.innerHTML=_cpxCss()+'<div class="cpx-grid" style="align-items:end">'
+    +'<label style="display:flex;gap:6px;align-items:center;font-weight:600;cursor:pointer;font-size:12.5px;padding-bottom:6px"><input type="checkbox" id="lcom-on" '+(on?'checked':'')+' style="width:auto"> Sale a vender para nosotros</label>'
+    +'<div class="fg"><label title="Lo que cobra ESTE cliente por los clientes nuevos que nos trae">Comisión que cobra él %</label>'+inp('lcom-pct',R.pct,'10')+'</div>'
+    +'<div class="fg"><label>Piso de lo que nos queda $/kg</label>'+inp('lcom-piso',R.piso_kg,'3200')+'</div>'
+    +'<div><button class="btn btn-sm btn-primary" onclick="lcomGuardar('+cliId+')">💾 Guardar regla</button></div>'
+    +'</div>'+res
+    +'<div class="cpx-btns">'
+    +(on?'<button class="btn btn-sm" onclick="lcomLista('+cliId+')">🤝 Lista para vender a comisión</button>':'')
+    +(on?'<button class="btn btn-sm" onclick="lcomLiquidar('+cliId+')">💰 Comisiones a liquidar</button>':'')
+    +'<button class="btn btn-sm" onclick="cvEditar()" title="Formas de pago, descuentos y recargos, banda del vendedor y reglas: salen al pie de todas las listas">📜 Condiciones de venta</button>'
+    +(R.hist&&R.hist.length?'<button class="btn btn-sm" onclick="lcomHist('+cliId+')">🕘 Cambios de la regla</button>':'')
+    +'</div>'
+    +'<details class="cpx-help"><summary>¿Cómo funciona?</summary><b>No es lo mismo que la comisión de arriba.</b> Arriba: lo que pagamos cuando le vendemos a este cliente (a él, que compra para sí, 0 %). Acá: lo que él cobra por los clientes nuevos que nos trae. '
+    +'La lista para vender a comisión <b>no tiene precios propios</b>: sale de su precio de cliente. Precio de lista = lo que nos queda ÷ (1 − comisión), redondeado hacia arriba por paquete a un número limpio; lo que nos queda = su precio de cliente, nunca menos que el piso. '
+    +'Si cambiás su precio de cliente (acá, con un aumento o con un programado), <b>la lista se mueve sola</b>: comprar y revender nunca le deja más que la comisión. '
+    +'Puede bajar hasta la banda de 📜 Condiciones de venta sin consultar: ese descuento sale de su comisión (se marca en el cliente, «Descuento que le dio sobre la lista»).</details>';
+}
+function lcomGuardar(cliId){
+  const n=id=>{const v=document.getElementById(id)?.value;return v===''||v==null?null:parseFloat(String(v).replace(',','.'));};
+  const on=!!document.getElementById('lcom-on')?.checked,pct=n('lcom-pct'),piso=n('lcom-piso'),red=n('lcom-red');
+  if(on&&!(pct>0&&pct<50)){toast('La comisión tiene que estar entre 0 y 50 %','amber');return;}
+  if(piso!=null&&piso<0){toast('El piso no puede ser negativo','amber');return;}
+  pedirAdminYEjecutar(async()=>{
+    const T=_lcomTodas(),k=String(cliId),A=T[k]||{};
+    const R=Object.assign({},A,{activa:on,pct:pct!=null?pct:(A.pct||10),piso_kg:piso!=null?piso:(A.piso_kg||0),redondeo:red>0?red:(A.redondeo||10)});
+    const cambio=!A.activa!==!R.activa||A.pct!==R.pct||A.piso_kg!==R.piso_kg||A.redondeo!==R.redondeo;
+    if(!cambio){toast('No cambiaste nada','amber');return;}
+    R.hist=(A.hist||[]).concat([{fecha:localDate(),hora:localTime(),activa:R.activa,pct:R.pct,piso_kg:R.piso_kg,redondeo:R.redondeo,ant:A.activa?{pct:A.pct,piso_kg:A.piso_kg,redondeo:A.redondeo}:null}]).slice(-60);
+    if(!A.desde)R.desde=localDate();
+    T[k]=R;const valor=JSON.stringify(T);
+    const{error}=await sb.from('configuracion').upsert({clave:'listas_comision',valor},{onConflict:'clave'});
+    if(error){toast('No se pudo guardar: '+error.message,'red');return;}
+    cfg.listas_comision=valor;toast('✓ Regla guardada: la lista de comisión ya está atada a su precio','green');_lcomPintar(cliId);
+  });
+}
+function lcomHist(cliId){
+  const R=_lcomTodas()[String(cliId)]||{};const H=(R.hist||[]).slice().reverse();
+  document.getElementById('lcom-hmodal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="lcom-hmodal" onclick="if(event.target===this)this.remove()"><div class="modal-card pc-card" style="max-width:640px"><div class="modal-title">🕘 Cambios de la regla de comisión · '+escapeHtml(_pdxCliTxt(cliId))+'</div>'
+    +'<div class="pc-sub">Los precios de la lista no se guardan: salen de su precio de cliente. Lo que cambia acá es la regla. Los cambios de su precio de cliente están en 🕘 Historial.</div>'
+    +'<div class="pc-tw"><table class="pc-t"><thead><tr><th class="l">Fecha</th><th class="l">Estado</th><th>Comisión</th><th>Piso $/kg</th><th>Redondeo</th><th class="l">Antes</th></tr></thead><tbody>'
+    +H.map(h=>'<tr><td class="l">'+String(h.fecha||'').split('-').reverse().join('/')+' '+escapeHtml(h.hora||'')+'</td><td class="l">'+(h.activa?'activa':'apagada')+'</td><td>'+h.pct+' %</td><td>'+_lcom$(h.piso_kg||0)+'</td><td>'+_lcom$(h.redondeo||0)+'</td><td class="l dk-mut">'+(h.ant?h.ant.pct+' % · piso '+_lcom$(h.ant.piso_kg||0):'—')+'</td></tr>').join('')
+    +'</tbody></table></div><div class="btn-grp" style="margin-top:10px"><button type="button" class="btn btn-sm" onclick="document.getElementById(\'lcom-hmodal\').remove()">Cerrar</button></div></div></div>');
+}
+// Carta para él: imprimir / WhatsApp (mismo formato que la lista vigente del cliente)
+let _lcomSel=null,_lcomCli=null;
+function _lcomSeleccion(cliId){const F=_lcomFilas(cliId);return _lcomSel?F.filter(x=>_lcomSel.has(x.p.id)):F;}
+function _lcomTexto(cliId,F){   // 05b: la lista que él le pasa a sus clientes — sin datos de la comisión
+  return _cartaTexto((F||[]).map(x=>({p:x.p,upq:x.upq,bul:x.bul,precio:x.listaPaq})),{titulo:'Lista de precios',etiqueta:'Su vendedor',quien:_pdxCliTxt(cliId),condTxt:_cvCondTxt(),pieTxt:'Pedidos y consultas: a través de su vendedor.'});   // 05c
+}
+function _lcomRefrescar(){const S=_lcomSeleccion(_lcomCli);const t=document.getElementById('lpv-txt');if(t)t.value=S.length?_lcomTexto(_lcomCli,S):'';const n=document.getElementById('lpv-n');if(n)n.textContent=S.length+' de '+_lcomFilas(_lcomCli).length+' productos';}
+function lcomToggle(pid,on){if(!_lcomSel)return;if(on)_lcomSel.add(pid);else _lcomSel.delete(pid);_lcomRefrescar();}
+function lcomTodos(on){if(!_lcomCli)return;_lcomSel=new Set(on?_lcomFilas(_lcomCli).map(x=>x.p.id):[]);document.querySelectorAll('#lpv-modal .lpv-chk').forEach(c=>{c.checked=on;});_lcomRefrescar();}
+function lcomLista(cliId){
+  cliId=parseInt(cliId)||0;const R=_lcomDe(cliId);if(!R){toast('Ese cliente no tiene activada la venta a comisión','amber');return;}
+  const F=_lcomFilas(cliId);if(!F.length){toast('No hay productos: cargale primero su precio de cliente','amber');return;}
+  _lcomCli=cliId;_lcomSel=new Set(F.map(x=>x.p.id));
+  const bp=F.filter(x=>x.bajoPiso);let prog='';try{const pg=_aumProgPend().filter(h=>h.cliente_id===cliId);if(pg.length)prog='<div style="font-size:12px;color:#1d4ed8;margin-bottom:6px">📅 Tiene '+pg.length+' precio'+(pg.length===1?'':'s')+' programado'+(pg.length===1?'':'s')+' desde el '+pg.map(h=>String(h.vigencia_desde)).sort()[0].split('-').reverse().join('/')+': cuando se apliquen, esta lista se mueve sola.</div>';}catch(e){}
+  const chk='<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 6px"><b style="font-size:13px">¿Qué productos le mandás?</b><span style="display:flex;gap:6px;align-items:center"><span id="lpv-n" style="font-size:12px;color:#64748b">'+F.length+' de '+F.length+' productos</span><button type="button" class="btn btn-sm" onclick="lcomTodos(true)">Todos</button><button type="button" class="btn btn-sm" onclick="lcomTodos(false)">Ninguno</button></span></div>'
+    +'<div style="max-height:240px;overflow:auto;border:1px solid #e7e9ee;border-radius:8px;padding:4px 8px;margin-bottom:10px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="color:#64748b;font-size:11px"><th></th><th style="text-align:left">Producto</th><th style="text-align:right">Él paga $/kg</th><th style="text-align:right">Nos queda $/kg</th><th style="text-align:right">Lista $/kg</th><th style="text-align:right">Lista $/paq</th></tr></thead><tbody>'
+    +F.map(x=>'<tr style="border-bottom:1px solid #f1f2f5'+(x.bajoPiso?';background:#fef2f2':'')+'"><td><input type="checkbox" class="lpv-chk" checked onchange="lcomToggle('+x.p.id+',this.checked)"></td><td>'+escapeHtml((x.p.codigo?x.p.codigo+' · ':'')+(x.p.descripcion||''))+(x.bajoPiso?' <span style="color:#b91c1c;font-size:10.5px">⚠ su precio está debajo del piso</span>':'')+'</td><td style="text-align:right">'+_lcom$(x.pkCli)+'</td><td style="text-align:right">'+_lcom$(x.queda)+'</td><td style="text-align:right"><b>'+_lcom$(x.listaKg)+'</b></td><td style="text-align:right"><b>'+_lcom$(x.listaPaq,2)+'</b></td></tr>').join('')
+    +'</tbody></table></div>';
+  document.getElementById('lpv-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="lpv-modal" onclick="if(event.target===this)this.remove()"><div class="modal-card" style="max-width:760px;background:#fff;color:#0f1115">'
+    +'<div class="modal-title">🤝 Lista para vender a comisión · '+escapeHtml(_pdxCliTxt(cliId))+'</div>'
+    +'<div style="font-size:12px;color:#64748b;margin-bottom:8px">Atada a su precio de cliente · comisión '+R.pct+' % · piso '+_lcom$(R.piso_kg||0)+'/kg · sin IVA. El cliente recibe sólo el precio por paquete o bolsa.</div>'
+    +(bp.length?'<div style="font-size:12px;color:#b91c1c;margin-bottom:6px">⚠ '+bp.length+' producto'+(bp.length===1?'':'s')+' con su precio de cliente debajo del piso: la lista usa el piso, pero comprar y revender le deja más que la comisión. Subile su precio de cliente.</div>':'')
+    +prog+chk
+    +'<textarea id="lpv-txt" style="background:#fff;color:#0f1115;border:1px solid #d8dbe2;border-radius:6px;padding:8px;width:100%;height:200px;font-family:\'DM Mono\',monospace;font-size:11.5px;line-height:1.5">'+escapeHtml(_lcomTexto(cliId,F))+'</textarea>'
+    +'<div class="fg" style="margin-top:8px"><label>Celular para WhatsApp (opcional, con código de área: 221…)</label><input id="lpv-tel" type="tel" placeholder="ej. 2215551234" style="background:#fff;color:#0f1115;border:1px solid #d8dbe2;border-radius:6px;padding:7px 9px;width:100%"></div>'
+    +'<div class="btn-grp" style="margin-top:10px"><button type="button" class="btn btn-sm btn-primary" onclick="lcomImprimir('+cliId+')">🖨 Imprimir / PDF (para sus clientes)</button><button type="button" class="btn btn-sm" title="Hoja sólo para él: % de comisión y cómo se liquida" onclick="lcomCondiciones('+cliId+')">📄 Condiciones de la comisión (sólo para él)</button>'
+    +'<button type="button" class="btn btn-sm" onclick="lpvCopiar()">📋 Copiar texto</button><button type="button" class="btn btn-sm" onclick="lpvWhatsApp()">💬 Abrir WhatsApp</button>'
+    +'<button type="button" class="btn btn-sm" onclick="document.getElementById(\'lpv-modal\').remove()">Cerrar</button></div></div></div>');
+}
+function lcomImprimir(cliId){   // 05b: formato claro; las condiciones de la comisión van aparte (lcomCondiciones), nunca en la hoja que ve el cliente
+  const F=_lcomCli===cliId?_lcomSeleccion(cliId):_lcomFilas(cliId);if(!F.length){toast('Elegí al menos un producto','amber');return;}
+  _imprimirHTML(_cartaHTML(F.map(x=>({p:x.p,upq:x.upq,bul:x.bul,precio:x.listaPaq})),{titulo:'Lista de precios',etiqueta:'Su vendedor',quien:_pdxCliTxt(cliId),cond:_cvCondHTML(null),   // 05c
+    pie:'Precios sin IVA, en pesos argentinos. Sujetos a modificación por variación del costo de la materia prima. Pedidos y consultas: a través de su vendedor.'}),'Lista de precios');
+}
+function lcomCondiciones(cliId){   // 05b: hoja sólo para el vendedor
+  const R=_lcomDe(cliId)||{};const rs=getCfg('empresa_razon_social','')||'';
+  const html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Condiciones de venta a comisión</title><style>@page{size:A4;margin:16mm}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#1e293b;font-size:11pt;line-height:1.6}'
+    +'h1{font-size:16pt;margin-bottom:4px}.m{color:#475569;font-size:10pt;margin-bottom:14px}li{margin:0 0 8px 18px}</style></head><body>'
+    +'<h1>'+escapeHtml(rs)+' · Condiciones de venta a comisión</h1><div class="m">Vendedor: <b>'+escapeHtml(_pdxCliTxt(cliId))+'</b> · Documento sólo para el vendedor (no se entrega al cliente) · '+_aumFechaLarga(localDate())+'</div><ul>'
+    +'<li>La lista de precios que se entrega a los clientes es la que se le pasa al vendedor. '+escapeHtml(rs)+' factura y entrega al cliente.</li>'
+    +'<li>Comisión: <b>'+R.pct+' %</b> del importe neto (sin IVA) de lo que el cliente <b>paga</b>. Si paga una parte, la comisión es sobre esa parte; si no paga, no hay comisión.</li>'
+    +'<li>Se liquida una vez por mes con el detalle de los cobros y se paga, o se descuenta de la cuenta corriente del vendedor.</li>'
+    +'<li>Vale para clientes nuevos. Los clientes que ya compran directo no generan comisión.</li>'
+    +(()=>{const K=_cvCond(),B=K.banda,c=parseFloat(R.pct)||0,L=1000,ej=[0,Math.min(3,B),B].filter((v,i,A)=>A.indexOf(v)===i);   // 05c: banda del vendedor con ejemplo
+      return '<li><b>Banda para negociar:</b> puede vender hasta <b>'+B+' %</b> por debajo de la lista sin consultar. Ese descuento sale de su comisión: Arialplast cobra siempre la lista menos el '+c+' %, y su comisión es la diferencia entre lo que paga el cliente y eso. Más de '+B+' %: con OK previo. Si vende por encima de la lista, gana más.</li>'
+        +'<li>Ejemplo con un producto de lista '+_carta$(L,0)+':<table style="border-collapse:collapse;margin:6px 0 2px;font-size:10pt"><tr style="background:#e2e8f0"><th style="padding:3px 10px;text-align:left">Lo vende a</th><th style="padding:3px 10px;text-align:right">Arialplast cobra</th><th style="padding:3px 10px;text-align:right">Su comisión</th></tr>'
+        +ej.map(d=>{const P=L*(1-d/100),A=L*(1-c/100);return '<tr><td style="padding:3px 10px">'+_carta$(P,0)+(d?' (−'+d+' %)':' (lista)')+'</td><td style="padding:3px 10px;text-align:right">'+_carta$(A,0)+'</td><td style="padding:3px 10px;text-align:right"><b>'+_carta$(P-A,0)+'</b></td></tr>';}).join('')+'</table></li>'
+        +'<li><b>Formas de pago:</b> '+K.escala.map(e=>escapeHtml(e.n.split(':')[0])+' '+_cvAjTxt(e.a)).join(' · ')+'. <b>La comisión es siempre sobre el precio de lista</b>: el descuento por contado lo pone Arialplast (tu comisión no baja) y el recargo por plazo queda para Arialplast. El cheque se entrega como máximo a los 7 días de la factura.</li>';})()
+    +'<li>Los precios de la lista acompañan los cambios de precio: cuando cambian, se entrega la lista nueva.</li></ul>'
     +'<scr'+'ipt>window.onload=function(){setTimeout(function(){try{window.print();}catch(e){}},400);};<\/scr'+'ipt></body></html>';
-  _imprimirHTML(html,'Lista de precios');
+  _imprimirHTML(html,'Condiciones de venta a comisión');
+}
+// ===== 🤝 «LO TRAJO» + 💰 LIQUIDACIÓN DE COMISIONES (04d) =====
+// German 04/12: «agregalo (lo trajo: AGUACA MANA) · ¿cómo calculo la comisión a darle?».
+// Regla acordada: 10 % sobre el NETO facturado (sin IVA) a los clientes que él trajo, y se gana cuando el cliente PAGA.
+// Así: cada cobro (recibo no anulado) aplicado a una factura o RV de un cliente que trajo él, desde la fecha en que lo trajo
+// → base = lo aplicado × neto/total del comprobante (saca el IVA; si el cliente pagó una parte, la comisión es esa parte)
+// → comisión = base × % de su regla. Lo que el cliente no paga no genera comisión; una nota de crédito no es cobro.
+// Quién trajo a quién vive en configuracion.cliente_vendedor {cliente_id:{vend, desde}}; las liquidaciones hechas, en la
+// regla del vendedor (listas_comision[vend].liq) con la lista de cobros que incluyó: un cobro nunca se liquida dos veces.
+function _cvTodos(){try{const v=getCfg('cliente_vendedor','');const o=v?JSON.parse(v):{};return o&&typeof o==='object'?o:{};}catch(e){return {};}}
+function _cvDe(cliId){const o=_cvTodos()[String(cliId)];return o&&o.vend?o:null;}
+function _cvClientesDe(vendId){const T=_cvTodos(),out={};Object.keys(T).forEach(k=>{const o=T[k];if(o&&+o.vend===+vendId)out[+k]=o.desde||'0000-00-00';});return out;}
+// % que se paga por venderle a un cliente: el cargado en sus condiciones manda; si está vacío y lo trajo un vendedor, el de su regla
+function _cvPctDe(cliId){const v=_cvDe(cliId);if(!v)return null;const R=_lcomDe(v.vend);if(!R)return null;
+  // 05f: la comisión es sobre el PRECIO DE LISTA. El −2 % de contado lo pone Arialplast (el vendedor cobra igual)
+  // y el recargo por plazo es para Arialplast (el vendedor no cobra más). Sobre lo cobrado: pct ÷ (1 + ajuste).
+  const base=_cvPctConDesc(parseFloat(R.pct)||0,v.desc);let a=0;try{const c=_cvCliCond(cliId);a=c?parseFloat(c.a)||0:0;}catch(e){}
+  return a?Math.round(base/(1+a/100)*100)/100:base;}
+// 05c: banda del vendedor. Si a un cliente le dio d % menos que la lista, Arialplast sigue cobrando lo mismo (lista × (1 − comisión))
+// y él cobra la diferencia: comisión sobre lo cobrado = (comisión − d) ÷ (1 − d). Ej.: 10 % y −5 % → 5,26 % de lo cobrado (= 5 % de la lista).
+function _cvPctConDesc(pct,desc){const d=parseFloat(desc)||0;if(!(d>0))return pct;if(d>=pct)return 0;return Math.round((pct-d)/(1-d/100)*100)/100;}
+function _cvPctPorCliente(vendId){const out={};Object.keys(_cvClientesDe(vendId)).forEach(k=>{const v=_cvPctDe(+k);if(v!=null)out[+k]=v;});return out;}
+// Pura. recibos con recibo_facturas / recibo_rvs; facturas; rvs; clis {cliente_id: desde}; ya = Set de claves liquidadas
+function _lcomDevengado(recibos,facturas,rvs,clis,pct,desde,hasta,ya,pctCli){   // 05c: pctCli = % por cliente (banda)
+  const F={},V={};(facturas||[]).forEach(f=>F[f.id]=f);(rvs||[]).forEach(r=>V[r.id]=r);
+  const out=[];const p=(parseFloat(pct)||0)/100;
+  (recibos||[]).forEach(r=>{
+    if(!r||r.estado==='anulado'||r.fecha_anulacion)return;
+    const fr=String(r.fecha||'').slice(0,10);if(desde&&fr<desde)return;if(hasta&&fr>hasta)return;
+    const add=(tipo,doc,ap)=>{
+      if(!doc||doc.estado==='anulada'||doc.estado==='anulado')return;
+      const cli=doc.cliente_id!=null?doc.cliente_id:r.cliente_id;if(!(cli in clis))return;
+      if(String(doc.fecha||'').slice(0,10)<clis[cli])return;   // comprobantes de antes de que lo trajera, no
+      const a=parseFloat(ap)||0;if(!(a>0))return;
+      const tot=parseFloat(doc.total)||0,sub=parseFloat(doc.subtotal);const neto=tot>0&&sub>0?a*sub/tot:a;
+      const key=r.id+':'+tipo+':'+doc.id;if(ya&&ya.has(key))return;
+      const pc=pctCli&&pctCli[cli]!=null?pctCli[cli]/100:p;
+      out.push({key,recibo:r.numero||('#'+r.id),fecha:fr,cliente_id:cli,tipo,doc:doc.numero||('#'+doc.id),docFecha:String(doc.fecha||'').slice(0,10),
+        cobrado:Math.round(a*100)/100,neto:Math.round(neto*100)/100,pct:Math.round(pc*10000)/100,com:Math.round(neto*pc*100)/100});
+    };
+    (r.recibo_facturas||[]).forEach(x=>add('Factura',F[x.factura_id],x.monto_aplicado));
+    (r.recibo_rvs||[]).forEach(x=>add('RV',V[x.rv_id],x.monto_aplicado));
+  });
+  return out.sort((a,b)=>a.fecha.localeCompare(b.fecha)||String(a.recibo).localeCompare(String(b.recibo)));
+}
+function _lcomYa(vendId){const R=_lcomTodas()[String(vendId)]||{};const s=new Set();(R.liq||[]).forEach(l=>(l.claves||[]).forEach(k=>s.add(k)));return s;}
+function _lcomPendiente(vendId,desde,hasta){const R=_lcomDe(vendId);if(!R)return [];
+  return _lcomDevengado(C.recibos,C.facturas,C.rvs,_cvClientesDe(vendId),R.pct,desde||null,hasta||localDate(),_lcomYa(vendId),_cvPctPorCliente(vendId));}
+let _lcomLiq=null;
+function lcomLiquidar(vendId){
+  vendId=parseInt(vendId)||0;const R=_lcomDe(vendId);if(!R){toast('Activá primero su regla de comisión','amber');return;}
+  const clis=_cvClientesDe(vendId);const nC=Object.keys(clis).length;
+  const des=document.getElementById('lliq-desde')?.value||'',has=document.getElementById('lliq-hasta')?.value||localDate();
+  const L=_lcomPendiente(vendId,des||null,has);_lcomLiq={vendId,L,des,has};
+  const t=L.reduce((s,x)=>({cob:s.cob+x.cobrado,neto:s.neto+x.neto,com:s.com+x.com}),{cob:0,neto:0,com:0});
+  const m=v=>_lcom$(v,2),fd=f=>String(f||'').split('-').reverse().join('/');
+  const hist=(R.liq||[]).slice().reverse();
+  document.getElementById('lliq-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="lliq-modal" onclick="if(event.target===this)this.remove()"><div class="modal-card pc-card" style="max-width:980px">'
+    +'<div class="modal-title">💰 Comisiones a liquidar · '+escapeHtml(_pdxCliTxt(vendId))+'</div>'
+    +'<div class="pc-sub">'+R.pct+' % sobre el neto (sin IVA) de lo que <b>ya cobramos</b> a los clientes que trajo. Si un cliente pagó una parte, la comisión es sobre esa parte; lo que no paga no genera comisión. Un cobro que ya entró en una liquidación no vuelve a aparecer.</div>'
+    +(nC?'<div style="font-size:12px;margin:6px 0">Clientes que trajo: '+Object.keys(clis).map(k=>'<b>'+escapeHtml(_pdxCliTxt(+k))+'</b> <span class="dk-mut">(desde '+fd(clis[k])+')</span>').join(' · ')+'</div>'
+      :'<div style="font-size:12px;margin:6px 0;color:#b45309">Todavía no hay clientes con «Lo trajo: '+escapeHtml(_pdxCliTxt(vendId))+'». Se marca en 💲 Precios → 👤 Un cliente → Condiciones de cada cliente nuevo.</div>')
+    +'<div style="display:flex;gap:10px;align-items:flex-end;font-size:12px;margin:6px 0 10px"><div class="fg"><label>Cobros desde</label><input type="date" id="lliq-desde" value="'+escapeHtml(des)+'"></div><div class="fg"><label>hasta</label><input type="date" id="lliq-hasta" value="'+escapeHtml(has)+'"></div><button class="btn btn-sm" onclick="lcomLiquidar('+vendId+')">Ver</button><span class="dk-mut">desde vacío = todo lo que falta liquidar</span></div>'
+    +_dkKpis([{l:'Cobrado a sus clientes',v:m(t.cob),s:L.length+' cobro'+(L.length===1?'':'s')+' sin liquidar'},{l:'Neto sin IVA (base)',v:m(t.neto),s:'lo cobrado sin el IVA'},{l:'Comisión a pagarle',v:m(t.com),s:R.pct+' % de la base',cls:t.com>0?'dk-okv':''}])
+    +(L.length?'<div class="pc-tw" style="margin-top:10px"><table class="pc-t"><thead><tr><th class="l">Cobro</th><th class="l">Recibo</th><th class="l">Cliente</th><th class="l">Comprobante</th><th>Cobrado</th><th>Neto sin IVA</th><th>%</th><th>Comisión</th></tr></thead><tbody>'
+      +L.map(x=>'<tr><td class="l">'+fd(x.fecha)+'</td><td class="l">'+escapeHtml(x.recibo)+'</td><td class="l">'+escapeHtml(_pdxCliTxt(x.cliente_id))+'</td><td class="l">'+x.tipo+' '+escapeHtml(x.doc)+' <span class="dk-mut">('+fd(x.docFecha)+')</span></td><td>'+m(x.cobrado)+'</td><td>'+m(x.neto)+'</td><td>'+String(x.pct).replace('.',',')+' %</td><td><b>'+m(x.com)+'</b></td></tr>').join('')
+      +'</tbody></table></div>':'<div style="padding:14px;color:#64748b">No hay cobros sin liquidar en ese período.</div>')
+    +'<div class="dk-mut" style="font-size:11.5px;margin-top:8px;line-height:1.55"><b>Cómo se le paga</b> (las comisiones van en negro, sin factura). 1) Le pasás este detalle (🖨). 2) Apretás «✓ Registrar liquidación»: el sistema carga solo el gasto en Compras y gastos (comisión por ventas · en negro · pendiente de pago) a nombre de «'+escapeHtml(_lcomProvNombre(vendId))+'», y estos cobros no se vuelven a contar. 3) Se lo pagás desde Pagos a proveedores, o lo descontás de lo que él te debe como cliente (como con Muñoz).</div>'
+    +'<div class="btn-grp" style="margin-top:10px">'+(L.length?'<button class="btn btn-sm btn-primary" onclick="lcomLiqRegistrar()">✓ Registrar liquidación ('+m(t.com)+')</button><button class="btn btn-sm" onclick="lcomLiqImprimir()">🖨 Imprimir detalle</button>':'')
+    +'<button class="btn btn-sm" onclick="document.getElementById(\'lliq-modal\').remove()">Cerrar</button></div>'
+    +(hist.length?'<div class="vel-ct" style="margin-top:14px;font-size:13px">Liquidaciones hechas</div><div class="pc-tw"><table class="pc-t"><thead><tr><th class="l">Fecha</th><th class="l">Período de cobros</th><th>Cobros</th><th>Base neta</th><th>Comisión</th><th class="l">Liquidación · gasto</th></tr></thead><tbody>'
+      +hist.map(h=>'<tr><td class="l">'+fd(h.fecha)+'</td><td class="l">'+(h.desde?fd(h.desde):'inicio')+' → '+fd(h.hasta)+'</td><td>'+(h.claves||[]).length+'</td><td>'+m(h.base||0)+'</td><td><b>'+m(h.com||0)+'</b></td><td class="l">'+escapeHtml(h.nro||'—')+(h.gasto_id?' · gasto #'+h.gasto_id:'')+(h.ref?' <span class="dk-mut">'+escapeHtml(h.ref)+'</span>':'')+'</td></tr>').join('')+'</tbody></table></div>':'')
+    +'</div></div>');
+}
+function _lcomProvNombre(vendId){return (_pdxCliTxt(vendId)+' COMISION').toUpperCase();}
+// 04e: la liquidación crea sola el gasto (comisiones por ventas, EN NEGRO, sin comprobante, pendiente) a nombre del proveedor
+// «<VENDEDOR> COMISION» (se crea si no existe) — igual que se cargaban a mano las de Muñoz y Diego.
+async function _lcomProvId(vendId){
+  const nom=_lcomProvNombre(vendId),base=_pdxCliTxt(vendId).toUpperCase().replace(/\s+(SA|SRL|S\.A\.|S\.R\.L\.)$/,'');
+  const P=(C.proveedores||[]).find(p=>String(p.nombre||'').toUpperCase()===nom)||(C.proveedores||[]).find(p=>{const n=String(p.nombre||'').toUpperCase();return n.includes(base)&&n.includes('COMISI');});
+  if(P)return P.id;
+  const{data,error}=await sb.from('proveedores').insert({nombre:nom,activo:true,notas:'Vende para nosotros a comisión (cliente '+_pdxCliTxt(vendId)+'). Creado por la liquidación de comisiones.'}).select().single();
+  if(error)throw new Error('no se pudo crear el proveedor '+nom+': '+error.message);
+  C.proveedores=(C.proveedores||[]).concat([data]);return data.id;
+}
+function lcomLiqRegistrar(){
+  const S=_lcomLiq;if(!S||!S.L.length)return;const tot=S.L.reduce((s,x)=>({b:s.b+x.neto,c:s.c+x.com}),{b:0,c:0});const com=Math.round(tot.c*100)/100;
+  const fd=f=>String(f||'').split('-').reverse().join('/');const per=(S.des?fd(S.des):fd(S.L[0].fecha))+' al '+fd(S.has);
+  const ref=prompt('Comisión '+_lcom$(com,2)+' por '+S.L.length+' cobros ('+per+').\n\nSe carga sola en Compras y gastos: comisión por ventas, EN NEGRO, pendiente de pago, a nombre de «'+_lcomProvNombre(S.vendId)+'».\n\nNota (opcional):','');if(ref===null)return;
+  pedirAdminYEjecutar(async()=>{
+    const T=_lcomTodas(),k=String(S.vendId),R=T[k];if(!R){toast('No encuentro su regla','red');return;}
+    const ya=_lcomYa(S.vendId);const cl=S.L.map(x=>x.key).filter(x=>!ya.has(x));if(!cl.length){toast('Esos cobros ya estaban liquidados','amber');return;}
+    let provId;try{provId=await _lcomProvId(S.vendId);}catch(e){toast('⚠ '+e.message,'red');return;}
+    const nro='LIQ-'+S.vendId+'-'+String((R.liq||[]).length+1).padStart(3,'0');
+    const{data:g,error:eg}=await sb.from('compras_gastos').insert({fecha:localDate(),proveedor_id:provId,categoria:'comisiones',
+      descripcion:('Comisión '+R.pct+' % '+_pdxCliTxt(S.vendId)+' · cobros '+per+' ('+cl.length+')').slice(0,120),neto:com,iva_porcentaje:0,iva_monto:0,total:com,
+      plano:'negro',afecta_resultado:true,estado_pago:'pendiente',fecha_estimada_pago:localDate(),comprobante_tipo:'Sin comprobante',comprobante_numero:nro,
+      observaciones:'Liquidación de comisiones '+nro+': base neta '+_lcom$(Math.round(tot.b*100)/100,2)+' × '+R.pct+' %.'+(String(ref||'').trim()?' '+String(ref).trim():'')}).select().single();
+    if(eg){toast('No se pudo cargar el gasto: '+eg.message,'red');return;}
+    C.compras_gastos=(C.compras_gastos||[]).concat([g]);
+    R.liq=(R.liq||[]).concat([{fecha:localDate(),nro,desde:S.des||null,hasta:S.has,pct:R.pct,base:Math.round(tot.b*100)/100,com,ref:String(ref||'').trim(),gasto_id:g.id,claves:cl}]);
+    const valor=JSON.stringify(T);const{error}=await sb.from('configuracion').upsert({clave:'listas_comision',valor},{onConflict:'clave'});
+    if(error){await sb.from('compras_gastos').delete().eq('id',g.id);C.compras_gastos=(C.compras_gastos||[]).filter(x=>x.id!==g.id);toast('No se pudo registrar (se deshizo el gasto): '+error.message,'red');return;}
+    cfg.listas_comision=valor;toast('✓ Liquidación '+nro+' registrada y gasto cargado: '+_lcom$(com,2)+' pendiente de pago','green');lcomLiquidar(S.vendId);
+  });
+}
+function lcomLiqImprimir(){
+  const S=_lcomLiq;if(!S||!S.L.length)return;const R=_lcomDe(S.vendId)||{};const m=v=>_lcom$(v,2),fd=f=>String(f||'').split('-').reverse().join('/');
+  const t=S.L.reduce((s,x)=>({cob:s.cob+x.cobrado,neto:s.neto+x.neto,com:s.com+x.com}),{cob:0,neto:0,com:0});const rs=getCfg('empresa_razon_social','')||'';
+  const html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Liquidación de comisiones '+escapeHtml(_pdxCliTxt(S.vendId))+'</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#1e293b;font-size:10pt}'
+    +'h1{font-size:15pt;margin-bottom:4px}.m{color:#475569;font-size:9pt;margin-bottom:12px}table{width:100%;border-collapse:collapse;margin:10px 0}th{background:#1e293b;color:#fff;padding:6px 8px;font-size:8.5pt;text-align:left}td{padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:9.5pt}.r{text-align:right}tfoot td{font-weight:700;border-top:2px solid #1e293b}</style></head><body>'
+    +'<h1>'+escapeHtml(rs)+' · Liquidación de comisiones</h1><div class="m">Vendedor: <b>'+escapeHtml(_pdxCliTxt(S.vendId))+'</b> · Comisión '+R.pct+' % sobre el neto sin IVA de lo cobrado · Cobros '+(S.des?'del '+fd(S.des):'pendientes')+' al '+fd(S.has)+' · Emitida el '+fd(localDate())+'</div>'
+    +'<table><thead><tr><th>Cobro</th><th>Recibo</th><th>Cliente</th><th>Comprobante</th><th class="r">Cobrado</th><th class="r">Neto sin IVA</th><th class="r">Comisión</th></tr></thead><tbody>'
+    +S.L.map(x=>'<tr><td>'+fd(x.fecha)+'</td><td>'+escapeHtml(x.recibo)+'</td><td>'+escapeHtml(_pdxCliTxt(x.cliente_id))+'</td><td>'+x.tipo+' '+escapeHtml(x.doc)+'</td><td class="r">'+m(x.cobrado)+'</td><td class="r">'+m(x.neto)+'</td><td class="r">'+m(x.com)+'</td></tr>').join('')
+    +'</tbody><tfoot><tr><td colspan="4">Total</td><td class="r">'+m(t.cob)+'</td><td class="r">'+m(t.neto)+'</td><td class="r">'+m(t.com)+'</td></tr></tfoot></table>'
+    +'<div class="m">Comisión sobre lo efectivamente cobrado, sin IVA.</div>'
+    +'<scr'+'ipt>window.onload=function(){setTimeout(function(){try{window.print();}catch(e){}},400);};<\/scr'+'ipt></body></html>';
+  _imprimirHTML(html,'Liquidación de comisiones');
 }
 
 // ===== ♻️ VENTA DE SCRAP / SUBPRODUCTOS (05l) =====
@@ -15848,6 +16254,10 @@ function ocmpVer(id){
     +(r.abierta?'<button type="button" class="btn btn-sm" onclick="ocmpCerrarOrden('+o.id+')">Cerrar la orden con faltante</button>':'')
     +(!o.anulada_el&&!r.recibido?'<button type="button" class="btn btn-sm btn-del" onclick="ocmpAnular('+o.id+')">Anular</button>':'')
     +(r.abierta?'<label style="font-size:12.5px;display:flex;gap:6px;align-items:center">Prometida <input type="date" id="ocmp-fp" value="'+(o.fecha_prometida||'')+'"><button type="button" class="btn btn-sm" onclick="ocmpCambiarFecha('+o.id+')">Guardar</button></label>':'')
+    +(r.abierta&&o.fecha_prometida?(()=>{const st=(_ocmpProvStats(localDate())||{})[o.proveedor_id||0]||{};const at=Math.round(Math.max(0,st.atraso||0));const cf=_ocmpConfirmada(o.id);
+      return '<div style="font-size:12.5px;margin-top:8px;padding:8px 10px;border-radius:8px;background:'+(cf?'#ecfdf5':'#f8fafc')+';border:1px solid '+(cf?'#a7f3d0':'#e2e8f0')+'">'
+        +(cf?'✓ <b>Confirmada por el proveedor</b> el '+_ocmpFd(String(cf.confirmada_el).slice(0,10))+': el plan cuenta con el '+_ocmpFd(o.fecha_prometida)+'. ':(at>0?'Este proveedor suele atrasarse <b>'+at+' día'+(at===1?'':'s')+'</b> (mediana de sus entregas): el plan cuenta con que llega '+at+' día'+(at===1?'':'s')+' después de la prometida. ':'Este proveedor suele entregar en fecha. '))
+        +(cf?'<button type="button" class="btn btn-sm" onclick="ocmpConfirmar('+o.id+',false)">Quitar confirmación</button>':(at>0?'<button type="button" class="btn btn-sm btn-primary" onclick="ocmpConfirmar('+o.id+',true)" title="El proveedor confirmó que llega en la fecha prometida: el plan deja de sumarle el atraso típico (sólo para esta compra)">✓ Confirmada por el proveedor</button>':''))+'</div>';})():'')
     +'<button type="button" class="btn btn-sm" onclick="_ocmpCerrarModal()">Cerrar</button><span id="ocmp-msg" style="font-size:12.5px"></span></div></div></div>';
   _ocmpCerrarModal();_ocmpModalHost().insertAdjacentHTML('beforeend',h);
 }
@@ -18837,8 +19247,10 @@ function startIfxTimer(){if(!IFX.timer)IFX.timer=setInterval(_ifxTick,2000);}
 // · Tara por ancho: configuracion.taras_tubo (JSON {"90":1.1}), UN solo lugar, ⚙ Tubos
 //   con admin. Anchos sin pesar → proporcional al ancho (kg/cm de los pesados), marcado
 //   «estimado». La tara queda escrita en la bobina: cambiar la tabla no toca lo viejo.
-// · Peso manual sólo sin balanza (no conectada, o conectada sin señal > 5 s) o en carga
-//   de turno atrasado: se tipea el BRUTO que marca el visor y la bobina queda 'manual'.
+// · Peso manual (08a): sólo con «✍ La balanza no anda» + motivo (sin clave si la pantalla ve la
+//   falla: conectada sin señal > 5 s o error al conectar; si no, clave de encargado/admin), o en
+//   carga de turno atrasado. Se tipea el BRUTO del visor, la bobina queda 'manual' y el motivo
+//   va a observaciones. No conectar la balanza ya NO habilita el peso a mano.
 // · Tras registrar, la captura se desarma hasta que la balanza baje de 5 kg (sacaron la
 //   bobina): el mismo rollo no se puede volver a tomar para la bobina siguiente.
 // · P4 (cuentametros): acá no se muestra ningún kg estimado ni kg/h en vivo.
@@ -18929,9 +19341,76 @@ function _balAnchoOrden(o){
   return b?b.ancho:null;
 }
 function _balManualPermitido(){
+  // 🔒 08a — German (08/12): «no permitas más que pesen a mano, salvo cuando la balanza no anda».
+  // Antes alcanzaba con no conectar la balanza (o cargar desde el celular) y el recuadro manual
+  // aparecía solo: Mauro pesó a mano 15 bobinas el 03 y 04/12 con la balanza andando (20:16 del
+  // 04/12: EXT-03 en balanza y EXT-07 a mano). Ahora el peso a mano sólo se habilita con
+  // «✍ LA BALANZA NO ANDA» + motivo, y queda escrito en la bobina. Carga atrasada (ya pide admin) sigue igual.
   if(_balRetro())return true;
-  if(!BAL.conectada)return true;
-  return BAL.sinSenalDesde>0&&(Date.now()-BAL.sinSenalDesde)>=_BAL_MANUAL_TRAS_MS;
+  return _balManualHabilitado();
+}
+// ¿Hay prueba en pantalla de que la balanza no anda? → no hace falta clave, sólo el motivo.
+// 'sin_senal' = conectada sin señal > 5 s · 'no_abre' = el último intento de conectar dio error.
+function _balFallaVista(b,ahora){   // pura
+  b=b||{};
+  if(b.conectada&&b.sinSenalDesde>0&&(ahora-b.sinSenalDesde)>=_BAL_MANUAL_TRAS_MS)return 'sin_senal';
+  if(!b.conectada&&b.error)return 'no_abre';
+  return null;
+}
+// El permiso dura mientras la balanza siga sin andar, con tope de 4 h; si vuelve a marcar peso, se corta.
+const _BAL_MANUAL_DURA_MS=4*3600*1000;
+function _balManualHabilitado(){
+  const h=BAL.manualHab;
+  if(!h)return false;
+  if(Date.now()-h.t>_BAL_MANUAL_DURA_MS){BAL.manualHab=null;return false;}
+  return true;
+}
+const _BAL_MOTIVOS=['La balanza no conecta con la PC','Conectada pero no marca el peso','Balanza apagada o rota','Otro'];
+function balNoAnda(){
+  document.getElementById('balna-modal')?.remove();
+  const falla=_balFallaVista(BAL,Date.now());
+  const pre=falla==='sin_senal'?1:(falla==='no_abre'?0:-1);
+  const ops=_BAL_MOTIVOS.map((m,i)=>'<option value="'+i+'"'+(i===pre?' selected':'')+'>'+escapeHtml(m)+'</option>').join('');
+  document.body.insertAdjacentHTML('beforeend',
+    '<div class="modal-overlay" id="balna-modal"><div class="modal-card" style="max-width:520px;">'
+    +'<div class="modal-title">✍ La balanza no anda</div>'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:12px;">El peso a mano es <b>sólo para cuando la balanza no funciona</b>. '
+    +'Queda escrito en cada bobina, con el motivo, y German lo ve en el informe.'
+    +(falla?'':'<br><b style="color:var(--amber);">La balanza no muestra ninguna falla: para habilitarlo hace falta la clave del encargado o del admin.</b>')+'</div>'
+    +'<div class="fg" style="margin-bottom:10px;"><label>¿Qué le pasa a la balanza?</label><select id="balna-mot">'+(pre<0?'<option value="">— elegí —</option>':'')+ops+'</select></div>'
+    +'<div class="fg" style="margin-bottom:12px;"><label>Detalle (obligatorio si es «Otro»)</label><input id="balna-det" type="text" maxlength="120" placeholder="ej: el visor prende pero no manda nada"></div>'
+    +'<div class="btn-grp"><button class="btn btn-primary btn-sm" onclick="_balNoAndaOk()">Habilitar peso a mano</button>'
+    +'<button class="btn btn-sm" onclick="document.getElementById(\'balna-modal\').remove()">Cancelar</button>'
+    +'<span id="balna-msg" style="font-size:12px;margin-left:8px;color:var(--red);"></span></div>'
+    +'</div></div>');
+}
+async function _balNoAndaOk(){
+  const sel=document.getElementById('balna-mot'),det=(document.getElementById('balna-det')||{}).value||'';
+  const msg=document.getElementById('balna-msg');
+  const i=sel&&sel.value!==''?parseInt(sel.value):-1;
+  if(!(i>=0)){if(msg)msg.textContent='Elegí qué le pasa a la balanza.';return;}
+  if(_BAL_MOTIVOS[i]==='Otro'&&det.trim().length<5){if(msg)msg.textContent='Contá qué le pasa a la balanza.';return;}
+  const motivo=_BAL_MOTIVOS[i]+(det.trim()?' — '+det.trim():'');
+  const falla=_balFallaVista(BAL,Date.now());
+  let por='balanza: '+(falla==='sin_senal'?'conectada sin señal':falla==='no_abre'?'no conecta ('+BAL.error+')':'');
+  if(!falla){
+    document.getElementById('balna-modal')?.remove();
+    const au=await pedirClaveEncargado('La balanza no muestra falla. Para pesar a mano: '+motivo);
+    if(!au){toast('No se habilitó el peso a mano.','amber');return;}
+    por='clave de '+au.autorizadoPor;
+  }
+  BAL.manualHab={motivo:motivo,por:por,t:Date.now()};
+  document.getElementById('balna-modal')?.remove();
+  toast('✍ Peso a mano habilitado — queda escrito en cada bobina','amber');
+  _balAplicarKg(true);
+}
+// Nota que va en observaciones de la bobina pesada a mano (motivo y quién lo habilitó).
+function _balObsManual(obs,kgR){
+  const c=_balColsBobina(kgR);
+  if(c.peso_origen!=='manual')return obs;
+  const h=BAL.manualHab;
+  const n='✍ Peso a mano: '+(_balRetro()?'carga atrasada':(h?h.motivo+' ('+h.por+')':'sin motivo'));
+  return obs?obs+' | '+n:n;
 }
 function _balVisible(){
   const pg=document.getElementById('page-carga-bobinas');
@@ -19017,6 +19496,8 @@ function _balMsgSinKg(){
     if(e==='bajo')return '⚖ Poné la bobina en la balanza: marca menos de 5 kg.';
     return '⚖ Esperando el peso de la balanza.';
   }
+  // 🔒 08a: sin balanza conectada ya no aparece el peso a mano solo
+  if(!_balManualPermitido())return '⚖ <b>Conectá la balanza</b> (🔌 Conectar balanza) y pesá la bobina. Si la balanza no funciona, tocá «✍ La balanza no anda».';
   return '✍ Escribí el peso que marca la balanza (con tubo) en el recuadro de arriba.';
 }
 
@@ -19058,6 +19539,10 @@ function _balPintar(){
   }else if(BAL.conectada&&BAL.armada)nh='Poné la bobina en la balanza y esperá ESTABLE — el peso se toma solo';
   ne.innerHTML=nh;
   if(man)man.style.display=_balManualPermitido()?'':'none';
+  // 🔒 08a: botón «La balanza no anda» sólo mientras el peso a mano no esté habilitado
+  const na=document.getElementById('bal-noanda');
+  if(na)na.style.display=_balManualPermitido()?'none':'';
+  if(BAL.manualHab&&!_balRetro())con.innerHTML+=' <span style="font-weight:400;color:var(--amber);">· ✍ peso a mano habilitado: '+escapeHtml(BAL.manualHab.motivo)+'</span>';
   const ho=document.getElementById('cb-kg-origen');
   if(ho){
     if(c&&c.kg>0&&c.origen==='manual'){ho.textContent='✍ Peso manual — la bobina queda marcada como «manual»';ho.style.color='var(--amber)';}
@@ -19074,6 +19559,8 @@ function _balTick(){
   BAL.est=est;
   if(BAL.conectada&&est.estado==='sin_senal'){if(!BAL.sinSenalDesde)BAL.sinSenalDesde=ahora;}
   else BAL.sinSenalDesde=0;
+  // 🔒 08a: si la balanza vuelve a marcar peso, se corta el permiso de pesar a mano
+  if(BAL.manualHab&&BAL.conectada&&est.estado!=='sin_senal'&&est.estado!=='desconectada')BAL.manualHab=null;
   if(!BAL.armada&&(est.estado==='bajo'||!BAL.conectada))BAL.armada=true;
   if(BAL.armada&&est.estado==='estable'){
     if(!BAL.captura||Math.abs(BAL.captura.bruto-est.kg)>0.05)BAL.captura={bruto:est.kg,t:ahora};
@@ -19299,6 +19786,8 @@ async function _guardarBobinaInner(){
   if(ordId&&!kgR){msg.className='msg-err';msg.innerHTML=_balMsgSinKg();return;}
   window._balPesoSnap=(typeof _balPesoParaGuardar==='function')?_balPesoParaGuardar(kgR):null;
   if(!ordId||!extId||!mtsR||!kgR||!opId){msg.className='msg-err';msg.textContent='Completá todos los campos incluyendo el operario.';return;}
+  // 🔒 08b: parada de esa máquina sin motivo o alarma de peso sin contestar → primero se contesta (un toque)
+  if(typeof _eeFrenaCarga==='function'&&await _eeFrenaCarga(extId)){msg.className='msg-err';msg.innerHTML='⛔ <b>Primero contestá la pregunta de la máquina</b> (en el recuadro). Después tocá «Registrar bobina» de nuevo.';return;}
   const orden=C.ordenes.find(o=>o.id===ordId);
   const bob=orden?.bobinas;
   if(!bob){msg.className='msg-err';msg.textContent='Error: bobina no encontrada.';return;}
@@ -19460,7 +19949,7 @@ async function _guardarBobinaDBInner(nro,ordId,extId,bob,mtsR,kgR,kgT,errKg,errP
       en_stock:!fueraDeRango,
       fuera_de_rango:fueraDeRango,
       motivo_fuera_rango:fueraDeRango?motivoFR:null,
-      operario_id:opId,operario:opNom,observaciones:obs||null,
+      operario_id:opId,operario:opNom,observaciones:_balObsManual(obs,kgR)||null,   // 🔒 08a: motivo del peso a mano
       ..._balColsBobina(kgR),         // ⚖ 06b: bruto / tara / neto / origen
       ..._plcColsBobina()             // 📏 07e: el cierre del PLC de esta bobina
     };
@@ -22802,6 +23291,7 @@ function verificarAdminPage(){
     document.getElementById('adm-key-show').textContent=cfg.clave_admin;
     const ps=document.getElementById('adm-prodkey-show');
     if(ps)ps.textContent=cfg.clave_produccion||'(no configurada)';
+    const es=document.getElementById('adm-enckey-show');if(es)es.textContent=cfg.clave_encargado||'(no configurada)';   // 03a
     document.getElementById('adm-op-cnt').textContent=C.operarios.length;
     document.getElementById('adm-stk').textContent=C.bobinas_prod.filter(b=>b.en_stock).length;
     document.getElementById('adm-fl').textContent=C.bobinas_prod.filter(b=>b.flexxus==='No pasada'&&b.en_stock).length;
@@ -23548,6 +24038,19 @@ async function cambiarClaveProduccion(){
   document.getElementById('adm-prodkey-show').textContent=k1;
   msg.style.color='var(--green)';msg.textContent='✓ Clave de producción cambiada.';
   document.getElementById('adm-new-prodkey').value='';document.getElementById('adm-new-prodkey2').value='';
+}
+async function cambiarClaveEncargado(){   // 03a
+  const k1=document.getElementById('adm-new-enckey').value;
+  const k2=document.getElementById('adm-new-enckey2').value;
+  const msg=document.getElementById('msg-adm-enckey');
+  if(!k1||k1!==k2){msg.style.color='var(--red)';msg.textContent='Las claves no coinciden.';return;}
+  if(k1===cfg.clave_admin||k1===cfg.clave_produccion){msg.style.color='var(--red)';msg.textContent='Tiene que ser distinta de la admin y de la de producción.';return;}
+  const{error}=await sb.from('configuracion').upsert({clave:'clave_encargado',valor:k1},{onConflict:'clave'});
+  if(error){msg.style.color='var(--red)';msg.textContent='✕ '+(error.message||error);return;}
+  cfg.clave_encargado=k1;
+  document.getElementById('adm-enckey-show').textContent=k1;
+  msg.style.color='var(--green)';msg.textContent='✓ Clave de encargado guardada.';
+  document.getElementById('adm-new-enckey').value='';document.getElementById('adm-new-enckey2').value='';
 }
 async function guardarTolerancias(){
   const p=parseFloat(document.getElementById('adm-tol-p').value);
@@ -27009,9 +27512,24 @@ function _remitoFormalHTML(r,ped,filas,totalBultos,hayEspecial){
     +'</body></html>';
 }
 
+// 05a: el remito impreso lleva UNA fila por producto. Si el mismo producto viene
+// en dos líneas (lo del pedido + un excedente), se suman paquetes y unidades y
+// los bultos se calculan sobre el total — así se cuenta y se firma en la puerta.
+// La base no cambia: las líneas siguen separadas para el pedido y la factura.
+function _remitoLineasAgrupadas(lineas){
+  const orden=[],m={};
+  (lineas||[]).forEach(l=>{
+    const k=l.producto_id!=null?'p'+l.producto_id:'l'+orden.length;
+    if(!m[k]){m[k]=Object.assign({},l,{cantidad_paquetes:0,cantidad_unidades:0});orden.push(k);}
+    m[k].cantidad_paquetes+=(+l.cantidad_paquetes||0);
+    m[k].cantidad_unidades+=(+l.cantidad_unidades||0);
+  });
+  return orden.map(k=>m[k]);
+}
+
 function imprimirRemito(remitoId){
   const r=C.remitos.find(x=>x.id===remitoId);if(!r)return;
-  const lineas=r.remito_lineas||[];
+  const lineas=_remitoLineasAgrupadas(r.remito_lineas||[]);
   const ped=C.pedidos.find(p=>p.id===r.pedido_id);
 
   // Calcular bultos por línea y totales.
@@ -32388,8 +32906,8 @@ function _docImprimir(doc,copias){
 // Pura: el documento de la orden de pago
 function _opDoc(D){const e=escapeHtml,M=fmtMoney;
   return {titulo:'Orden de pago',numero:D.numero,fecha:D.fecha,interno:D.plano==='negro',anulado:D.anulado,parte:{rotulo:'Páguese a',nombre:D.prov.nombre,cuit:D.prov.cuit},
-    secciones:[{t:'Comprobantes que cancela',cols:[{h:'Comprobante'},{h:'Fecha'},{h:'Total',r:1},{h:'Pagado en esta orden',r:1},{h:'Queda',r:1}],
-        filas:D.comps.map(c=>[e(c.doc)+(c.det?' <span class="sm">· '+e(c.det)+'</span>':''),c.fecha,M(c.total),'<b>'+M(c.pagado)+'</b>',c.saldo>0.01?M(c.saldo):'cancelado'])},
+    secciones:[{t:'Comprobantes a los que se aplica',cols:[{h:'Comprobante'},{h:'Fecha'},{h:'Total',r:1},{h:'Pagado en esta orden',r:1},{h:'Estado',r:1}],
+        filas:D.comps.map(c=>[e(c.doc)+(c.det?' <span class="sm">· '+e(c.det)+'</span>':''),c.fecha,M(c.total),'<b>'+M(c.pagado)+'</b>',c.saldo>0.01?'queda '+M(c.saldo):'cancelado'])},
       {t:'Valores entregados',cols:[{h:'Medio'},{h:'Detalle'},{h:'Importe',r:1}],
         filas:D.efectivo.map(x=>['Efectivo / transferencia',e(x.cuenta),M(x.monto)]).concat(D.cheques.map(c=>['Cheque de terceros (endoso)',e(c.banco)+(c.nro?' N° '+e(c.nro):'')+(c.vto?' · vence '+c.vto:'')+(c.de?' <span class="sm">· librado por '+e(c.de)+'</span>':''),M(c.monto)])).concat((D.propios||[]).map(c=>[c.tipo==='echeq'?'E-cheq propio':'Cheque propio',e(c.banco)+(c.nro?' N° '+e(c.nro):'')+(c.fpago?' · fecha de pago '+c.fpago:''),M(c.monto)]))}],
     resumen:[['Aplicado a comprobantes',D.aplicado]].concat(D.aCuenta>0.01?[['Queda a cuenta',D.aCuenta]]:[]),total:{lbl:'Total entregado',monto:D.total},
@@ -32408,9 +32926,13 @@ function _recDoc(r,X){const e=escapeHtml,M=fmtMoney;const fd=f=>f?String(f).slic
     secciones:[{t:'Valores recibidos',cols:[{h:'Medio'},{h:'Detalle'},{h:'Vence'},{h:'Importe',r:1}],
         filas:X.valores.map(v=>[e(v.metodo_nombre||'Valor'),e([v.banco,v.numero_cheque?'N° '+v.numero_cheque:'',!v.banco?v.detalle:''].filter(Boolean).join(' · ')),fd(v.fecha_vto),M(v.monto)]),pie:X.valores.length>1?['Total de valores','','',M(totV)]:null},
       {t:'Retenciones',cols:[{h:'Concepto'},{h:'Certificado'},{h:'Importe',r:1}],filas:X.rets.map(x=>[e(x.tipo_nombre||'Retención')+(x.porcentaje?' ('+x.porcentaje+' %)':''),e(x.numero_certificado||''),M(x.monto)])},
-      {t:'Comprobantes que cancela',cols:[{h:'Comprobante'},{h:'Fecha'},{h:'Total',r:1},{h:'Aplicado en este recibo',r:1}],filas:X.imps.map(i=>[e(i.doc),i.fecha,i.total!=null?M(i.total):'','<b>'+M(i.aplicado)+'</b>'])}],
-    resumen:[].concat(totR>0.01?[['Valores',totV],['Retenciones',totR]]:[],[['Aplicado a comprobantes',apl]],aCta>0.01?[['Queda a cuenta del cliente',aCta]]:[]),total:{lbl:'Total recibido',monto:total},
-    notas:[r.observaciones?'<b>Observaciones:</b> '+e(r.observaciones):'',X.valores.some(v=>v.numero_cheque)?'Los cheques se reciben sujetos a su efectiva acreditación.':''],
+      // 03b (German 03/12: «pone comprobantes que cancela pero este no se canceló, presta a confusión; debería estar el estado de cuenta»)
+      {t:'Comprobantes a los que se aplica',cols:[{h:'Comprobante'},{h:'Fecha'},{h:'Total',r:1},{h:'Aplicado en este recibo',r:1},{h:'Estado',r:1}],filas:X.imps.map(i=>[e(i.doc),i.fecha,i.total!=null?M(i.total):'','<b>'+M(i.aplicado)+'</b>',i.saldo==null?'':(i.saldo>0.01?'queda '+M(i.saldo):'cancelado')])},
+      {t:'Estado de cuenta'+(X.cuenta&&X.cuenta.al?' al '+X.cuenta.al:''),cols:[{h:'Comprobante pendiente'},{h:'Fecha'},{h:'Total',r:1},{h:'Saldo',r:1}],
+        filas:X.cuenta?(X.cuenta.pend.length?X.cuenta.pend.slice(0,10).map(x=>[e(x.doc),x.fecha,x.total!=null?M(x.total):'','<b>'+M(x.saldo)+'</b>']).concat(X.cuenta.pend.length>10?[['y '+(X.cuenta.pend.length-10)+' comprobantes más','','','']]:[]):[['Sin comprobantes pendientes','','','<b>'+M(0)+'</b>']]):[],
+        pie:X.cuenta?['<b>Saldo de la cuenta</b>','','','<b>'+M(X.cuenta.saldo)+'</b>']:null}],
+    resumen:[].concat(totR>0.01?[['Valores',totV],['Retenciones',totR]]:[],[['Aplicado a comprobantes',apl]],aCta>0.01?[['Queda a cuenta del cliente',aCta]]:[]),total:{lbl:'Total recibido',monto:total},cuenta:X.cuenta||null,
+    notas:[X.cuenta&&X.cuenta.credito>0.01?'Saldo de la cuenta = comprobantes pendientes '+M(X.cuenta.deuda)+' − pagos a cuenta sin aplicar '+M(X.cuenta.credito)+'.':'',r.observaciones?'<b>Observaciones:</b> '+e(r.observaciones):'',X.valores.some(v=>v.numero_cheque)?'Los cheques se reciben sujetos a su efectiva acreditación.':''],
     firmas:['Por '+(X.empRs||'la empresa')+' · firma y aclaración','Entregó · firma y aclaración']};}
 // 25d: ENVIAR EL COMPROBANTE por WhatsApp o mail (German 25/11). Sirve para el recibo y la orden de pago.
 // Arma el PDF del ORIGINAL en el navegador (html2pdf, se baja la primera vez que se usa) y:
@@ -32427,8 +32949,10 @@ function _waNum(t){let d=String(t||'').replace(/\D/g,'');if(!d)return '';if(d.st
 function _docMensaje(doc,empRs){const M=fmtMoney;const L=[];
   L.push('Hola, te enviamos '+(doc.titulo==='Recibo'?'el recibo':'la orden de pago')+' N° '+doc.numero+' de '+empRs+' del '+doc.fecha+' por '+M(doc.total.monto)+'.');
   const sv=doc.secciones.find(S=>/^Valores/.test(S.t));if(sv&&sv.filas.length)L.push('',sv.t+':',...sv.filas.map(f=>'• '+[f[0],String(f[1]).replace(/<[^>]+>/g,'')].filter(Boolean).join(' · ')+' — '+f[f.length-1]));
-  const sc=doc.secciones.find(S=>/^Comprobantes/.test(S.t));if(sc&&sc.filas.length)L.push('',sc.t+':',...sc.filas.map(f=>'• '+String(f[0]).replace(/<[^>]+>/g,'')+' — '+String(f[3]).replace(/<[^>]+>/g,'')));
+  const tx=v=>String(v==null?'':v).replace(/<[^>]+>/g,'');
+  const sc=doc.secciones.find(S=>/^Comprobantes/.test(S.t));if(sc&&sc.filas.length)L.push('','Se aplica a:',...sc.filas.map(f=>'• '+tx(f[0])+' — '+(doc.titulo==='Recibo'?'aplicado ':'pagado ')+tx(f[3])+(f[4]?' ('+tx(f[4])+')':'')));
   const ac=(doc.resumen||[]).find(x=>/^Queda a cuenta/.test(x[0]));if(ac)L.push('',ac[0]+': '+M(ac[1]));
+  if(doc.cuenta)L.push('','Estado de cuenta al '+doc.cuenta.al+': '+(doc.cuenta.saldo>0.01?'saldo pendiente '+M(doc.cuenta.saldo)+(doc.cuenta.pend.length?' ('+doc.cuenta.pend.length+' comprobante'+(doc.cuenta.pend.length===1?'':'s')+')':''):doc.cuenta.saldo<-0.01?'saldo a tu favor '+M(-doc.cuenta.saldo):'sin saldo pendiente')+'.');
   L.push('','Adjuntamos el comprobante en PDF. Gracias.');return L.join('\n');}
 let _docEnv=null;
 // 25e: mail automático (función enviar-mail + Resend). Si el servicio no está configurado, el botón Mail sigue abriendo el correo de la PC como antes.
@@ -32519,6 +33043,17 @@ async function _docEnvGuardarContacto(E,tel,mail){
   }catch(e){console.warn('contacto',e);}
 }
 // el documento del recibo desde lo guardado (lo usan imprimir y enviar)
+// 03b: estado de cuenta del cliente en el circuito del recibo (formal: facturas; informal: remitos de venta), con saldos iniciales
+// y notas de débito. Saldos derivados (P1: _saldoFactura / _saldoRV / _saldoInicial / _saldoND), menos el crédito sin imputar.
+function _recEstadoCuenta(cliId,plano){const fd=f=>f?String(f).slice(8,10)+'/'+String(f).slice(5,7)+'/'+String(f).slice(0,4):'';const P=[];
+  if(plano==='formal')(C.facturas||[]).forEach(f=>{if(f.cliente_id!==cliId||f.estado==='anulada')return;const sl=_saldoFactura(f);if(sl>0.01)P.push({doc:'Factura '+(f.tipo||'')+' '+(f.arca_numero||f.numero||'#'+f.id),f:f.fecha,fecha:fd(f.fecha),total:parseFloat(f.total)||0,saldo:sl});});
+  else (C.rvs||[]).forEach(v=>{if(v.cliente_id!==cliId||v.estado==='anulada')return;const sl=_saldoRV(v);if(sl>0.01)P.push({doc:'Remito de venta '+(v.numero||'#'+v.id),f:v.fecha,fecha:fd(v.fecha),total:parseFloat(v.total)||0,saldo:sl});});
+  (C.saldos_iniciales||[]).forEach(si=>{if(si.cliente_id!==cliId||(si.plano==='formal')!==(plano==='formal'))return;const sl=_saldoInicial(si);if(sl>0.01)P.push({doc:'Saldo anterior'+(si.concepto?' · '+si.concepto:''),f:si.fecha||'',fecha:fd(si.fecha),total:parseFloat(si.monto)||0,saldo:sl});});
+  try{_ndsCliente(cliId).forEach(nd=>{if(((nd.plano||'formal')==='informal')!==(plano==='informal'))return;const sl=_saldoND(nd);if(sl>0.01)P.push({doc:'Nota de débito '+(nd.numero||nd.numero_doc||'#'+nd.id),f:nd.fecha,fecha:fd(nd.fecha),total:parseFloat(nd.monto)||0,saldo:sl});});}catch(e){}
+  P.sort((a,b)=>String(a.f||'').localeCompare(String(b.f||'')));
+  let cred=0;(C.recibos||[]).forEach(r=>{if(r.cliente_id!==cliId||r.estado==='anulado'||((r.plano==='formal')!==(plano==='formal')))return;const d=(parseFloat(r.total_cobrado)||0)+(parseFloat(r.total_retenciones)||0)-(parseFloat(r.total_aplicado)||0);if(d>0.01)cred+=d;});
+  const deuda=r2(P.reduce((a,x)=>a+x.saldo,0));const h=localDate();
+  return {pend:P,deuda,credito:r2(cred),saldo:r2(deuda-cred),al:h.slice(8,10)+'/'+h.slice(5,7)+'/'+h.slice(0,4)};}
 function _recDocDe(r){
   const fd=f=>f?String(f).slice(8,10)+'/'+String(f).slice(5,7)+'/'+String(f).slice(0,4):'';
   const imps=[];
@@ -32526,7 +33061,10 @@ function _recDocDe(r){
   (r.recibo_rvs||[]).forEach(im=>{const v=(C.rvs||[]).find(x=>x.id===im.rv_id);imps.push({doc:'Remito de venta '+(v?.numero||'#'+im.rv_id),fecha:fd(v?.fecha),total:v?parseFloat(v.total)||0:null,aplicado:r2(parseFloat(im.monto_aplicado)||0)});});
   // Sin esto, un recibo que cancela una nota de débito se imprime cobrando de más y aplicando de menos.
   (r.recibo_notas_debito||[]).forEach(im=>{const nd=(C.notas_debito||[]).find(n=>n.id===im.nota_debito_id);imps.push({doc:'Nota de débito '+(nd?.numero||nd?.numero_doc||('#'+im.nota_debito_id))+(nd?' · '+_ndOrigenLbl(nd):''),fecha:fd(nd?.fecha),total:nd?parseFloat(nd.total)||0:null,aplicado:r2(parseFloat(im.monto_aplicado)||0)});});
-  return _recDoc(r,{cli:(C.clientes||[]).find(c=>c.id===r.cliente_id)||{},valores:r.recibo_valores||[],rets:r.recibo_retenciones||[],imps,empRs:getCfg('empresa_razon_social','')});
+  imps.forEach((x,i)=>{try{const im=[...(r.recibo_facturas||[]).map(y=>['f',y.factura_id]),...(r.recibo_rvs||[]).map(y=>['rv',y.rv_id]),...(r.recibo_notas_debito||[]).map(y=>['nd',y.nota_debito_id])][i];if(!im)return;
+    x.saldo=im[0]==='f'?_saldoFactura((C.facturas||[]).find(z=>z.id===im[1])):im[0]==='rv'?_saldoRV((C.rvs||[]).find(z=>z.id===im[1])):_saldoND((C.notas_debito||[]).find(z=>z.id===im[1])||{monto:0,id:-1});}catch(e){}});
+  let cuenta=null;try{cuenta=_recEstadoCuenta(r.cliente_id,r.plano==='informal'?'informal':'formal');}catch(e){console.warn('recibo: estado de cuenta',e);}
+  return _recDoc(r,{cli:(C.clientes||[]).find(c=>c.id===r.cliente_id)||{},valores:r.recibo_valores||[],rets:r.recibo_retenciones||[],imps,cuenta,empRs:getCfg('empresa_razon_social','')});
 }
 function imprimirRecibo(recId){
   const r=C.recibos.find(x=>x.id===recId);
@@ -34544,6 +35082,7 @@ function renderTablaCP(){
 
   // paquete arriba, granel abajo, por codigo — igual que la lista de Aumentos (13c)
   _cpCondPintar(cliId);
+  try{_lcomPintar(cliId);}catch(e){console.warn('lcom',e);}   // 04b
   const SU=_cpSurtido(cliId);const _vis=new Set(SU.filas.filter(x=>_cpVista==='todos'?true:_cpVista==='dormidos'?x.dormido:_cpVista==='bajas'?x.bajaVig:x.enSurt).map(x=>x.pid));
   const _prodsCP=_prodOrdenados(C.productos.filter(x=>_cpVista==='todos'||_vis.has(x.id)));
   window._cpVisibles=_prodsCP.map(x=>x.id);
@@ -34685,19 +35224,40 @@ function _cpVistaBar(SU){
 }
 function cpVista(v){_cpVista=v;renderTablaCP();}
 // 26d: condiciones del cliente para el bolsillo (comisión, flete, días pactados) + tasa mensual de la empresa
-function _cpCondPintar(cliId){const el=document.getElementById('cp-cond');if(!el)return;const B=_bolsilloCond(cliId);const k=(C.cli_cond||[]).find(x=>x.cliente_id===cliId)||{};
-  const inp=(id,v,ph,w)=>'<input id="'+id+'" type="number" step="0.1" value="'+(v!=null&&v!==''?v:'')+'" placeholder="'+ph+'" style="width:'+(w||80)+'px">';
-  el.innerHTML='<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;font-size:12px">'
-    +'<div class="fg"><label>Comisión por venta %</label>'+inp('cpc-com',k.comision_pct,'0')+'</div>'
+const _CPX_CSS='<style id="cpx-css">.cpx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 18px;align-items:start;font-size:12px}.cpx-grid .fg{margin:0}.cpx-grid input,.cpx-grid select{width:100%;max-width:240px;box-sizing:border-box}'
+  +'.cpx-se{font-size:11px;color:#64748b;margin-top:3px}.cpx-sub{margin-top:12px;padding:10px 12px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc}.cpx-sub .cpx-t{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#475569;margin-bottom:8px}'
+  +'.cpx-foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:12px}.cpx-foot input{width:70px}.cpx-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}'
+  +'.cpx-help{margin-top:8px;font-size:11.5px;color:#64748b;line-height:1.5}.cpx-help summary{cursor:pointer;color:#1d4ed8;font-weight:600}.cpx-ok{color:#15803d}.cpx-mal{color:#b91c1c;font-weight:600}</style>';
+function _cpxCss(){return document.getElementById('cpx-css')?'':_CPX_CSS;}
+function _cpCondPintar(cliId){const el=document.getElementById('cp-cond');if(!el)return;const B=_bolsilloCond(cliId);const k=(C.cli_cond||[]).find(x=>x.cliente_id===cliId)||{};   // 05d: ordenado en grilla
+  const inp=(id,v,ph)=>'<input id="'+id+'" type="number" step="0.1" value="'+(v!=null&&v!==''?v:'')+'" placeholder="'+ph+'">';
+  const E=_cvCond().escala,mi=_cvCliTodos()[String(cliId)];
+  const cv=_cvDe(cliId)||{};const V=Object.keys(_lcomTodas()).map(Number).filter(v=>v!==cliId&&_lcomDe(v));
+  el.innerHTML=_cpxCss()+'<div class="cpx-grid">'
+    +'<div class="fg"><label title="Sale marcada en su lista de precios">Condición de pago</label><select id="cpc-condv"><option value="">— sin definir —</option>'+E.map((e,i)=>'<option value="'+i+'"'+(String(mi)===String(i)?' selected':'')+'>'+escapeHtml(e.n.split(':')[0])+' · '+_cvAjTxt(e.a)+'</option>').join('')+'</select></div>'
+    +'<div class="fg"><label>Días de cobro pactados</label>'+inp('cpc-dias',k.dias_cobro,'—')+'<div class="cpx-se">se usa: <b>'+B.dias+' días</b> ('+escapeHtml(String(B.diasOrigen).replace('sin_dato','sin historia'))+')</div></div>'
     +'<div class="fg"><label>Flete a cargo nuestro $/kg</label>'+inp('cpc-fle',k.flete_kg,'0')+'</div>'
-    +'<div class="fg"><label>Días de cobro pactados</label>'+inp('cpc-dias',k.dias_cobro,'—',70)+'<div class="dk-mut" style="font-size:11px;margin-top:2px">se usa: <b>'+B.dias+' d</b> ('+B.diasOrigen+')</div></div>'
-    +'<div class="fg"><label>Costo de la plata % mensual</label>'+inp('cpc-tasa',getCfg('precio_tasa_mensual',''),String(_tasaEmpresa().tasa),70)+'<div class="dk-mut" style="font-size:11px;margin-top:2px">vacío = <b>'+_tasaEmpresa().tasa+' %</b> ('+escapeHtml(_tasaEmpresa().origen)+')</div></div>'
-    +'<button class="btn btn-sm btn-primary" onclick="cpCondGuardar()">💾 Guardar condiciones</button></div>'
-    +'<div class="dk-mut" style="font-size:11.5px;margin-top:6px;line-height:1.5">Con esto se calcula el <b>precio de bolsillo</b>: lo que queda de cada kilo después de la comisión, de esperar el cobro y del flete. Esperar el cobro <b>no es informativo, resta</b>: mientras la plata no entra la tenés que financiar, y lo que te cuesta financiarte está medido en tus descuentos de cheques. Los días de cobro salen solos de cómo pagó; los pactados se usan si todavía no hay historia.</div>';}
+    +'<div class="fg"><label title="Comisión que le pagamos a un vendedor por las ventas a ESTE cliente. Si lo trajo un vendedor y lo dejás vacío, se usa el % de su regla. A un cliente que compra para sí, 0.">Comisión que pagamos por venderle %</label>'+inp('cpc-com',k.comision_pct,_cvPctDe(cliId)!=null?String(_cvPctDe(cliId)):'0')+'<div class="cpx-se">se usa: <b>'+String(B.com).replace('.',',')+' %</b>'+(B.comOrigen?' ('+escapeHtml(B.comOrigen)+')':'')+'</div></div>'
+    +'</div>'
+    +'<div class="cpx-sub"><div class="cpx-t">¿Lo trajo un vendedor a comisión?</div><div class="cpx-grid">'
+    +'<div class="fg"><label title="Si a este cliente lo trajo alguien que vende para nosotros a comisión, elegilo: su comisión sale sola y entra en su liquidación">Lo trajo</label><select id="cpc-vend"><option value="">— nadie · venta directa —</option>'
+      +V.map(v=>'<option value="'+v+'"'+(+cv.vend===v?' selected':'')+'>'+escapeHtml(_pdxCliTxt(v))+' · '+(_lcomDe(v).pct)+' %</option>').join('')+(cv.vend&&!V.includes(+cv.vend)?'<option value="'+cv.vend+'" selected>'+escapeHtml(_pdxCliTxt(+cv.vend))+' (regla apagada)</option>':'')+'</select></div>'
+    +'<div class="fg"><label title="Las facturas de este cliente desde esta fecha generan comisión al cobrarse">Desde</label><input id="cpc-vdesde" type="date" value="'+escapeHtml(cv.desde||localDate())+'"></div>'
+    +'<div class="fg"><label title="Si el vendedor le dio a este cliente un precio más bajo que la lista: ese descuento sale de su comisión (nosotros cobramos lo mismo)">Descuento que le dio sobre la lista %</label><input id="cpc-vdesc" type="number" step="0.5" value="'+(cv.desc!=null?cv.desc:'')+'" placeholder="0">'
+      +(cv.vend&&cv.desc>0?'<div class="cpx-se">comisión con este cliente: <b>'+String(_cvPctDe(cliId)).replace('.',',')+' %</b> de lo cobrado'+(cv.desc>_cvCond().banda?' · <span class="cpx-mal">más que la banda ('+_cvCond().banda+' %)</span>':'')+'</div>':'')+'</div>'
+    +'</div></div>'
+    +'<div class="cpx-foot"><button class="btn btn-sm btn-primary" onclick="cpCondGuardar()">💾 Guardar condiciones</button>'
+    +'<span class="dk-mut">Costo de la plata (para toda la empresa): <input id="cpc-tasa" type="number" step="0.1" value="'+escapeHtml(String(getCfg('precio_tasa_mensual','')||''))+'" placeholder="'+_tasaEmpresa().tasa+'"> % mensual · vacío = '+String(_tasaEmpresa().tasa).replace('.',',')+' % ('+escapeHtml(_tasaEmpresa().origen)+')</span></div>'
+    +'<details class="cpx-help"><summary>¿Para qué sirve esto?</summary>Con esto se calcula el <b>precio de bolsillo</b>: lo que queda de cada kilo después de la comisión, de esperar el cobro y del flete. Esperar el cobro <b>no es informativo, resta</b>: mientras la plata no entra la tenés que financiar, y lo que te cuesta financiarte está medido en tus descuentos de cheques. Los días de cobro salen solos de cómo pagó; los pactados se usan si todavía no hay historia. La condición de pago sale marcada en su lista de precios.</details>';}
 async function cpCondGuardar(){const cliId=_cpClienteActual;if(!cliId)return;const n=id=>{const v=document.getElementById(id)?.value;return v===''||v==null?null:parseFloat(String(v).replace(',','.'));};
   const row={cliente_id:cliId,comision_pct:n('cpc-com'),flete_kg:n('cpc-fle'),dias_cobro:n('cpc-dias')!=null?Math.round(n('cpc-dias')):null,actualizado_el:new Date().toISOString()};
   const{data,error}=await sb.from('cliente_condiciones').upsert(row,{onConflict:'cliente_id'}).select().single();if(error){toast('No se pudo: '+error.message,'red');return;}
   C.cli_cond=(C.cli_cond||[]).filter(x=>x.cliente_id!==cliId).concat([data]);
+  {const vs=document.getElementById('cpc-vend');if(vs){const vend=parseInt(vs.value)||0,vd=document.getElementById('cpc-vdesde')?.value||localDate();const T=_cvTodos(),A=T[String(cliId)]||null;   // 04d: «Lo trajo»
+    const dsc=parseFloat(String(document.getElementById('cpc-vdesc')?.value||'').replace(',','.'));const nuevo=vend?Object.assign({vend,desde:vd},dsc>0?{desc:dsc}:{}):null;/* 05c: + descuento de la banda */if(JSON.stringify(A||null)!==JSON.stringify(nuevo)){if(nuevo)T[String(cliId)]=nuevo;else delete T[String(cliId)];const valor=JSON.stringify(T);
+      const{error:e3}=await sb.from('configuracion').upsert({clave:'cliente_vendedor',valor},{onConflict:'clave'});if(e3){toast('No se pudo guardar quién lo trajo: '+e3.message,'red');}else cfg.cliente_vendedor=valor;}}}
+  {const cs=document.getElementById('cpc-condv');if(cs){const T=_cvCliTodos(),A=T[String(cliId)];const nv=cs.value===''?null:parseInt(cs.value);   // 05c: condición de pago
+    if(String(A==null?'':A)!==String(nv==null?'':nv)){if(nv==null)delete T[String(cliId)];else T[String(cliId)]=nv;const valor=JSON.stringify(T);const{error:e4}=await sb.from('configuracion').upsert({clave:'cliente_condventa',valor},{onConflict:'clave'});if(e4)toast('No se pudo guardar la condición de pago: '+e4.message,'red');else cfg.cliente_condventa=valor;}}}
   const t=n('cpc-tasa');const tv=t==null?'':String(t);if(tv!==String(getCfg('precio_tasa_mensual','')||'')){const{error:e2}=await sb.from('configuracion').upsert({clave:'precio_tasa_mensual',valor:tv},{onConflict:'clave'});if(!e2)cfg.precio_tasa_mensual=tv;}
   toast('✓ Condiciones guardadas','green');renderTablaCP();}
 function _cpsFd(f){return f?String(f).slice(0,10).split('-').reverse().join('/'):'';}
@@ -34728,14 +35288,17 @@ function _cpPkHoy(pid,cliId){const p=(C.productos||[]).find(q=>q.id===pid);const
 function _cpPkEdit(pid,cliId){const v=_cpEdicionLocal[pid];const p=(C.productos||[]).find(q=>q.id===pid);const k=p?lpGetKgPaq(p):0;if(v&&(v.precio_paquete>0||v.precio_kg>0))return v.precio_paquete>0&&k>0?v.precio_paquete/k:v.precio_kg;return _cpPkHoy(pid,cliId);}
 // Resumen arriba: $/kg promedio ponderado por los kilos de 6 meses — hoy, con lo editado, y el objetivo del plan
 function _cpResumenPintar(SU){const el=document.getElementById('cp-resumen');if(!el)return;const cliId=_cpClienteActual;
-  const BB=_bolsilloCond(cliId);let kg=0,hoy=0,nue=0,obj=0,kgO=0,bajo=0,cam=0,kgC=0,nC=0,fal=0;SU.filas.filter(x=>x.enSurt).forEach(x=>{const p=(C.productos||[]).find(q=>q.id===x.pid);const k=p?lpGetKgPaq(p):0;const w=x.paq6*k;if(!(w>0))return;
+  const BB=_bolsilloCond(cliId);let kg=0,hoy=0,nue=0,obj=0,kgO=0,bajo=0,cam=0,kgC=0,nC=0,fal=0,bs=0,hb=0,kgB=0;SU.filas.filter(x=>x.enSurt).forEach(x=>{const p=(C.productos||[]).find(q=>q.id===x.pid);const k=p?lpGetKgPaq(p):0;const w=x.paq6*k;if(!(w>0))return;
     const a=_cpPkHoy(x.pid,cliId),b=_cpPkEdit(x.pid,cliId);if(!(a>0&&b>0))return;kg+=w;hoy+=a*w;nue+=b*w;
+    {let bk=0;try{bk=_pcamBaseKg(cliId,x.pid);}catch(e){}if(bk>0){bs+=bk*w;hb+=a*w;kgB+=w;}}   // 05d: base del camino = precio antes de los cambios de la política
     // 26d: objetivo expresado en precio de LISTA (el que hace falta para que el bolsillo llegue al objetivo) y piso juzgado en bolsillo
     let E=null;try{const bb=_bolsilloCalc(b,BB.com,BB.tasa,BB.dias,BB.flete);E=_precioEval(x.pid,bb?bb.neto:b);}catch(e){}if(E&&E.obj!=null){const oL=_bolsilloListaPara(E.obj,BB)||E.obj;obj+=oL*w;kgO+=w;const cm=_pcamDe(cliId,x.pid,oL);if(cm){cam+=cm.cam*w;kgC+=w;nC=cm.n;fal=Math.max(fal,cm.falta);}}if(E&&(E.col==='rojo'||E.col==='costo'))bajo++;});
   if(!(kg>0)){el.innerHTML='<div class="dk-mut" style="font-size:12px">Sin pedidos en los últimos 6 meses: no hay promedio para comparar.</div>';return;}
   const R0=(()=>{try{return _precioRefs().objPlan;}catch(e){return null;}})();const f=v=>'$ '+Math.round(v).toLocaleString('es-AR');const ph=hoy/kg,pn=nue/kg,po=kgO>0?obj/kgO:null;const cambia=Math.abs(pn-ph)>0.5;
   el.innerHTML=_dkKpis([{l:'Le vendés hoy',v:f(ph)+'/kg',s:'promedio de su surtido, pesado por lo que pidió en 6 meses ('+Math.round(kg).toLocaleString('es-AR')+' kg)'},
-    {l:'Con los precios nuevos',v:cambia?f(pn)+'/kg':'—',s:cambia?((pn/ph-1)*100>=0?'+':'')+((pn/ph-1)*100).toFixed(1)+' % · '+f((pn-ph)*kg/6)+' más por mes':'todavía no cambiaste nada',cls:cambia?'dk-okv':''},
+    (cambia?{l:'Con lo que estás editando (sin guardar)',v:f(pn)+'/kg',s:((pn/ph-1)*100>=0?'+':'')+((pn/ph-1)*100).toFixed(1)+' % · '+f((pn-ph)*kg/6)+' más por mes · apretá 💾 Guardar',cls:'dk-okv'}
+      :(()=>{const pb=kgB>0?bs/kgB:null,pa=kgB>0?hb/kgB:null;const au=pb>0?(pa/pb-1)*100:null;   // 05d: el aumento que YA se aplicó desde que arrancó la política
+        return {l:'Aumento aplicado desde el '+_cpsFd(_pcamDesde()),v:au==null?'—':(au>=0?'+':'')+au.toFixed(1).replace('.',',')+' %',s:au==null?'sin datos':f(pb)+' → '+f(pa)+'/kg (mismo surtido) · los cambios sin guardar de esta pantalla se ven acá',cls:au!=null&&au>0.05?'dk-okv':''};})()),
     (()=>{const pc=kgC>0?cam/kgC:null;if(pc==null)return {l:'Camino de este mes',v:'—',s:'sin objetivo'};const okC=pn>=pc-0.5;
       return {l:'Camino de '+_PCAM_MES[new Date().getMonth()]+' (vara del mes)',v:f(pc)+'/kg',cls:okC?'dk-okv':'dk-red',s:(nC===0?'la política arranca el '+_cpsFd(_pcamDesde())+' (+'+_pcamPct()+' %/mes)':okC?'✓ en el camino':'atrasado '+((pc/pn-1)*100).toFixed(1)+' %')+' · objetivo '+(R0?'del Plan '+R0.anio:'del año')+' '+(po!=null?f(po):'—')+'/kg en ~'+fal+' meses'};})(),
     {l:'Debajo del piso',v:String(bajo),s:bajo?'productos con menos del 20 % de margen sobre el costo (en bolsillo)':'ninguno',cls:bajo?'dk-red':''}]);
@@ -34897,7 +35460,8 @@ function _precioChip(ev,bol){
 function _bolsilloCalc(pk,com,tasa,dias,flete){if(!(pk>0))return null;const c=pk*(com||0)/100,f=pk*(tasa||0)/100*(dias||0)/30,fl=flete||0;return {pk,com:c,fin:f,flete:fl,neto:pk-c-f-fl,pct:(c+f+fl)/pk*100};}
 function _bolsilloCond(cliId){const k=(C.cli_cond||[]).find(x=>x.cliente_id===cliId)||{};let dem=null;try{dem=_cpDemoras()[cliId]||null;}catch(e){}
   const diasM=k.dias_cobro!=null&&k.dias_cobro!==''?parseInt(k.dias_cobro):null;const diasR=dem&&dem.dias!=null?Math.round(dem.dias):null;
-  return {com:parseFloat(k.comision_pct)||0,flete:parseFloat(k.flete_kg)||0,dias:diasR!=null&&dem.origen==='real'?diasR:(diasM!=null?diasM:(diasR||0)),diasOrigen:diasR!=null&&dem.origen==='real'?'real':(diasM!=null?'pactado':(diasR!=null?dem.origen:'sin dato')),diasM,tasa:_tasaEmpresa().tasa,tasaOrigen:_tasaEmpresa().origen,cargado:!!(C.cli_cond||[]).find(x=>x.cliente_id===cliId)};}
+  const _cvp=(k.comision_pct==null||k.comision_pct==='')?(()=>{try{return _cvPctDe(cliId);}catch(e){return null;}})():null;   // 04d
+  return {com:_cvp!=null?_cvp:(parseFloat(k.comision_pct)||0),comOrigen:_cvp!=null?'de '+_pdxCliTxt(_cvDe(cliId).vend):(k.comision_pct!=null&&k.comision_pct!==''?'cargada':''),flete:parseFloat(k.flete_kg)||0,dias:diasR!=null&&dem.origen==='real'?diasR:(diasM!=null?diasM:(diasR||0)),diasOrigen:diasR!=null&&dem.origen==='real'?'real':(diasM!=null?'pactado':(diasR!=null?dem.origen:'sin dato')),diasM,tasa:_tasaEmpresa().tasa,tasaOrigen:_tasaEmpresa().origen,cargado:!!(C.cli_cond||[]).find(x=>x.cliente_id===cliId)};}
 function _bolsilloDe(cliId,pk){const B=_bolsilloCond(cliId);const r=_bolsilloCalc(pk,B.com,B.tasa,B.dias,B.flete);if(!r)return null;
   const f=v=>_precioK(v);r.txt='lista '+f(pk)+' → <b>bolsillo '+f(r.neto)+'</b> (−'+r.pct.toFixed(1)+' %)';
   r.det='Bolsillo: lista '+_precioFmt$(pk)+' − comisión '+B.com+' % ('+_precioFmt$(r.com)+') − cobro a '+B.dias+' días ('+B.diasOrigen+') con '+B.tasa+' % mensual ('+_precioFmt$(r.fin)+') − flete '+_precioFmt$(r.flete)+'/kg = '+_precioFmt$(r.neto)+'/kg';r.B=B;return r;}
@@ -35011,7 +35575,7 @@ async function _pxRegistrar(items,conf,ctx){
 }
 // Pedido nuevo: oficial = especial o lista del cliente
 function _pxDePedido(cliId){
-  return _pxDiferencias((_pedLineas||[]).map(l=>{let o=null;try{o=cliId?getPrecioVenta(l.producto_id,cliId):null;}catch(e){}
+  return _pxDiferencias((_pedLineas||[]).map(l=>{let o=null;try{o=cliId?_npPV(l.producto_id,cliId):null;}catch(e){}   // 05e: con la condición de pago
     return {producto_id:l.producto_id,precio_paquete:parseFloat(l.precio_paquete)||0,ref:o?parseFloat(o.precio_paquete)||0:0,refFuente:o?o.fuente:'',_l:l};}));
 }
 // Excepciones del último tiempo, para mirar (💲 Precios → Análisis)
@@ -35055,7 +35619,7 @@ function _lpEscRefresh(listaId,pid,kgPaq){const el=document.getElementById('lp-e
 function _lpUsable(l,selId){return l.id===selId||(C.lista_items||[]).some(i=>i.lista_id===l.id&&i.precio_paquete>0)||(C.clientes||[]).some(c=>c.lista_precio_id===l.id);}
 function _lpOpts(selId){return (C.listas_precios||[]).filter(l=>_lpUsable(l,selId)).map(l=>'<option value="'+l.id+'" '+(l.id===selId?'selected':'')+'>'+escapeHtml(l.nombre)+'</option>').join('');}
 // Precio oficial de una línea de pedido (especial o lista) cuando el que está escrito es otro
-function _npOficialTxt(l){try{const cid=parseInt(document.getElementById('np-cli')?.value)||0;if(!cid||!l.producto_id||!(l.precio_paquete>0))return '';const o=getPrecioVenta(l.producto_id,cid);if(!o||!(o.precio_paquete>0)||Math.abs(o.precio_paquete-l.precio_paquete)<0.005)return '';return ' · '+(o.fuente==='especial'?'especial':'lista')+' $'+Number(o.precio_paquete).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}catch(e){return '';}}
+function _npOficialTxt(l){try{const cid=parseInt(document.getElementById('np-cli')?.value)||0;if(!cid||!l.producto_id||!(l.precio_paquete>0))return '';const o=_npPV(l.producto_id,cid);if(!o||!(o.precio_paquete>0)||Math.abs(o.precio_paquete-l.precio_paquete)<0.005)return '';return ' · '+(o.fuente==='especial'?'especial':'lista')+' $'+Number(o.precio_paquete).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}catch(e){return '';}}
 function _npFuenteBadge(l){
   let fuenteBadge='';const ofi=_npOficialTxt(l);
   if(ofi)fuenteBadge='<span title="El precio escrito no es el que corresponde a este cliente. El que corresponde sale de 💲 Precios." style="background:#b45309;color:#fff;font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;">✏️ Cambiado a mano'+escapeHtml(ofi)+'</span>';
@@ -35129,7 +35693,8 @@ function confirmarMargenGlobalCli(){
 // motivo escrito y clave de admin.
 // cambios: [{producto_id, cliente_id|null, lista_id|null, ant, nuevo, antKg, nuevoKg}]  (ant/nuevo = $/paquete)
 function _pcMargen(pid,pp){const pr=(C.productos||[]).find(x=>x.id===pid);const kp=pr?lpGetKgPaq(pr):0;const ck=lpGetCostoTeorico(pid);return pp>0&&kp>0&&ck>0?(1-ck*kp/pp)*100:null;}
-function _pcPreparar(cambios,donde){
+function _pcPreparar(cambios,donde,opt){
+  opt=opt||{};
   return new Promise(res=>{
     if(!cambios.length){res({motivo:null});return;}
     const pi=_pdxPisoPct();const bajo=cambios.filter(c=>{if(!(c.nuevo>0))return false;const m=_pcMargen(c.producto_id,c.nuevo);return m!=null&&m<pi;});
@@ -35141,14 +35706,16 @@ function _pcPreparar(cambios,donde){
       +'<div class="pc-sub">Queda registrado en el historial: precio anterior → nuevo, desde hoy, con el motivo.</div>'
       +'<div class="pc-tw"><table class="pc-t"><thead><tr><th class="l">Producto</th><th>Antes</th><th>Nuevo</th><th>Cambio</th><th>Margen estándar</th></tr></thead><tbody>'+cambios.map(fila).join('')+'</tbody></table></div>'
       +(bajo.length?'<div class="pc-al">⚠ <b>'+bajo.length+' precio'+(bajo.length===1?'':'s')+' debajo del piso</b> ('+pi+' % de margen a costo estándar). Para guardarlo tenés que escribir el motivo y poner la clave de administrador.</div>':'')
+      +(opt.vigencia?'<div class="fg" style="margin-top:10px"><label>Rige desde</label><input id="pc-desde" type="date" value="'+localDate()+'" min="'+localDate()+'" style="width:170px"> <span class="dk-mut" style="font-size:12px">hoy = se aplica ya · fecha futura = queda <b>programado</b>: mandás la carta con aviso y el sistema te avisa ese día para aplicarlo (nunca solo)</span></div>':'')
       +'<div class="fg" style="margin-top:10px"><label>Motivo del cambio'+(bajo.length?' <b style="color:#b91c1c">(obligatorio)</b>':' (opcional)')+'</label><input id="pc-mot" type="text" placeholder="ej.: aumento de MP, acuerdo con el cliente, igualar competencia"></div>'
       +'<div class="btn-grp" style="margin-top:12px"><button type="button" class="btn btn-sm btn-primary" id="pc-ok">Guardar cambios</button><button type="button" class="btn btn-sm" id="pc-no">Cancelar</button><span id="pc-msg" style="font-size:12.5px;color:#b91c1c"></span></div></div></div>';
     document.body.insertAdjacentHTML('beforeend',h);
     document.getElementById('pc-no').onclick=()=>{document.getElementById('pc-modal').remove();res(null);};
     document.getElementById('pc-ok').onclick=()=>{const mot=(document.getElementById('pc-mot').value||'').trim();
       if(bajo.length&&!mot){document.getElementById('pc-msg').textContent='Escribí el motivo: hay precios debajo del piso.';return;}
+      const desde=(document.getElementById('pc-desde')||{}).value||localDate();   // antes de cerrar la ventana
       document.getElementById('pc-modal').remove();
-      if(bajo.length)pedirAdminYEjecutar(()=>res({motivo:mot,bajo:bajo.map(b=>b.producto_id)}));else res({motivo:mot||null,bajo:[]});};
+      if(bajo.length)pedirAdminYEjecutar(()=>res({motivo:mot,bajo:bajo.map(b=>b.producto_id),desde}));else res({motivo:mot||null,bajo:[],desde});};
   });
 }
 async function _pcRegistrar(cambios,origen,motivo){
@@ -35217,7 +35784,24 @@ async function guardarPreciosEspeciales(){
       _cambios.push({producto_id:u.producto_id,cliente_id:_cpClienteActual,ant:antL,nuevo:n,antKg:old?parseFloat(old.precio_kg)||null:null,nuevoKg:u.precio_kg||null});}});
   deletes.forEach(pid=>{const old=(C.cli_precios_esp||[]).find(x=>x.cliente_id===_cpClienteActual&&x.producto_id===pid);const a=old?parseFloat(old.precio_paquete_final)||0:0;if(a>0)_cambios.push({producto_id:pid,cliente_id:_cpClienteActual,ant:a,nuevo:0,antKg:old?parseFloat(old.precio_kg)||null:null,nuevoKg:null});});
   let _conf={motivo:null,bajo:[]};
-  if(_cambios.length){msg.textContent='';_conf=await _pcPreparar(_cambios,_pdxCliTxt(_cpClienteActual));if(!_conf){msg.style.color='var(--text3)';msg.textContent='Cancelado: no se guardó nada';return;}}
+  if(_cambios.length){msg.textContent='';_conf=await _pcPreparar(_cambios,_pdxCliTxt(_cpClienteActual),{vigencia:true});if(!_conf){msg.style.color='var(--text3)';msg.textContent='Cancelado: no se guardó nada';return;}}
+  // 27a (German 26/11: precio con fecha de vigencia y aviso): fecha futura → no toca el precio de hoy; queda PROGRAMADO en el
+  // historial (el mismo mecanismo de Aumentos: aviso el día que vence, se aplica sólo con el botón, la carta muestra el tramo).
+  if(_conf&&_conf.desde&&_conf.desde>localDate()){
+    const _cli=C.clientes.find(c=>c.id===_cpClienteActual);const hoy=localDate();
+    const rows=_cambios.filter(c=>c.nuevo>0).map(c=>{const _p=(C.productos||[]).find(x=>x.id===c.producto_id);const _k=_p?lpGetKgPaq(_p):0;
+      return {fecha:hoy,vigencia_desde:_conf.desde,aplicado:false,producto_id:c.producto_id,cliente_id:_cpClienteActual,lista_id:_cli?.lista_precio_id||null,
+        precio_paquete_ant:c.ant||null,precio_paquete_nuevo:c.nuevo,precio_kg_ant:c.ant>0&&_k>0?r2(c.ant/_k):null,precio_kg_nuevo:_k>0?r2(c.nuevo/_k):(c.nuevoKg||null),
+        costo_reposicion_kg:lpGetCostoTeorico(c.producto_id)||null,origen:'programado',paso:1,pasos_total:1,
+        motivo:(_conf.motivo?_conf.motivo+' · ':'')+'vigente desde '+_conf.desde.split('-').reverse().join('/')};});
+    if(!rows.length){msg.style.color='var(--text3)';msg.textContent='Nada para programar (las bajas de precio especial se aplican hoy).';return;}
+    const{error}=await sb.from('precio_historial').insert(rows);
+    if(error){msg.style.color='var(--red)';msg.textContent='Error al programar: '+error.message;return;}
+    try{_aumHistCache=null;await _aumCargarHistorial(true);}catch(e){}
+    _cpEdicionLocal={};
+    msg.style.color='var(--green)';msg.innerHTML='✓ '+rows.length+' precio'+(rows.length===1?'':'s')+' <b>programado'+(rows.length===1?'':'s')+' desde el '+_conf.desde.split('-').reverse().join('/')+'</b>. Hoy no cambia nada. Ese día el sistema te avisa para aplicarlo (nunca solo). <button class="btn btn-sm btn-primary" onclick="go(\'aumentos\');setTimeout(()=>aumAbrirCliente('+_cpClienteActual+'),400)">📄 Carta con el precio nuevo y su fecha</button>';
+    renderTablaCP();return;
+  }
   if(upserts.length){
     const{error}=await sb.from('cliente_precios_especiales').upsert(upserts,{onConflict:'cliente_id,producto_id'});
     if(error){msg.style.color='var(--red)';msg.textContent='Error: '+error.message;return;}
@@ -40860,6 +41444,28 @@ async function _balConfirmarDevolucion(){
   ))return;
   const ejecutar=async()=>{
     try{
+      // 0) 03c: revalidar contra la BASE (no la caché): otra terminal pudo haberlas cortado
+      //    mientras esta pantalla estaba abierta. Caso BOB-04121/04122 (10/08): se cortaron en
+      //    OC-1052610 a las 20:31 y a las 20:41 una devolución con caché vieja las volvió a
+      //    poner en_stock=true → quedaron 4 meses como stock fantasma.
+      const{data:frescas,error:eF}=await sb.from('bobinas_producidas')
+        .select('id,numero_bobina,en_stock,anulada').in('id',ids);
+      if(eF)throw eF;
+      const{data:asigs,error:eA}=await sb.from('orden_corte_bobinas')
+        .select('bobina_producida_id,orden_corte_id').in('bobina_producida_id',ids);
+      if(eA)throw eA;
+      const malas=(frescas||[]).filter(f=>{
+        if(!f.en_stock||f.anulada)return true;
+        // Asignada a una OC: sólo vale si es una robada de la ladrona (se le saca abajo).
+        return (asigs||[]).some(a=>a.bobina_producida_id===f.id
+          &&!(robadasIds.includes(f.id)&&a.orden_corte_id===ocLadrona.id));
+      });
+      if(malas.length||(frescas||[]).length!==ids.length){
+        alert('No se puede devolver: '+(malas.map(m=>m.numero_bobina).join(', ')||'alguna bobina')
+          +' ya se cortó o está asignada a otra OC.\n\nRecargá la pantalla y volvé a elegir.');
+        await reload();
+        return;
+      }
       // 1) Si hay robadas sin cortar, sacarles la asignación a la ladrona (devolución real).
       if(robadasIds.length){
         const{error:e0}=await sb.from('orden_corte_bobinas')
@@ -40867,9 +41473,11 @@ async function _balConfirmarDevolucion(){
         if(e0)throw e0;
       }
       // 2) Reservar TODAS las elegidas (robadas + compensación) a la receptora, en stock.
+      // 03c: nunca escribir en_stock:true acá (una devolución no "des-corta" nada);
+      //      y sólo tocar las que sigan en stock.
       const{error:e1}=await sb.from('bobinas_producidas')
-        .update({reservada_oc_id:ocReceptora.id,en_stock:true})
-        .in('id',ids);
+        .update({reservada_oc_id:ocReceptora.id})
+        .in('id',ids).eq('en_stock',true);
       if(e1)throw e1;
       // 3) Auditoría en OC receptora (recibe)
       const ahora=new Date().toLocaleString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -55274,12 +55882,109 @@ function _pcorteConfirmarMaquina(oc,maqId){
         +'<button class="btn" style="flex:1;min-width:220px;padding:20px;font-size:20px;font-weight:900;color:#04210f;background:var(--green);border-color:var(--green);" onclick="_pcmnaRes(true)">Sí, la corto en '+escapeHtml(maqNom)+'</button>'
         +'<button id="pcmna-no" class="btn" style="flex:1;min-width:220px;padding:20px;font-size:20px;font-weight:900;color:var(--red);border:3px solid var(--red);" onclick="_pcmnaRes(false)">No</button>'
       +'</div>'
-      +'<div style="font-size:14px;color:var(--text3);margin-top:16px;">Si decís que sí, la bobina queda registrada en '+escapeHtml(maqNom)+' y le avisa a la oficina para reasignar la máquina.</div>'
+      +'<div style="font-size:14px;color:var(--text3);margin-top:16px;">Si decís que sí, te pide la clave de encargado y la orden queda asignada también a '+escapeHtml(maqNom)+'.</div>'
       +'</div></div>');
     // Foco en «No»: un Enter de la pistola (otra bobina escaneada) nunca contesta «Sí» solo.
     setTimeout(()=>{try{document.getElementById('pcmna-no')?.focus();}catch(e){}},30);
   });
 }
+
+// ===== 🔑 03a: CLAVE DE ENCARGADO + PASAR UNA OC A OTRA CORTADORA =====
+// German (03/12): «la posibilidad de iniciar una OC en otra máquina… por clave, que yo se la daría nada más
+// que a Guaraz. Es por si la OC está asignada a C1 y la cortan en C2 o al revés». Mismo criterio para pasar
+// un resto de una cortadora a otra (OC-1053199). La clave de admin también sirve. Cada uso queda escrito en
+// la OC con quién y con qué clave. Nunca se guarda sesión: se pide cada vez.
+function _claveEncargadoTipo(key){   // pura → 'admin' | 'encargado' | null
+  if(key&&key===cfg.clave_admin)return 'admin';
+  if(key&&cfg.clave_encargado&&key===String(cfg.clave_encargado))return 'encargado';
+  return null;
+}
+function pedirClaveEncargado(accion){
+  return new Promise(res=>{
+    document.getElementById('enc-modal')?.remove();
+    window._encRes=v=>{document.getElementById('enc-modal')?.remove();window._encRes=null;res(v);setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),80);};
+    window._encOk=()=>{const k=(document.getElementById('enc-key')||{}).value||'';const t=_claveEncargadoTipo(k);
+      if(!t){const e=document.getElementById('enc-err');if(e){e.textContent=cfg.clave_encargado?'Clave incorrecta.':'Todavía no hay clave de encargado: la configura el dueño en Administración.';}return;}
+      window._encRes({autorizadoPor:t,operario:(window._pcorteOperario||'').trim()||'sin nombre'});};
+    document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="enc-modal" style="z-index:2147483000;"><div class="modal-card" style="max-width:640px;width:94%;border:5px solid var(--amber);padding:26px;text-align:center;">'
+      +'<div style="font-size:28px;font-weight:900;color:var(--amber);">🔑 CLAVE DE ENCARGADO</div>'
+      +'<div style="font-size:19px;font-weight:700;margin:14px 0;line-height:1.35;">'+escapeHtml(accion||'')+'</div>'
+      +'<input id="enc-key" type="password" placeholder="••••" style="font-size:28px;text-align:center;width:70%;padding:10px;" onkeydown="if(event.key===\'Enter\')_encOk()">'
+      +'<div id="enc-err" style="color:var(--red);font-size:15px;font-weight:700;margin-top:8px;min-height:18px;"></div>'
+      +'<div style="display:flex;gap:12px;justify-content:center;margin-top:14px;">'
+        +'<button class="btn" style="flex:1;padding:16px;font-size:18px;font-weight:900;color:#04210f;background:var(--green);border-color:var(--green);" onclick="_encOk()">Confirmar</button>'
+        +'<button class="btn" style="flex:1;padding:16px;font-size:18px;font-weight:900;" onclick="_encRes(null)">Cancelar</button></div>'
+      +'</div></div>');
+    _focoEnInput('enc-key');
+  });
+}
+// Asigna la OC a la máquina. modo 'agregar' (sigue también en la otra) | 'mover' (sale de las otras).
+// → true si quedó asignada. Deja la marca en la OC.
+async function _pcorteAsignarMaq(ocId,maqId,modo,au,motivo){
+  const oc=(C.ord_corte||[]).find(o=>o.id===ocId);const maq=(C.maq_corte||[]).find(m=>m.id===maqId);
+  if(!oc||!maq)return false;
+  try{
+    if(!_ocMaqAsignada(oc,maqId)){
+      const{error}=await sb.from('orden_corte_maquinas').insert({orden_corte_id:ocId,maquina_id:maqId});
+      if(error)throw error;
+    }
+    const antes=(oc.orden_corte_maquinas||[]).filter(om=>om.maquina_id!==maqId).map(om=>((C.maq_corte||[]).find(x=>x.id===om.maquina_id)||{}).nombre).filter(Boolean);
+    if(modo==='mover'){
+      const{error}=await sb.from('orden_corte_maquinas').delete().eq('orden_corte_id',ocId).neq('maquina_id',maqId);
+      if(error)throw error;
+    }
+    const marca='[🔀 '+(modo==='mover'?'Pasada a ':'También en ')+maq.nombre+' '+localDate()+' '+localTime().slice(0,5)+' por '+(au&&au.operario||'sin nombre')+' · clave '+(au&&au.autorizadoPor||'?')+(antes.length?' · estaba en '+antes.join(' y '):'')+(motivo?' · '+motivo:'')+']';
+    try{await _ocAnotar(ocId,marca);}catch(e){console.warn('marca máquina',e);}
+    await _refrescarOC(ocId);
+    return true;
+  }catch(e){_pcorteFeedback('✕ No se pudo asignar la máquina: '+(e.message||e),'var(--red)','error');return false;}
+}
+// Botón de la tarjeta: elegir una OC de OTRA cortadora para cortarla en ésta.
+function _pcortePasarOCElegir(maqId){
+  const maq=(C.maq_corte||[]).find(m=>m.id===maqId);if(!maq)return;
+  const L=(C.ord_corte||[]).filter(o=>(o.estado==='Pendiente'||o.estado==='En proceso')&&!_ocMaqAsignada(o,maqId))
+    .sort((a,b)=>(a.estado==='En proceso'?0:1)-(b.estado==='En proceso'?0:1)||(a.prioridad||99)-(b.prioridad||99));
+  document.getElementById('pcmna-modal')?.remove();
+  const nomM=o=>(o.orden_corte_maquinas||[]).map(om=>((C.maq_corte||[]).find(x=>x.id===om.maquina_id)||{}).nombre).filter(Boolean).join(' y ')||'ninguna';
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="pcmna-modal" style="z-index:2147482500;"><div class="modal-card" style="max-width:820px;width:96%;border:4px solid var(--amber);padding:22px;max-height:90vh;overflow:auto;">'
+    +'<div style="font-size:26px;font-weight:900;color:var(--amber);">🔀 CORTAR EN '+escapeHtml(String(maq.nombre).toUpperCase())+' UNA OC DE OTRA MÁQUINA</div>'
+    +'<div style="font-size:15px;color:var(--text2);margin:6px 0 14px;">Pide la clave de encargado. Queda escrito en la orden.</div>'
+    +(L.length?L.map(o=>{const prod=o.productos||(C.productos||[]).find(p=>p.id===o.producto_id)||{};
+      return '<div style="border:2px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
+        +'<div style="font-size:20px;font-weight:900;">'+escapeHtml(o.numero_orden)+' <span style="font-size:14px;font-weight:700;color:'+(o.estado==='En proceso'?'var(--green)':'var(--text3)')+'">· '+escapeHtml(o.estado)+' · asignada a '+escapeHtml(nomM(o))+'</span></div>'
+        +'<div style="font-size:15px;">'+escapeHtml(prod.descripcion||'—')+' · '+escapeHtml(o.cliente||'—')+'</div>'
+        +'<div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">'
+          +'<button class="btn" style="flex:1;min-width:200px;padding:12px;font-size:16px;font-weight:900;color:#04210f;background:var(--green);border-color:var(--green);" onclick="_pcortePasarOC('+o.id+','+maqId+',\'mover\')">Pasarla a '+escapeHtml(maq.nombre)+'<div style="font-size:12px;font-weight:700;">sale de '+escapeHtml(nomM(o))+'</div></button>'
+          +'<button class="btn" style="flex:1;min-width:200px;padding:12px;font-size:16px;font-weight:900;color:var(--accent);border:2px solid var(--accent);" onclick="_pcortePasarOC('+o.id+','+maqId+',\'agregar\')">Cortarla también acá<div style="font-size:12px;font-weight:700;">sigue en '+escapeHtml(nomM(o))+'</div></button>'
+        +'</div></div>';}).join(''):'<div style="font-size:16px;color:var(--text3);">No hay órdenes pendientes ni en proceso de otras máquinas.</div>')
+    +'<div style="text-align:center;margin-top:10px;"><button class="btn" style="padding:10px 22px;" onclick="document.getElementById(\'pcmna-modal\').remove()">Cancelar</button></div>'
+    +'</div></div>');
+}
+async function _pcortePasarOC(ocId,maqId,modo){
+  document.getElementById('pcmna-modal')?.remove();
+  const oc=(C.ord_corte||[]).find(o=>o.id===ocId);const maq=(C.maq_corte||[]).find(m=>m.id===maqId);if(!oc||!maq)return;
+  const opNom=(window._pcorteOperario||'').trim();
+  if(!opNom){_pcorteFeedback('⚠ Elegí primero tu nombre arriba.','var(--amber)','error');return;}
+  // con otra OC en proceso en esta máquina no se pisa
+  const otra=(C.ord_corte||[]).find(o=>o.id!==ocId&&_pcorteEnMaq(o,maq));
+  if(otra){_pcorteFeedback('⚠ En '+maq.nombre+' sigue en proceso '+otra.numero_orden+': terminala o pausala primero.','var(--amber)','error');return;}
+  const au=await pedirClaveEncargado((modo==='mover'?'Pasar ':'Cortar también ')+oc.numero_orden+' a '+maq.nombre);
+  if(!au)return;
+  if(!await _pcorteAsignarMaq(ocId,maqId,modo,au))return;
+  const oc2=(C.ord_corte||[]).find(o=>o.id===ocId)||oc;
+  if(oc2.estado==='Pendiente'){
+    try{const r=await _ocAnotar(ocId,'[Iniciada en panel '+localDate()+' '+fmtHora(new Date())+' por '+opNom+']',{estado:'En proceso'},['Pendiente']);
+      if(!r.ok)return _ocNoSeTocó(ocId,r);
+      if(typeof congelarBaselineCorte==='function')await congelarBaselineCorte(ocId);}catch(e){_pcorteFeedback('✕ Error iniciando la OC: '+(e.message||e),'var(--red)','error');return;}
+  }
+  window._pcorteOCobjetivo=ocId;window._pcorteMaquinaId=maqId;
+  try{localStorage.setItem('conf_last_maq',String(maqId));}catch(e){}
+  window._pcorteOkFueraMaq[ocId+'-'+maqId]=true;
+  try{await reload();}catch(e){}
+  _pcorteFeedback('🔀 '+oc.numero_orden+' → '+maq.nombre+' · bobinas se cargan acá','var(--green)','ok',{titulo:'🔀 '+maq.nombre,numero:oc.numero_orden,detalle:(modo==='mover'?'pasada':'también')+' · '+opNom});
+  setTimeout(_pintarPanelCorte,400);
+}
+// ===== FIN 🔑 03a =====
 
 // ===== ⚠ AVISOS DE CORTE EN SU PROPIA HOJA (10a) =====
 // German (10/10): «no en el lugar que está, la pantalla se hace un lío, esa pantalla es para ver
@@ -56773,7 +57478,8 @@ function renderPlanCardCompact(tipo,o,enProceso,maqId,globalIdx,posEnMaq){
       +(_seg.frenoMaterial?' <span style="color:var(--amber);">· frenada por material</span>':'')+'</div>';
   }
   if(tipo==='oe'&&_seg&&_seg.mpLlega){   // 04l: espera materia prima
-    lineaFecha+='<div style="font-size:11px;margin-top:3px;padding:3px 7px;border-radius:6px;font-weight:600;background:rgba(245,158,11,.14);color:var(--amber);" title="Falta: '+escapeHtml(_mpFaltaTxt(_seg.mpFalta))+'">🧱 Espera MP · llega '+new Date(_seg.mpLlega).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'})+(_seg.mpEstimado?' (estimada)':'')+' · falta '+escapeHtml(_mpFaltaTxt(_seg.mpFalta))+'</div>';
+    lineaFecha+='<div style="font-size:11px;margin-top:3px;padding:3px 7px;border-radius:6px;font-weight:600;background:rgba(245,158,11,.14);color:var(--amber);" title="Falta: '+escapeHtml(_mpFaltaTxt(_seg.mpFalta))+'">🧱 Espera MP · llega '+new Date(_seg.mpLlega).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'})+(_seg.mpEstimado?' (estimada)':'')+' · falta '+escapeHtml(_mpFaltaTxt(_seg.mpFalta))
+      +(()=>{try{const L=[];Object.values(_seg.mpCubre||{}).forEach(arr=>arr.forEach(c=>{const t=c.pc+': '+_ocmpLlegaTxt(c);if(!L.includes(t))L.push(t);}));return L.length?'<div style="font-weight:500;margin-top:2px">'+escapeHtml(L.join(' · '))+'</div>':'';}catch(e){return '';}})()+'</div>';
     lineaFecha+='<button type="button" class="btn btn-sm" style="margin-top:4px;font-size:11px;padding:2px 8px;" title="Liberar con faltante: arranca con la materia prima que hay (sube al tope de la cola; después la podés mover)" onclick="event.stopPropagation();mpLiberar('+o.id+')">▶ Arrancar igual</button>';
   }
   if(tipo==='oe'&&_seg&&_seg.mpLiberada){   // 04s: liberada con faltante
@@ -64599,7 +65305,7 @@ function calcScheduleCorteReal(modo){
 // Reusa _evvMinutos, _plcGrupos, _plcFactor, _evvKgNeto, _capKgH, PLAN_TURNOS, _jorTramosFecha: sin copiar cuentas.
 const OEE={dias:7,d:null,cargando:false,err:null,key:null,tab:'ext',c:null,cCargando:false,cErr:null};
 const OEE_MIN_PARADA=5;
-const OEE_MOTIVOS=['Cambio de medida o de pedido','Pinchadura de globo','Arranque o calentamiento','Limpieza o cambio de filtro','Falta de materia prima','Falta de operario','Rotura mecánica','Rotura eléctrica','Corte de luz','Sin programa (sin pedidos)','Ajuste de calidad','Otro'];
+const OEE_MOTIVOS=['Cambio de medida o de pedido','Pinchadura de globo','Arranque o calentamiento','Cambio de filtro','Limpieza','Falta de materia prima','Falta de operario','Rotura mecánica','Rotura eléctrica','Corte de luz','Sin programa (sin pedidos)','Ajuste de calidad','Otro'];
 function _oeeTramosExt(extId,fs){
   const idx=_planIdx(),tipo=_planTipoGuardado(),k='e:'+extId;
   const cod=f=>{const r=(idx[f]||{})[k];if(r!=null)return r;const t=tipo&&tipo[k];return t?t[new Date(f+'T12:00:00').getDay()]:null;};
@@ -64790,21 +65496,134 @@ function _parPregHtml(area,maqId,pend){
   return '<div class="ee-alarma par-preg" role="alert"><b class="tit">'+(p.sigue?'⏸ ¿POR QUÉ ESTÁ PARADA?':'⏸ ¿POR QUÉ PARÓ?')+'</b>'
     +'<span><b>'+escapeHtml(p.nom)+'</b> '+(p.sigue?'está parada desde las <b>'+_parHora(p.desde)+'</b> ('+dur+')':'estuvo parada de <b>'+_parHora(p.desde)+'</b> a <b>'+_parHora(p.hasta)+'</b> ('+dur+')')+'. Tocá el motivo:</span>'
     +(area!=='corte'&&_oeePinchSensor(p)?'<span>🔎 El sensor vio que <b>se cortó el film</b> antes de parar ('+Math.round(p.f0)+' min con el rodillo girando sin film). Si fue una pinchadura tocá ese botón; si aprovecharon para cambiar el filtro u otra cosa, tocá lo que <b>de verdad</b> se hizo en ese tiempo.</span>':'')
-    +'<div class="ee-resp par-resp">'+mots.map((mo,i)=>'<button class="ee-pesar'+(area!=='corte'&&_oeePinchSensor(p)&&mo==='Pinchadura de globo'?' prim':'')+'" onclick="parResp(\''+area+'\','+maqId+','+i+')">'+escapeHtml(mo)+'</button>').join('')+'</div>'
+    +'<div class="ee-resp par-resp">'+mots.map((mo,i)=>'<button class="ee-pesar'+(area!=='corte'&&_oeePinchSensor(p)&&mo==='Pinchadura de globo'?' prim':'')+'" onclick="parResp(\''+area+'\','+maqId+','+i+',\''+p.k+'\')">'+escapeHtml(mo)+'</button>').join('')+'</div>'
     +'<span class="sub">'+(pend.length>1?'Quedan '+(pend.length-1)+' parada'+(pend.length===2?'':'s')+' más sin motivo en este turno. ':'')+'Un toque y listo: queda registrado para el informe de paradas.</span></div>';
 }
-async function parResp(area,maqId,i){
+async function parResp(area,maqId,i,k,det){
   const esC=area==='corte';const mot=(esC?OEE_MOTIVOS_C:OEE_MOTIVOS)[i];if(!mot)return;
-  let p=null,quien='';
-  if(esC){p=_parPendCorte()[0];quien=window._pcorteOperario||'';}
-  else{const e=(C.extrusoras||[]).find(x=>String(x.id)===String(maqId));const d=e&&EST.datos[e.id];p=e?_parPendExt(e,d)[0]:null;}
-  if(!p){toast('Esa parada ya tiene motivo','amber');return;}
-  const row={area:esC?'corte':'extrusion',maquina_id:maqId,desde:p.k,hasta:p.hasta,minutos:Math.round(p.min),motivo:mot,nota:('estación'+(quien?' · '+quien:'')).slice(0,120)};
+  // 08b: «Otro» sin detalle no explica nada (el informe lo cuenta como sin explicar): se pide qué pasó
+  if(mot==='Otro'&&det==null){_parOtroPedir(area,maqId,i,k);return;}
+  let p=null,quien='',pend=[];
+  if(esC){pend=_parPendCorte();quien=window._pcorteOperario||'';}
+  else{const e=(C.extrusoras||[]).find(x=>String(x.id)===String(maqId));const d=e&&EST.datos[e.id];pend=e?_parPendExt(e,d):[];}
+  p=(k?pend.find(x=>String(x.k)===String(k)):null)||pend[0]||null;
+  if(!p){toast('Esa parada ya tiene motivo','amber');_parBloqSeguir(area);return;}
+  const nota=(det?'estación · '+(quien||'sin nombre')+' · '+String(det).trim().replace(/·/g,'-'):'estación'+(quien?' · '+quien:'')).slice(0,120);   // 08b: el detalle va 3.º (el informe lee «estación · quién · detalle»)
+  const row={area:esC?'corte':'extrusion',maquina_id:maqId,desde:p.k,hasta:p.hasta,minutos:Math.round(p.min),motivo:mot,nota:nota};
   const{data,error}=await sb.from('paradas_motivos').upsert(row,{onConflict:'area,maquina_id,desde'}).select().single();
   if(error){toast('No se pudo guardar el motivo: '+error.message,'red');return;}
   toast('✓ '+mot,'green');
   if(esC){PARQ.corte.mot.push(data||row);_pcorteParPintar();}
   else{const d=EST.datos[maqId];if(d){d.parMot=d.parMot||[];d.parMot.push(data||row);}try{_eePintar();}catch(e){}}
+  _parBloqSeguir(area,maqId);
+}
+function _parOtroPedir(area,maqId,i,k){
+  document.getElementById('parotro-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="parotro-modal" style="z-index:2147483100;"><div class="modal-card" style="max-width:560px;width:94%;">'
+    +'<div class="modal-title">«Otro» — ¿qué pasó?</div>'
+    +'<div style="font-size:15px;color:var(--text2);margin-bottom:8px;">Escribí qué se hizo en ese tiempo (ej: «cambiamos el filtro y limpiamos el cabezal»).</div>'
+    +'<textarea id="parotro-txt" rows="3" maxlength="100" style="width:100%;font-size:17px;"></textarea>'
+    +'<div id="parotro-err" style="color:var(--red);font-size:14px;min-height:18px;margin-top:4px;"></div>'
+    +'<div class="btn-grp" style="margin-top:8px;"><button class="btn btn-primary" onclick="_parOtroOk(\''+area+'\','+maqId+','+i+',\''+(k||'')+'\')">Guardar</button>'
+    +'<button class="btn" onclick="document.getElementById(\'parotro-modal\').remove()">Volver</button></div></div></div>');
+  setTimeout(()=>document.getElementById('parotro-txt')?.focus(),60);
+}
+function _parOtroOk(area,maqId,i,k){
+  const t=((document.getElementById('parotro-txt')||{}).value||'').trim();
+  if(t.length<5){const e=document.getElementById('parotro-err');if(e)e.textContent='Contá qué pasó (al menos unas palabras).';return;}
+  document.getElementById('parotro-modal')?.remove();
+  parResp(area,maqId,i,k||null,t);
+}
+// ============================================================
+//  🔒 08b — CONTESTAR ANTES DE SEGUIR (German, 08/12: «nadie nunca contesta nada»)
+// ============================================================
+// Las preguntas de la estación eran opcionales y casi nadie las contestaba (semana 30/11: 12 de 32 paradas largas
+// de corte sin explicar; avisos de peso contestados 7 de 34, 6 de 33 y 0 de 6). Ahora frenan el paso siguiente:
+//  · CORTE: con una parada de más de 20 min sin motivo, la estación no toma el próximo escaneo (OC o bobina)
+//    hasta tocar el motivo (sólo paradas de las últimas 3 h). Después sigue sola con lo que se escaneó.
+//  · EXTRUSIÓN: no se registra una bobina de esa máquina si tiene una parada de más de 10 min sin motivo
+//    en este turno (cambio de filtro, pinchadura…) o la alarma de peso «¿por qué no corregiste?» sin contestar.
+// Es un toque, sin clave. La máquina NO se frena: se frena el registro. Si falla la lectura de datos, no se
+// bloquea nada (nunca dejar al turno sin poder cargar por un error del sistema). La carga atrasada no se frena.
+const PAR_BLOQ_MIN={corte:20,extrusion:10};
+// Sólo las del turno de quien está: no frenar al que entra por una parada del turno anterior (ésa queda en el informe como sin explicar).
+const PAR_BLOQ_CORTE_H=3;
+function _parBloqueantes(area,pend,desdeMs){return (pend||[]).filter(p=>p&&p.min>PAR_BLOQ_MIN[area]&&!(desdeMs>0&&new Date(p.hasta).getTime()<desdeMs));}   // pura
+function _parBloqDesde(area){return area==='corte'?Date.now()-PAR_BLOQ_CORTE_H*3600000:_eeTurnoIni().getTime();}
+function _parBloqModal(titulo,html){
+  document.getElementById('parbloq-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="parbloq-modal" style="z-index:2147483000;"><div class="modal-card" style="max-width:760px;width:96%;border:5px solid var(--amber);">'
+    +'<div style="font-size:24px;font-weight:900;color:var(--amber);margin-bottom:8px;">⛔ '+escapeHtml(titulo)+'</div>'+html
+    +'<div class="btn-grp" style="margin-top:12px;"><button class="btn btn-sm" onclick="_parBloqCerrar()">Cerrar (no se registra nada)</button></div></div></div>');
+}
+function _parBloqCerrar(){document.getElementById('parbloq-modal')?.remove();window._parScanPend=null;setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),80);}
+// Después de cada respuesta: ¿queda algo que frene? si no, sigue con lo que estaba haciendo.
+function _parBloqSeguir(area,maqId){
+  if(!document.getElementById('parbloq-modal'))return;
+  if(area==='corte'){
+    let b=[];try{b=_parBloqueantes('corte',_parPendCorte(),_parBloqDesde('corte'));}catch(e){}
+    if(b.length){_parBloqModal('Antes de seguir, contestá por qué paró',_parPregHtml('corte',PARQ.corte.maq,b));return;}
+    document.getElementById('parbloq-modal')?.remove();
+    const raw=window._parScanPend;window._parScanPend=null;
+    setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),80);
+    if(raw)_pcorteProcesarEscaneo(raw);
+    return;
+  }
+  const e=(C.extrusoras||[]).find(x=>String(x.id)===String(maqId));const d=e&&EST.datos[e.id];
+  const f=e&&d?_eeFrenos(e,d):null;
+  if(f&&(f.paradas.length||f.alarma)){_parBloqModal('Antes de registrar la bobina, contestá',_eeFrenosHtml(e,f));return;}
+  document.getElementById('parbloq-modal')?.remove();
+  toast('✓ Listo: ahora tocá «Registrar bobina»','green');
+}
+// CORTE: se llama antes de procesar cada escaneo. true = frenado (el escaneo queda guardado y sigue al contestar).
+async function _parFrenaCorte(raw){
+  try{
+    const m=window._pcorteMaquinaId||null;
+    if(!m||OEEC_MAQS.indexOf(m)<0)return false;
+    await _pcorteParCargar(true);   // datos frescos: no frenar por una parada que ya terminó
+    if(PARQ.corte.maq!==m)return false;
+    const b=_parBloqueantes('corte',_parPendCorte(),_parBloqDesde('corte'));
+    if(!b.length)return false;
+    window._parScanPend=raw;
+    _parBloqModal('Antes de seguir, contestá por qué paró',_parPregHtml('corte',m,b));
+    return true;
+  }catch(e){console.warn('freno de paradas (corte)',e);return false;}
+}
+// EXTRUSIÓN: lo que frena el registro de una bobina de la máquina e (d = datos de la estación). Misma cuenta que la tarjeta.
+function _eeFrenos(e,d){
+  const out={paradas:[],alarma:null};
+  if(!d)return out;
+  try{out.paradas=_parBloqueantes('extrusion',_parPendExt(e,d),_parBloqDesde('extrusion'));}catch(err){console.warn(err);}
+  try{
+    const oe=_eeOE(e.id);const kpm=oe&&oe.bobinas?parseFloat(oe.bobinas.kg_por_metro):null;
+    const R=_plcRefMaquina(d.calc,d.bobPorCierre,kpm);
+    if(R&&R.ult){
+      const RX=_plcReaccion(d.mins,d.fac.m,R.ult.t,R.ult.dv,R.ult.J,null,R.ult.vB);
+      const rsU=(d.resp||[]).filter(r=>String(r.bobina_id)===String(R.ult.id));
+      if(d.respOk!==false&&_plcPideMotivo(RX,rsU,_eeSt(d)[0]==='run'))
+        out.alarma={id:R.ult.id,nro:R.ult.nro,dv:R.ult.dv,estado:RX.estado,vA:RX.vA,vD:RX.vD,op:R.ult.op,RX:RX,u:R.ult};
+    }
+  }catch(err){console.warn(err);}
+  return out;
+}
+function _eeFrenosHtml(e,f){
+  const _f1=x=>x.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  if(f.paradas.length)return _parPregHtml('extrusion',e.id,f.paradas);
+  if(f.alarma){EST.alarma=EST.alarma||{};EST.alarma[e.id]=f.alarma;return _eeAlarmaHtml(e.id,f.alarma.u,f.alarma.RX,_f1);}
+  return '';
+}
+async function _eeFrenaCarga(extId){   // true = frenado
+  try{
+    if(typeof _cbRetroActivo==='function'&&_cbRetroActivo())return false;
+    const e=(C.extrusoras||[]).find(x=>String(x.id)===String(extId));if(!e)return false;
+    const d=await _eeDatos(e);if(!d)return false;
+    EST.datos[e.id]=d;
+    const f=_eeFrenos(e,d);
+    if(!f.paradas.length&&!f.alarma)return false;
+    window._eeFrenoActivo=true;
+    _parBloqModal('Antes de registrar la bobina de '+e.nombre+', contestá',_eeFrenosHtml(e,f));
+    return true;
+  }catch(err){console.warn('freno de carga (extrusión)',err);return false;}
 }
 // ---- corte: la terminal lee las tandas de SU máquina (8 h) y los motivos ya cargados, una vez por minuto ----
 async function _pcorteParCargar(forzar){
@@ -67719,7 +68538,7 @@ function renderOEE(){
   // lista de paradas
   h+='<div class="card vel-c"><div class="vel-ct">Paradas de '+OEE_MIN_PARADA+' minutos o más <span class="dk-mut" style="font-weight:400;font-size:12.5px">— '+PAR.length+' en el período · las más largas primero · el motivo pide clave</span></div><div class="cen-wrap" style="max-height:520px;overflow:auto"><table class="cen-m"><thead><tr><th class="l">Máquina</th><th>Empezó</th><th>Terminó</th><th>Duración</th><th class="l">Qué vio el PLC</th><th class="l">Motivo</th></tr></thead><tbody>'
     +(PAR.length?PAR.slice(0,80).map((p,i)=>'<tr><td class="l"><b>'+escapeHtml(p.nom)+'</b></td><td>'+fd(p.desde)+'</td><td>'+(p.sigue?'<b style="color:#b91c1c">sigue parada</b>':fd(p.hasta))+'</td><td><b>'+hm(p.min)+'</b></td><td class="l">'+(_oeePinchSensor(p)?'<b>se cortó el film</b> y siguió girando '+hm(p.f0)+' antes de parar':p.f/p.min>=.5?'girando sin film ('+hm(p.f)+')':p.f>=2?'detenida · '+hm(p.f)+' girando sin film':'detenida')+(p._fotos&&p._fotos.length?' · <a href="#" onclick="oeeFotos('+i+');return false">📷 ver</a>':'')+'</td>'
-      +'<td class="l"><select class="oee-sel'+(p._mot?'':' oee-vac')+'" onchange="oeeMotivo('+i+',this.value)"><option value="">'+(p._mot?'':p._auto?'Pinchadura de globo (sensor)':'— elegir —')+'</option>'+OEE_MOTIVOS.map(mo=>'<option'+(p._mot===mo?' selected':'')+'>'+mo+'</option>').join('')+'</select></td></tr>').join(''):'<tr><td class="l dk-mut" colspan="6">Sin paradas.</td></tr>')
+      +'<td class="l"><select class="oee-sel'+(p._mot?'':' oee-vac')+'" onchange="oeeMotivo('+i+',this.value)"><option value="">'+(p._mot?'':p._auto?'Pinchadura de globo (sensor)':'— elegir —')+'</option>'+(p._mot&&OEE_MOTIVOS.indexOf(p._mot)<0?OEE_MOTIVOS.concat([p._mot]):OEE_MOTIVOS).map(mo=>'<option'+(p._mot===mo?' selected':'')+'>'+mo+'</option>').join('')+'</select></td></tr>').join(''):'<tr><td class="l dk-mut" colspan="6">Sin paradas.</td></tr>')
     +'</tbody></table></div></div>';
   h+='<div class="dk-mut" style="font-size:12px;line-height:1.55">Cómo se mide: el PLC dice minuto a minuto si cada extrusora produce, gira sin film o está detenida. Sólo cuenta el horario del Plan de recursos (un feriado o un día sin turno no baja el OEE). El rendimiento compara los kilos pesados contra el mejor ritmo que esa máquina ya demostró con cada tipo de bobina (percentil 90 de los últimos 28 días). El scrap de extrusión no se pesa por bobina, así que la calidad mide sólo las bobinas fuera de rango. «Pinchadura de globo (sensor)»: paradas de hasta 30 min que empiezan con el rodillo girando sin film al menos 2 minutos y que el operario todavía no contestó; es provisoria: lo que conteste el operario o cargue la oficina la reemplaza. 📷: hay hoja de cámara de un cierre de bobina que cubre esa parada (sólo EXT-01 y EXT-03).</div>';
   body.innerHTML=h;
@@ -73883,6 +74702,7 @@ function _pintarPanelCorte(){
     } else if(!fuera&&!enProc){
       html+='<div style="border-top:1px dashed var(--border);margin-top:14px;padding-top:12px;font-size:13px;color:var(--green);">✓ Sin cola para esta máquina</div>';
     }
+    if(!fuera&&!window._pcorteImpresora)html+='<div style="text-align:right;margin-top:10px;"><button class="btn btn-sm" style="font-size:12px;color:var(--text3);border-color:var(--border);" onclick="_pcortePasarOCElegir('+maq.id+')" title="Pide la clave de encargado">🔀 Cortar acá una OC de otra máquina 🔑</button></div>';   // 03a
     html+='</div>';
   });
   html+=_impTileHTML();   // 16b: 🖨 impresora
@@ -74166,6 +74986,11 @@ async function _pcorteCargarBobina(ocId,bobId,maquinaId,origen,nota){
   if(!_ocMaqAsignada(oc,maqId)&&!window._pcorteOkFueraMaq[ocId+'-'+maqId]){
     const si=await _pcorteConfirmarMaquina(oc,maqId);
     if(!si){_pcorteFeedback('No se cargó la bobina '+b.numero_bobina+'. Tocá «📷 Cargar bobinas acá» en la tarjeta de la máquina donde estás cortando.','var(--red)','error');return;}
+    // 03a: cortar la OC en una máquina que no tiene asignada → clave de encargado y queda asignada también acá
+    const _mqN=((C.maq_corte||[]).find(m=>m.id===maqId)||{}).nombre||'esta máquina';
+    const au=await pedirClaveEncargado('Cortar '+oc.numero_orden+' en '+_mqN+' (no está asignada a esta máquina)');
+    if(!au){_pcorteFeedback('No se cargó la bobina '+b.numero_bobina+': hace falta la clave de encargado para cortar esa orden en '+_mqN+'.','var(--red)','error');return;}
+    if(!await _pcorteAsignarMaq(ocId,maqId,'agregar',au,'al cargar '+b.numero_bobina))return;
     window._pcorteOkFueraMaq[ocId+'-'+maqId]=true;
   }
   // Advertencia de desalineo: es de su OE pero de otro espesor que el que pide el producto
@@ -74357,6 +75182,7 @@ function reFocoPcortePistola(){
 // Procesa un escaneo en el panel: OC = arrancar (con operario) y queda como objetivo;
 // bobina = se carga a la OC objetivo (la que estás cortando), igual que el botón + Cargar.
 async function _pcorteProcesarEscaneo(raw){
+  if(typeof _parFrenaCorte==='function'&&await _parFrenaCorte(raw))return;   // 🔒 08b: primero el motivo de la parada larga
   if(esEscaneoDeOC(raw)){
     window._pcorteImpresora=false;   // 16b: escanear una OC = vuelve a la cortadora
     await _pcorteIniciarOC(raw);
@@ -74783,10 +75609,18 @@ function _pstRestoCarga(r,orig,mpb){
     pista_en:r.pista_en,fecha_asignacion:r.pista_en,t:new Date(r.pista_en).getTime(),maquina_id:r.maquina_id!=null?r.maquina_id:orig.maquina_id,
     metros_usados:mpb?gr*mpb/m:0,mpb:orig.mpb||mpb});
 }
+// 03a: restos pendientes (sacados a medio cortar) de las OTRAS cortadoras → [{...x, om:máquina de origen}]
+function _pstRestosDeOtras(maqId){
+  const out=[];
+  Object.keys(PST.est||{}).forEach(m=>{if(String(m)===String(maqId))return;
+    ((PST.est[m]||{}).restosPos||[]).forEach(x=>out.push(Object.assign({om:Number(m)},x)));});
+  return out;
+}
 // pura: suma los restos a las cargas (mpbDe(c) = metros por bolsa de la OC de esa carga)
-function _pstConRestos(cargas,restos,mpbDe){
-  const out=(cargas||[]).slice();
-  (restos||[]).forEach(r=>{const o=(cargas||[]).find(c=>String(c.id)===String(r.ocb_id));if(!o)return;
+// 03a: extra = cargas de OTRA cortadora de donde vienen restos puestos en ésta (sólo para buscar el origen)
+function _pstConRestos(cargas,restos,mpbDe,extra){
+  const out=(cargas||[]).slice();const pool=(cargas||[]).concat(extra||[]);
+  (restos||[]).forEach(r=>{const o=pool.find(c=>String(c.id)===String(r.ocb_id));if(!o)return;
     const v=_pstRestoCarga(r,o,mpbDe?mpbDe(o):o.mpb);if(v)out.push(v);});
   return out;
 }
@@ -74963,9 +75797,16 @@ async function _pstCargarMaq(maqId){
   PST.cont[maqId]=e?Number(e.contador):null;PST.contAct[maqId]=act;
   const cargas0=(r2.data||[]).map(c=>Object.assign(c,{mpb:parseFloat(c.ordenes_corte&&c.ordenes_corte.productos&&c.ordenes_corte.productos.metros_por_bolsa)||0}));
   let restos=[];try{const rr=await sb.from('corte_restos').select('*').eq('maquina_id',maqId).gte('pista_en',desde);if(!rr.error)restos=rr.data||[];}catch(e){}   // 27c
-  const cargas=_pstConRestos(cargas0,restos);
+  // 03a: restos puestos ACÁ que vienen de otra cortadora → traer su carga de origen (sólo para armar el resto)
+  let extra=[];try{const ids0=new Set(cargas0.map(c=>String(c.id)));const faltan=[...new Set(restos.filter(r=>!ids0.has(String(r.ocb_id))).map(r=>r.ocb_id))];
+    if(faltan.length){const rx=await sb.from('orden_corte_bobinas').select('id,orden_corte_id,bobina_producida_id,maquina_id,metros_usados,fecha_asignacion,pista,pista_contador,pista_en,bobinas_producidas(id,numero_bobina,metros_reales,extrusora_id,plc_cierre_id),ordenes_corte(numero_orden,productos(metros_por_bolsa))').in('id',faltan);
+      if(!rx.error)extra=(rx.data||[]).map(c=>Object.assign(c,{mpb:parseFloat(c.ordenes_corte&&c.ordenes_corte.productos&&c.ordenes_corte.productos.metros_por_bolsa)||0}));}}catch(e){console.warn('restos de otra cortadora',e);}
+  // 03a: bobinas sacadas ACÁ cuyo resto ya se puso en OTRA cortadora → no son restos pendientes
+  let yaFuera=new Set();try{const ids=cargas0.map(c=>c.id);if(ids.length){const ry=await sb.from('corte_restos').select('ocb_id,maquina_id').in('ocb_id',ids);
+    if(!ry.error)(ry.data||[]).filter(r=>String(r.maquina_id)!==String(maqId)).forEach(r=>yaFuera.add(String(r.ocb_id)));}}catch(e){}
+  const cargas=_pstConRestos(cargas0,restos,null,extra);
   PST.est[maqId]={pistas:_pstEstado(cargas,PST.cont[maqId]),cargas,
-    restosPos:_pstRestosPosibles(cargas,id=>(C.ord_corte||[]).some(o=>o.id===id&&o.estado==='En proceso')),
+    restosPos:_pstRestosPosibles(cargas,id=>(C.ord_corte||[]).some(o=>o.id===id&&o.estado==='En proceso')).filter(x=>!yaFuera.has(String(x.c.id))),
     sinPista:cargas.filter(c=>!c.pista&&c.fecha_asignacion>=PST.DESDE&&(C.ord_corte||[]).some(o=>o.id===c.orden_corte_id&&o.estado==='En proceso'))};
   try{if(Date.now()-SNS.t>30000)await _snsCargar();}catch(e){}   // 23n: pistas medidas (sólo se muestran)
   return PST.est[maqId];
@@ -74983,7 +75824,7 @@ function _pstCardHTML(maqId){
   let h='<div id="pst-'+maqId+'" style="margin-top:12px;">';
   if(!E){return h+'<div style="font-size:12px;color:var(--text3)">🧵 Pistas: cargando…</div></div>';}
   if(E.sinPista.length)h+=E.sinPista.map(c=>'<button onclick="_pstPreguntar('+c.orden_corte_id+','+c.bobina_producida_id+','+maqId+')" style="display:block;width:100%;background:#b91c1c;color:#fff;border:0;border-radius:12px;padding:14px;margin-bottom:10px;font-size:22px;font-weight:900;animation:clLatido 1.2s ease-in-out infinite;cursor:pointer;">⛔ '+escapeHtml(c.bobinas_producidas&&c.bobinas_producidas.numero_bobina||'')+' SIN PISTA · TOCÁ ACÁ</button>').join('');
-  if((E.restosPos||[]).length)h+='<button onclick="_pstRestoElegir('+maqId+')" style="display:block;width:100%;background:#0f766e;color:#fff;border:0;border-radius:12px;padding:10px;margin-bottom:8px;font-size:17px;font-weight:900;cursor:pointer;">♻ PUSE UN RESTO EN OTRA PISTA</button>';   // 27c
+  if((E.restosPos||[]).length||_pstRestosDeOtras(maqId).length)h+='<button onclick="_pstRestoElegir('+maqId+')" style="display:block;width:100%;background:#0f766e;color:#fff;border:0;border-radius:12px;padding:10px;margin-bottom:8px;font-size:17px;font-weight:900;cursor:pointer;">♻ PUSE UN RESTO EN OTRA PISTA</button>';   // 27c
   try{h+=_snsBannerHTML(maqId,E);}catch(e){}   // 23n
   const snsOk=_snsFresco(SNS.est,maqId,Date.now());   // 23n
   if(!PST.contAct[maqId])h+='<div style="font-size:12px;color:var(--amber);margin-bottom:6px;">⚠ El contador de golpes no se actualiza (registrador): los golpes de las pistas pueden estar atrasados.</div>';
@@ -75211,31 +76052,36 @@ async function _pstCambiarPistaOk(maqId,p,q){
 }
 // ---- 27c: ♻ RESTO EN OTRA PISTA ----
 function _pstRestoElegir(maqId){
-  const E=PST.est[maqId];const L=(E&&E.restosPos)||[];
-  if(!L.length){_pcorteFeedback('No hay bobinas sacadas a medio cortar en esta máquina','var(--amber)','error');return;}
-  if(L.length===1){_pstResto(maqId,L[0].c.id);return;}
+  const E=PST.est[maqId];
+  // 03a: también los restos de OTRAS cortadoras (van con clave de encargado)
+  const L=((E&&E.restosPos)||[]).map(x=>Object.assign({om:null},x)).concat(_pstRestosDeOtras(maqId));
+  if(!L.length){_pcorteFeedback('No hay bobinas sacadas a medio cortar','var(--amber)','error');return;}
+  if(L.length===1){_pstResto(maqId,L[0].c.id,L[0].om);return;}
   const F=n=>Math.round(n).toLocaleString('es-AR');
   PST.abierto=true;document.getElementById('pst-modal')?.remove();
   document.body.insertAdjacentHTML('beforeend','<div id="pst-modal" style="position:fixed;inset:0;z-index:10070;background:rgba(10,12,16,.96);overflow:auto;padding:20px;"><div style="max-width:900px;margin:0 auto;color:#fff;">'
     +'<div style="font-size:34px;font-weight:900;color:#2dd4bf;margin-bottom:14px;">♻ ¿DE QUÉ BOBINA ES EL RESTO?</div>'
-    +L.map(x=>'<button onclick="_pstResto('+maqId+','+x.c.id+')" style="display:block;width:100%;background:#2a2f3a;border:4px solid #0f766e;border-radius:16px;color:#fff;padding:16px 18px;margin-bottom:12px;text-align:left;font-size:26px;font-weight:900;cursor:pointer;">'+escapeHtml(x.nro)+' <span style="font-size:18px;font-weight:600;color:#c9d1dc">· sacada de la pista '+x.c.pista+' · le quedaban ≈ '+F(x.quedanM)+' m</span></button>').join('')
+    +L.map(x=>'<button onclick="_pstResto('+maqId+','+x.c.id+(x.om!=null?','+x.om:'')+')" style="display:block;width:100%;background:#2a2f3a;border:4px solid '+(x.om!=null?'#e8b23a':'#0f766e')+';border-radius:16px;color:#fff;padding:16px 18px;margin-bottom:12px;text-align:left;font-size:26px;font-weight:900;cursor:pointer;">'+escapeHtml(x.nro)+' <span style="font-size:18px;font-weight:600;color:#c9d1dc">· '+(x.om!=null?'🔀 de la '+escapeHtml(_cvvMaqNom(x.om))+' · ':'')+'sacada de la pista '+x.c.pista+' · le quedaban ≈ '+F(x.quedanM)+' m</span></button>').join('')
     +'<button onclick="_pstDespues()" style="margin-top:8px;background:transparent;border:2px solid #555;color:#9aa3b2;border-radius:10px;padding:10px 16px;font-size:15px;">Cancelar</button></div></div>');
 }
-function _pstResto(maqId,ocbId){
+function _pstResto(maqId,ocbId,origMaq){
   const E=PST.est[maqId];if(!E)return;
-  const x=(E.restosPos||[]).find(r=>String(r.c.id)===String(ocbId));if(!x){_pstDespues();return;}
+  const O=PST.est[origMaq||maqId];   // 03a: el resto puede venir de OTRA cortadora (origMaq)
+  const x=O&&(O.restosPos||[]).find(r=>String(r.c.id)===String(ocbId));if(!x){_pstDespues();return;}
+  const cruza=origMaq!=null&&String(origMaq)!==String(maqId);
   const F=n=>n==null?'—':Math.round(n).toLocaleString('es-AR');
   const sug=_pstSugeridas(E.pistas);
   PST.abierto=true;document.getElementById('pst-modal')?.remove();
   const bt=o=>{const ok=sug.includes(o.p),esSug=sug[0]===o.p;
-    return '<button '+(ok?'onclick="_pstRestoOk('+maqId+','+ocbId+','+o.p+')"':'disabled')+' style="display:flex;align-items:center;gap:18px;width:100%;min-height:110px;background:'+(esSug?'#173a26':ok?'#2a2f3a':'#1a1d23')+';border:'+(esSug?'6px solid #22c55e':ok?'4px solid #22c55e':'4px solid #333')+';border-radius:16px;color:'+(ok?'#fff':'#555')+';padding:12px 18px;margin-bottom:14px;text-align:left;cursor:'+(ok?'pointer':'not-allowed')+';">'
+    return '<button '+(ok?'onclick="_pstRestoOk('+maqId+','+ocbId+','+o.p+(cruza?','+origMaq:'')+')"':'disabled')+' style="display:flex;align-items:center;gap:18px;width:100%;min-height:110px;background:'+(esSug?'#173a26':ok?'#2a2f3a':'#1a1d23')+';border:'+(esSug?'6px solid #22c55e':ok?'4px solid #22c55e':'4px solid #333')+';border-radius:16px;color:'+(ok?'#fff':'#555')+';padding:12px 18px;margin-bottom:14px;text-align:left;cursor:'+(ok?'pointer':'not-allowed')+';">'
       +'<span style="font-size:70px;font-weight:900;line-height:1;width:60px;text-align:center;">'+o.p+'</span><span style="flex:1"><div style="font-size:14px;font-weight:800;color:#9aa3b2;">'+(o.p%2?'ARRIBA':'ABAJO')+'</div>'
       +(o.vacia?'<div style="font-size:18px;">vacía</div>':'<div style="font-size:18px;font-weight:800;">'+escapeHtml(o.nro)+(ok?' (terminó)':' · sigue cortando')+'</div>')
       +(esSug?'<div style="font-size:20px;font-weight:900;color:#22c55e;">👉 PONELO ACÁ</div>':'')+'</span></button>';};
   document.body.insertAdjacentHTML('beforeend','<div id="pst-modal" style="position:fixed;inset:0;z-index:10070;background:rgba(10,12,16,.96);overflow:auto;padding:20px;"><div style="max-width:900px;margin:0 auto;color:#fff;">'
     +'<div style="font-size:18px;color:#9aa3b2;">'+escapeHtml(_cvvMaqNom(maqId))+' · '+escapeHtml(_pstOcNro(x.c))+'</div>'
     +'<div style="font-size:40px;font-weight:900;line-height:1.1;margin:6px 0 4px;">♻ RESTO DE '+escapeHtml(x.nro)+'</div>'
-    +'<div style="font-size:20px;color:#c9d1dc;margin-bottom:6px;">Se sacó de la pista '+x.c.pista+' con '+F(x.g)+' de '+F(x.esp)+' golpes: le quedan ≈ '+F(x.quedanM)+' m.</div>'
+    +'<div style="font-size:20px;color:#c9d1dc;margin-bottom:6px;">Se sacó de la pista '+x.c.pista+(cruza?' de la <b>'+escapeHtml(_cvvMaqNom(Number(origMaq)))+'</b>':'')+' con '+F(x.g)+' de '+F(x.esp)+' golpes: le quedan ≈ '+F(x.quedanM)+' m.</div>'
+    +(cruza?'<div style="font-size:20px;font-weight:900;color:#e8b23a;margin-bottom:6px;">🔀 Lo ponés en la '+escapeHtml(_cvvMaqNom(maqId))+'</div>':'')
     +'<div style="font-size:34px;font-weight:900;color:#2dd4bf;margin-bottom:14px;">¿EN QUÉ PISTA LO PUSISTE?</div>'
     +(sug.length?'':'<div style="font-size:18px;color:#e8b23a;margin-bottom:10px;">Todas las pistas siguen cortando: ponelo cuando una termine.</div>')
     +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">'
@@ -75245,20 +76091,42 @@ function _pstResto(maqId,ocbId){
     +'<button onclick="_pstDespues()" style="margin-top:8px;background:transparent;border:2px solid #555;color:#9aa3b2;border-radius:10px;padding:10px 16px;font-size:15px;">Cancelar</button></div></div>');
   _pstBeep(1);
 }
-async function _pstRestoOk(maqId,ocbId,p){
-  const E=PST.est[maqId];const x=E&&(E.restosPos||[]).find(r=>String(r.c.id)===String(ocbId));
-  if(!x||!_pstSugeridas(E.pistas).includes(p)){_pstDespues();return;}
+async function _pstRestoOk(maqId,ocbId,p,origMaq){
+  const E=PST.est[maqId];const O=PST.est[origMaq||maqId];
+  const x=O&&(O.restosPos||[]).find(r=>String(r.c.id)===String(ocbId));
+  if(!x||!E||!_pstSugeridas(E.pistas).includes(p)){_pstDespues();return;}
+  const cruza=origMaq!=null&&String(origMaq)!==String(maqId);
+  if(cruza){   // 03a: resto a OTRA cortadora → clave de encargado y la OC queda asignada también a esta máquina
+    const au=await pedirClaveEncargado('Pasar el resto de '+x.nro+' de '+_cvvMaqNom(Number(origMaq))+' a '+_cvvMaqNom(maqId));
+    if(!au){_pstDespues();return;}
+    const ok=await _pcorteAsignarMaq(x.c.orden_corte_id,maqId,'agregar',au,'resto de '+x.nro);
+    if(!ok){_pstDespues();return;}
+  }
   const cont=PST.cont[maqId];const op=(window._pcorteOperario||'').trim()||'sin nombre';
   const{error}=await sb.from('corte_restos').insert({ocb_id:x.c.id,orden_corte_id:x.c.orden_corte_id,bobina_producida_id:x.c.bobina_producida_id,maquina_id:maqId,
     pista:p,pista_contador:cont!=null?cont:null,golpes_resto:Math.round(x.golpesResto),operario:op});
   if(error){_pcorteFeedback('✕ No se pudo guardar el resto: '+(error.message||error),'var(--red)','error');return;}
   const F=n=>Math.round(n).toLocaleString('es-AR');
-  const marca='[♻ Resto '+localDate()+' '+localTime().slice(0,5)+' por '+op+': '+x.nro+' (≈ '+F(x.quedanM)+' m) de la pista '+x.c.pista+' a la pista '+p+' en '+_cvvMaqNom(maqId)+(cont!=null?' · contador '+cont:'')+']';
+  const marca='[♻ Resto '+localDate()+' '+localTime().slice(0,5)+' por '+op+': '+x.nro+' (≈ '+F(x.quedanM)+' m) de la pista '+x.c.pista+(cruza?' de '+_cvvMaqNom(Number(origMaq)):'')+' a la pista '+p+' en '+_cvvMaqNom(maqId)+(cont!=null?' · contador '+cont:'')+']';
   try{await _ocAnotar(x.c.orden_corte_id,marca);}catch(e){console.warn('nota resto',e);}
   document.getElementById('pst-modal')?.remove();PST.abierto=false;
   _pcorteFeedback('✓ Resto de '+x.nro+' en la pista '+p,'var(--green)','ok',{titulo:'♻ PISTA '+p,numero:x.nro,detalle:'resto ≈ '+F(x.quedanM)+' m'});
   await _pstCargarMaq(maqId);_pstRepintar(maqId);
+  if(cruza){try{await _pstCargarMaq(Number(origMaq));_pstRepintar(Number(origMaq));}catch(e){}}
   setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),100);
+}
+// 03a: ♻ el resto va a OTRA cortadora (German 03/12, OC-1053199: se sacó en C1 y se terminó en C2).
+// Elegir la cortadora destino; después la pista (con clave de encargado al confirmar).
+function _pstRestoOtraMaq(origMaq,ocbId){
+  document.getElementById('pct-modal')?.remove();
+  const otras=(CVV.maqs||[]).filter(m=>String(m)!==String(origMaq)&&PST.est[m]);
+  if(!otras.length){_pcorteFeedback('No hay otra cortadora con pistas para poner el resto','var(--amber)','error');return;}
+  if(otras.length===1){_pstResto(otras[0],ocbId,origMaq);return;}
+  PST.abierto=true;document.getElementById('pst-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div id="pst-modal" style="position:fixed;inset:0;z-index:10070;background:rgba(10,12,16,.96);overflow:auto;padding:20px;"><div style="max-width:900px;margin:0 auto;color:#fff;">'
+    +'<div style="font-size:34px;font-weight:900;color:#2dd4bf;margin-bottom:14px;">🔀 ¿EN QUÉ CORTADORA LO PUSISTE?</div>'
+    +otras.map(m=>'<button onclick="_pstResto('+m+','+ocbId+','+origMaq+')" style="display:block;width:100%;background:#2a2f3a;border:4px solid #0f766e;border-radius:16px;color:#fff;padding:18px;margin-bottom:12px;font-size:30px;font-weight:900;cursor:pointer;">'+escapeHtml(_cvvMaqNom(m))+'</button>').join('')
+    +'<button onclick="_pstDespues()" style="margin-top:8px;background:transparent;border:2px solid #555;color:#9aa3b2;border-radius:10px;padding:10px 16px;font-size:15px;">Cancelar</button></div></div>');
 }
 // 27c: escanear una bobina que ya no está en stock: si es una sacada a medio cortar de una OC en marcha → es su resto
 function _pstRestoPorEscaneo(bobId){
@@ -75267,6 +76135,8 @@ function _pstRestoPorEscaneo(bobId){
       // 27d: el resto se termina en SU orden y en SU máquina — nunca en otra
       const obj=window._pcorteOCobjetivo,maqSel=window._pcorteMaquinaId;
       const suOC=_pstOcNro(x.c)||'su orden';
+      // 03a: misma orden en OTRA cortadora sí se puede (con clave de encargado al elegir la pista)
+      if(!(obj&&String(obj)!==String(x.c.orden_corte_id))&&maqSel&&String(maqSel)!==String(m)&&PST.est[maqSel]){_pstResto(Number(maqSel),x.c.id,Number(m));return true;}
       if((obj&&String(obj)!==String(x.c.orden_corte_id))||(maqSel&&String(maqSel)!==String(m))){
         const otra=obj?((C.ord_corte||[]).find(o=>o.id===obj)||{}).numero_orden:'';
         _pcorteFeedback('⛔ '+x.nro+' es un RESTO de '+suOC+' ('+_cvvMaqNom(Number(m))+'): se termina en esa orden'+(otra?', no en '+otra:'')+'.','var(--red)','error',
@@ -75455,6 +76325,7 @@ async function _pcorteRestosBloquean(id,seguir){
       +'<div style="font-size:26px;font-weight:900;">'+escapeHtml(x.nro)+' <span style="font-size:17px;font-weight:600;color:#c9d1dc">· '+escapeHtml(_cvvMaqNom(x.maq))+' · sacada de la pista '+x.c.pista+' · quedan ≈ '+F(x.quedanM)+' m</span></div>'
       +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">'
         +'<button onclick="document.getElementById(\'pct-modal\').remove();_pstResto('+x.maq+','+x.c.id+')" style="flex:2;min-width:220px;background:#16a34a;color:#fff;border:0;border-radius:12px;padding:16px;font-size:20px;font-weight:900;cursor:pointer;">♻ LO PUSE EN UNA PISTA</button>'
+        +((CVV.maqs||[]).filter(m=>String(m)!==String(x.maq)).length?'<button onclick="_pstRestoOtraMaq('+x.maq+','+x.c.id+')" style="flex:2;min-width:220px;background:#0f766e;color:#fff;border:0;border-radius:12px;padding:16px;font-size:18px;font-weight:900;cursor:pointer;">🔀 LO PUSE EN OTRA CORTADORA <span style="font-size:13px;font-weight:700;display:block;">clave de encargado</span></button>':'')   // 03a
         +'<button onclick="_pcorteRestoScrap('+id+','+x.c.id+')" style="flex:1;min-width:200px;background:#7c2d12;color:#fff;border:0;border-radius:12px;padding:16px;font-size:16px;font-weight:900;cursor:pointer;">SE ROMPIÓ: VA AL SCRAP</button></div></div>').join('')
     +'<div role="button" style="text-align:center;margin-top:10px;color:#9aa3b2;font-size:16px;cursor:pointer;" onclick="document.getElementById(\'pct-modal\').remove()">Volver (sigo cortando)</div></div></div>');
   return true;
@@ -78109,6 +78980,19 @@ function initNuevoPedido(){
   if(sc){sc.innerHTML='<option value="">— seleccionar —</option>'+C.clientes.map(c=>'<option value="'+c.id+'" data-dias="'+(c.dias_credito||0)+'" data-iva="'+(c.condicion_iva||'con_iva')+'">'+c.nombre+'</option>').join('');}
   agregarLineaPedido();
 }
+// 05e: CONDICIÓN DE PAGO EN EL PEDIDO — la lista vale para la condición base; el pedido aplica el ajuste de la condición
+// elegida (por defecto la del cliente). El «precio que corresponde» del pedido ya incluye el ajuste, así el control de
+// «precio distinto al que corresponde» no salta por la condición. Queda escrita en las notas internas del pedido.
+function _npCondIdx(){const el=document.getElementById('np-condv');if(!el||el.value==='')return null;return parseInt(el.value);}
+function _npCondFactor(){const i=_npCondIdx();const E=_cvCond().escala;return i!=null&&E[i]?1+(parseFloat(E[i].a)||0)/100:1;}
+function _npPV(pid,cid){const o=getPrecioVenta(pid,cid);if(!o)return o;const f=_npCondFactor();if(f===1)return o;
+  return Object.assign({},o,{precio_paquete:r2(parseFloat(o.precio_paquete)*f),precio_kg:o.precio_kg!=null?parseFloat(o.precio_kg)*f:o.precio_kg,condAj:true});}
+function _npCondHTML(cliId){const E=_cvCond().escala;const mi=_cvCliTodos()[String(cliId)];
+  return '<span style="display:inline-flex;gap:5px;align-items:center;font-size:11px;color:var(--text2)">Condición de pago <select id="np-condv" onchange="onNpCondChange()" style="font-size:11px;padding:2px 4px">'
+    +E.map((e,i)=>'<option value="'+i+'"'+((mi!=null?String(mi)===String(i):(parseFloat(e.a)||0)===0)?' selected':'')+'>'+escapeHtml(e.n.split(':')[0])+' · '+_cvAjTxt(e.a)+'</option>').join('')+'</select></span>';}
+function onNpCondChange(){const cid=parseInt(document.getElementById('np-cli')?.value)||0;if(!cid)return;
+  _pedLineas.forEach(l=>{if(l.producto_id)sugerirPrecioLinea(l.id,l.producto_id,cid);});renderLineasNP();calcTotalesNP();
+  const i=_npCondIdx(),e=i!=null?_cvCond().escala[i]:null;toast('Precios recalculados: '+(e?e.n.split(':')[0]+' · '+_cvAjTxt(e.a):'lista'),'green');}
 function onNpCliChange(){
   const sel=document.getElementById('np-cli');
   const cliId=parseInt(sel?.value)||0;
@@ -78123,7 +79007,8 @@ function onNpCliChange(){
       ?'<span style="background:var(--greenbg);color:var(--green);border:1px solid var(--greenbd);font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;">✓ '+lista.nombre+'</span>'
       :'<span style="background:var(--amberbg);color:var(--amber);border:1px solid var(--amberbd);font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;">⚠ Sin lista</span>'
        +'<button class="btn btn-sm" onclick="editarCliente('+cliId+');document.getElementById(\'edit-cli-modal\').addEventListener(\'transitionend\',()=>onNpCliChange())" style="font-size:10px;padding:2px 8px;">Asignar lista</button>')
-      +(dias>0?'<span style="font-size:11px;color:var(--text2);">'+dias+' días crédito</span>':'');
+      +(dias>0?'<span style="font-size:11px;color:var(--text2);">'+dias+' días crédito</span>':'')
+      +_npCondHTML(cliId);   // 05e
   }
   // Actualizar precios en líneas existentes si cambió el cliente
   _pedLineas.forEach(l=>{if(l.producto_id)sugerirPrecioLinea(l.id,l.producto_id,cliId);});
@@ -78283,7 +79168,7 @@ function onNpPrecioUniChange(id,val){
 function sugerirPrecioLinea(lineaId,prodId,cliId){
   if(!cliId||!prodId)return;
   const l=_pedLineas.find(x=>x.id===lineaId);if(!l)return;
-  const precio=getPrecioVenta(prodId,cliId);
+  const precio=_npPV(prodId,cliId);   // 05e: con el ajuste de la condición de pago
   const prod=C.productos.find(p=>p.id===prodId);
   const emp=C.emp.find(e=>e.id===prod?.empaque_id);
   const uniPorPaq=emp?.unidades||0;
@@ -80140,7 +81025,8 @@ async function guardarPedidoFinal(){
     porcentaje_iva:conIva?alicuota:0,subtotal:sub,total_iva:iva,total,
     estado:'Borrador',
     tipo_venta:tipo,pct_blanco:pctBlanco,
-    observaciones:obs||null
+    observaciones:obs||null,
+    ...(()=>{const i=_npCondIdx(),e=i!=null?_cvCond().escala[i]:null;return e?{notas_internas:'Condición de pago: '+e.n+' ('+_cvAjTxt(e.a)+')'}:{};})()   // 05e
   }).select().single();
   if(e1){msg.style.color='var(--red)';msg.textContent='Error: '+e1.message;if(typeof _ocultarOverlayGuardado==='function')_ocultarOverlayGuardado();return;}
   if(entrega)_prmRegistrar({pedido_id:ped.id,tipo:'original',promesa:entrega,posible_sistema:_prm.posible,motivo:_prm.motivo});   // 07o

@@ -67,7 +67,7 @@ aparece. «turno» = horario real que fichó (ej. «22 a 06 (noche)»).
 - Cambio de bobina: comparar cuánto tarda cada uno (típico de Celia ~5,5 min).
 - **Paradas largas de corte**: `calc` imprime, al lado de cada una, el motivo que anotaron en la estación
   (`paradas_motivos`) y cuántas quedaron sin explicar; la hoja de cada cortador trae la tabla «Paradas largas y lo que
-  se anotó». Sin motivo o «Otro» = **sin explicar** (la estación no pide detalle en «Otro»): decirlo en el texto.
+  se anotó». Sin motivo o «Otro» sin detalle = **sin explicar**: decirlo en el texto. Desde el build 08b del MES la estación pide qué pasó en «Otro» y no deja seguir sin motivo (paradas > 20 min en corte, > 10 min en extrusión): el detalle sale en la tabla («Otro»: …).
   Si lo anotó otra persona, la tabla dice «lo anotó X». Escribir el motivo tal cual («anotaste: rotura o ajuste de
   máquina»), sin darlo por bueno ni justificar: si el motivo no alcanza, «preguntar qué pasó».
 - Órdenes con bobinas de metros cargados a mano (anteriores al cuentametros) «no se comparan».
@@ -84,7 +84,7 @@ Correcciones que dio German y que el cálculo aplica solo:
 - `oc_no_cuenta_a_mano`: órdenes cuyas cargas a mano no cuentan (OC-1052958, tarjetas de la impresora).
 - `cargas_sin_escanear`: bobinas que se cortaron sin escanear y se cargaron después por los golpes.
 - `salida_falta` / `entrada_falta`: `{"emp": 6, "fecha": "AAAA-MM-DD", "hora": "06:00", "motivo": "..."}` — fichaje que no se hizo, con la hora que dio German (los turnos se arman de a pares de fichajes, sin mirar si dice entrada o salida).
-- `fichaje_sobra`: `{"emp": 2, "fecha": "AAAA-MM-DD", "hora": "15:09", "motivo": "..."}` — fichaje repetido que se saca antes de armar los turnos (si no, corre el par y arma un turno falso).
+- `fichaje_sobra`: `{"emp": 2, "fecha": "AAAA-MM-DD", "hora": "15:09", "motivo": "..."}` — fichaje repetido que se saca antes de armar los turnos («HH:MM» saca todos los de ese minuto; «HH:MM:SS» saca solo ese, para dos fichajes en el mismo minuto) (si no, corre el par y arma un turno falso).
 - `excluir_turno`: `{"emp": 1, "fecha": "AAAA-MM-DD", "motivo": "..."}`.
 - `otra_tarea`: `{"emp": 1, "desde": "AAAA-MM-DDTHH:MM:00-03:00", "hasta": "...", "motivo": "..."}` — rato del turno de corte en que el cortador hizo otra cosa (ej. envasar); se descuenta del fichado y de la parada larga que lo contiene.
 - `parada_justificada`: `{"maq": "EXT-03", "desde": "AAAA-MM-DDTHH:MM:00-03:00", "minutos": 29, "motivo": "..."}` — minutos de máquina parada que German dio por causa técnica (ej. corte de film); se suman como «produciendo» en el turno que contiene `desde`.
@@ -108,5 +108,8 @@ sin ella, OC-1053017 daba «sobran 780» cuando sobraban 122).
 - Extrusión: minutos con film corriendo en el cuentametros (`plc_minutos.odo_film`) de las 3 máquinas
   mientras el operario estaba fichado. Si la máquina venía parada (> 12 h sin bobinas ni film), el
   tiempo hasta que arranca es calentamiento y no cuenta.
+- Peso justo, finas/gruesas, avisos y rechazos se cuentan solo en EXT-01, EXT-03 y EXT-07 (las de `plc_grupos`, con
+  cuentametros). La EXT-02 queda afuera porque sus metros se cargan a mano y no se pueden verificar (German, 08/12/2026);
+  sus bobinas sí suman en kg y kg/h. `calc` muestra «(de N; EXT-02 aparte M)».
 - Peso justo = bobina dentro de ±3 % de lo que corresponde a sus metros (`error_pct`). Aviso sin
   corregir = la bobina siguiente de esa máquina, del mismo operario, desviada para el mismo lado ≥ 3 %.
