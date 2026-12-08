@@ -55,6 +55,9 @@ def maqmin(a,z):
     if pos>0: res[G[g]]=(round(pos),round(film))
   return res,arr
 def err(b): return float(b['err'] or 0)
+# Peso justo, avisos y rechazos se cuentan solo en las extrusoras con cuentametros (plc_grupos: EXT-01, EXT-03, EXT-07).
+# La EXT-02 no tiene cuentametros: sus metros se cargan a mano y el % de error no se puede verificar (pedido de German, 08/12/2026).
+PESO={int(v.split('-')[1]) for v in G.values()}
 out=[]
 for e,info in CFG['extrusores'].items():
   op=info['balanza']
@@ -63,7 +66,8 @@ for e,info in CFG['extrusores'].items():
     if A<DES or A>=HAS: continue
     bs=[b for b in bobs if b['op']==op and A-timedelta(minutes=30)<=b['t']<=Z+timedelta(minutes=30)]
     mm,arr=maqmin(A,Z)
-    adv=[b for b in bs if b['cal'] in ('ADVERTENCIA','RECHAZO')]
+    bp=[b for b in bs if b['ext'] in PESO]
+    adv=[b for b in bp if b['cal'] in ('ADVERTENCIA','RECHAZO')]
     noc=[b for b in adv if b['next'] and b['next']['op']==op and abs(err(b['next']))>=3 and (err(b['next'])>0)==(err(b)>0)]
     pos=sum(v[0] for v in mm.values());film=sum(v[1] for v in mm.values());fich=(z-a)/60000
     excl=None
@@ -71,9 +75,9 @@ for e,info in CFG['extrusores'].items():
     elif film/pos<0.3 and len(bs)<6: excl='máquinas paradas casi todo el turno'
     for x in AJ.get('excluir_turno',[]):
       if str(x['emp'])==e and A.astimezone(L).strftime('%Y-%m-%d')==x['fecha']: excl=x['motivo']
-    out.append(dict(emp=int(e),a=a,z=z,fich=fich,excl=excl,n=len(bs),kg=sum(float(b['kg']) for b in bs),
-      fino=sum(1 for b in bs if err(b)>3),grueso=sum(1 for b in bs if err(b)<-3),adv=len(adv),rech=sum(1 for b in bs if b['cal']=='RECHAZO'),
+    out.append(dict(emp=int(e),a=a,z=z,fich=fich,excl=excl,n=len(bs),np=len(bp),nm=len(bs)-len(bp),kg=sum(float(b['kg']) for b in bs),
+      fino=sum(1 for b in bp if err(b)>3),grueso=sum(1 for b in bp if err(b)<-3),adv=len(adv),rech=sum(1 for b in bp if b['cal']=='RECHAZO'),
       resp=sum(1 for b in adv if b['resp']),nocorr=len(noc),nocorr_l=[(b['nro'],b['ext'],round(err(b),1),b['next']['nro'],round(err(b['next']),1)) for b in noc],
-      rech_l=[(b['nro'],b['ext'],round(err(b),1)) for b in bs if b['cal']=='RECHAZO'],maq=mm,arr=arr))
+      rech_l=[(b['nro'],b['ext'],round(err(b),1)) for b in bp if b['cal']=='RECHAZO'],maq=mm,arr=arr))
 json.dump(out,open(os.path.join(W,'ext.json'),'w'))
 print('ext:',len(out),'turnos')

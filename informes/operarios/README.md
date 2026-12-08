@@ -107,5 +107,8 @@ sin ella, OC-1053017 daba «sobran 780» cuando sobraban 122).
 - Extrusión: minutos con film corriendo en el cuentametros (`plc_minutos.odo_film`) de las 3 máquinas
   mientras el operario estaba fichado. Si la máquina venía parada (> 12 h sin bobinas ni film), el
   tiempo hasta que arranca es calentamiento y no cuenta.
+- Peso justo, finas/gruesas, avisos y rechazos se cuentan solo en EXT-01, EXT-03 y EXT-07 (las de `plc_grupos`, con
+  cuentametros). La EXT-02 queda afuera porque sus metros se cargan a mano y no se pueden verificar (German, 08/12/2026);
+  sus bobinas sí suman en kg y kg/h. `calc` muestra «(de N; EXT-02 aparte M)».
 - Peso justo = bobina dentro de ±3 % de lo que corresponde a sus metros (`error_pct`). Aviso sin
   corregir = la bobina siguiente de esa máquina, del mismo operario, desviada para el mismo lado ≥ 3 %.
