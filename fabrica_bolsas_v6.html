@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10e</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10f</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-10e';   // 10c: 🚫 remito y pedido no aceptan productos dados de baja para el cliente (la lista del cliente manda) y dicen cuál de su lista va en su lugar.   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
+const APP_BUILD='2026-12-10f';   // 10c: 🚫 remito y pedido no aceptan productos dados de baja para el cliente (la lista del cliente manda) y dicen cuál de su lista va en su lugar.   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
 // (anterior) 10a:   // 10a: paradas de corte — «Rotura o ajuste» se separa en teflón/resistencia/pirómetro/pista/eléctrico/mecánico con detalle obligatorio; «Sin programa» no se acepta si la cortadora tiene OC pendientes o en proceso.
 // (anterior) 09d:   // 09d: ficha de Precios — una baja de kilos ya explicada en la bitácora (DAG licitación, Vega compra otras bolsas) queda gris, no roja; las decisiones anuladas no se muestran en la tabla.
 // antes 09c:   // 09c: 🗂 Fichas de estrategia en Plan de empresa (la primera: 💲 Precios, con bitácora de decisiones) · objetivo de la escalera = materia prima + margen del plan (misma base que el resultado) · el camino sigue la Política de precios (escalones), no +2 %/mes · Precios dice a qué estrategia sirve y 🎯 Prioridades a la vista.
@@ -33144,7 +33144,23 @@ function docEnviar(tipo,id){
     +'<button class="btn" onclick="document.getElementById(\'doc-env-modal\').remove()">Cerrar</button></div></div></div>');
   _docEnvSrvPintar();
 }
-function _docLib(){return new Promise((ok,no)=>{if(window.html2pdf)return ok();const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';sc.onload=()=>ok();sc.onerror=()=>no(new Error('No se pudo bajar el generador de PDF (revisá la conexión)'));document.head.appendChild(sc);});}
+// 10f: el generador de PDF se baja de tres CDN en orden (cdnjs → jsdelivr → unpkg), con 15 s por intento.
+// Antes dependía sólo de cdnjs: si ese servidor fallaba o tardaba, no salía ningún PDF.
+const _DOC_LIB_URLS=['https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js','https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js','https://unpkg.com/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js'];
+function _docLibUna(url){return new Promise((ok,no)=>{const sc=document.createElement('script');let fin=false;
+  const t=setTimeout(()=>{if(fin)return;fin=true;sc.remove();no(new Error('tiempo agotado'));},15000);
+  sc.src=url;sc.onload=()=>{if(fin)return;fin=true;clearTimeout(t);window.html2pdf?ok():no(new Error('cargó vacío'));};
+  sc.onerror=()=>{if(fin)return;fin=true;clearTimeout(t);sc.remove();no(new Error('no responde'));};
+  document.head.appendChild(sc);});}
+let _docLibProm=null;
+function _docLib(){
+  if(window.html2pdf)return Promise.resolve();
+  if(_docLibProm)return _docLibProm;
+  _docLibProm=(async()=>{for(const u of _DOC_LIB_URLS){try{await _docLibUna(u);return;}catch(e){console.warn('[PDF] '+u+' → '+e.message);}}
+    throw new Error('No se pudo bajar el generador de PDF (revisá la conexión)');})();
+  _docLibProm.catch(()=>{_docLibProm=null;});   // si falló todo, el próximo intento vuelve a probar
+  return _docLibProm;
+}
 async function _docPdfBlob(doc){
   await _docLib();const css=_docCss().replace(/@page\{[^}]*\}/,'').replace('*{box-sizing','.dc-root,.dc-root *{box-sizing').replace('body{','.dc-root{');
   const w=document.createElement('div');w.style.cssText='position:fixed;left:-10000px;top:0;width:190mm;background:#fff;';
