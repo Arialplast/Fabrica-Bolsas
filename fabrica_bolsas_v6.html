@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10f</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10g</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-10f';   // 10c: 🚫 remito y pedido no aceptan productos dados de baja para el cliente (la lista del cliente manda) y dicen cuál de su lista va en su lugar.   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
+const APP_BUILD='2026-12-10g';   // 10g: ficha de Precios — 📈 Evolución del año: precio real contra el plan de CADA mes (gráfico ene–dic con plan en escalera y Meta), semanas del mes, efecto en el resultado y cuánto fue aumento y cuánto mezcla · Plan de empresa: precio, margen por kilo y margen % se juzgan contra el plan del mes, no contra el objetivo del año.
+// antes 10f:   // 10c: 🚫 remito y pedido no aceptan productos dados de baja para el cliente (la lista del cliente manda) y dicen cuál de su lista va en su lugar.   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
 // (anterior) 10a:   // 10a: paradas de corte — «Rotura o ajuste» se separa en teflón/resistencia/pirómetro/pista/eléctrico/mecánico con detalle obligatorio; «Sin programa» no se acepta si la cortadora tiene OC pendientes o en proceso.
 // (anterior) 09d:   // 09d: ficha de Precios — una baja de kilos ya explicada en la bitácora (DAG licitación, Vega compra otras bolsas) queda gris, no roja; las decisiones anuladas no se muestran en la tabla.
 // antes 09c:   // 09c: 🗂 Fichas de estrategia en Plan de empresa (la primera: 💲 Precios, con bitácora de decisiones) · objetivo de la escalera = materia prima + margen del plan (misma base que el resultado) · el camino sigue la Política de precios (escalones), no +2 %/mes · Precios dice a qué estrategia sirve y 🎯 Prioridades a la vista.
@@ -68269,6 +68270,9 @@ function _peNumeros(anio,metas,rm,hoy){
   return {yms,ymH,pres,ytd,presYtd,presAnio,frac,nPres,nReal,ult};
 }
 // Pura: avance de un objetivo
+// 10g: un indicador de relación (precio, margen por kilo, margen %) se juzga contra el PLAN DE ESE MES (las metas del mes), no contra
+// el objetivo del año: en enero el plan pide $ 3.201 y el objetivo $ 3.458 — cumplir el plan de enero tiene que dar verde.
+function _pePlanRatioMes(ind,ym){try{const M=_rmMetasDe(ym);if(ind==='precio_kg')return M.precio_kg>0?M.precio_kg:(M.venta>0&&M.kg>0?M.venta/M.kg:null);if(ind==='margen_kg')return M.margen>0&&M.kg>0?M.margen/M.kg:null;if(ind==='margen_pct')return M.margen>0&&M.venta>0?M.margen/M.venta*100:null;}catch(e){}return null;}
 function _peAvance(o,N){
   const I=PE_IND[o.ind]||PE_IND.manual;const meta=parseFloat(o.meta);const R={real:null,esperado:null,proy:null,pct:null,estado:'sin',u:o.ind==='manual'?(o.u||''):I.u,menor:o.ind==='manual'?!!o.menor:!!I.menor};
   if(!isFinite(meta))return R;
@@ -68276,7 +68280,7 @@ function _peAvance(o,N){
     R.pct=isFinite(base)&&Math.abs(meta-base)>1e-9?(act-base)/(meta-base):R.menor?(act>0?meta/act:1):(meta!==0?act/meta:null);
     if(R.pct==null)return R;const ref=Math.max(0.05,N.frac);R.estado=R.pct>=1?'ok':R.pct>=ref*0.9?'ok':R.pct>=ref*0.6?'aviso':'mal';return R;}
   if(I.t==='hoy'){const v=N.hoy?N.hoy[o.ind]:null;if(v==null||!isFinite(v))return R;R.real=v;R.hoy=true;R.pct=R.menor?(v<=meta?1:(meta>0?meta/v:0)):(v>=meta?1:(meta>0&&v>0?v/meta:0));R.estado=R.pct>=1?'ok':R.pct>=0.9?'aviso':'mal';return R;}
-  if(I.t==='ratio'){const y=N.ult;if(!y)return R;R.real=o.ind==='margen_pct'?(y.venta>0?y.margen/y.venta*100:null):o.ind==='precio_kg'?(y.kg>0?y.venta/y.kg:null):o.ind==='kg_mes'?y.kg:o.ind==='clientes'?(y.clientes!=null?y.clientes:null):o.ind==='top3'?(y.top3!=null?y.top3:null):(y.kg>0?y.margen/y.kg:null);if(R.real==null)return R;R.esperado=meta;R.proy=R.real;R.ult=y.ym;R.pct=R.menor?(R.real<=meta?1:(R.real>0?meta/R.real:0)):(meta!==0?R.real/meta:null);if(R.pct!=null)R.estado=R.pct>=1?'ok':R.pct>=0.95?'aviso':'mal';return R;}
+  if(I.t==='ratio'){const y=N.ult;if(!y)return R;R.real=o.ind==='margen_pct'?(y.venta>0?y.margen/y.venta*100:null):o.ind==='precio_kg'?(y.kg>0?y.venta/y.kg:null):o.ind==='kg_mes'?y.kg:o.ind==='clientes'?(y.clientes!=null?y.clientes:null):o.ind==='top3'?(y.top3!=null?y.top3:null):(y.kg>0?y.margen/y.kg:null);if(R.real==null)return R;const pm=typeof _pePlanRatioMes==='function'?_pePlanRatioMes(o.ind,y.ym):null;const ref=pm!=null?pm:meta;R.planMes=pm!=null;R.esperado=ref;R.proy=R.real;R.ult=y.ym;R.pct=R.menor?(R.real<=ref?1:(R.real>0?ref/R.real:0)):(ref!==0?R.real/ref:null);if(R.pct!=null)R.estado=R.pct>=1?'ok':R.pct>=0.95?'aviso':'mal';return R;}
   if(N.frac<=0||!N.nReal)return R;
   {const k=o.ind;R.real=N.ytd[k];const hayP=N.nPres===12&&N.presAnio[k]!==0;R.esperado=hayP&&N.presYtd[k]!==0?N.presYtd[k]:meta*N.frac;R.proy=hayP?R.real+(N.presAnio[k]-N.presYtd[k]):R.real/N.frac;
     R.pct=R.menor?(R.real>0?R.esperado/R.real:1):(k==='resultado'?(R.esperado>0?R.real/R.esperado:(R.real>=R.esperado?1:0)):(R.esperado>0?R.real/R.esperado:null));}
@@ -68702,6 +68706,78 @@ function peDecEstado(id){const x=(PE.d.dec||[]).find(d=>d.id===id);if(!x)return;
 function _pfFichas(hoy){const k=PE.ficha||'precios';
   let h='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px">'+PE_FICHAS.map(f=>'<button type="button" class="btn btn-sm'+(f.k===k?' btn-primary':'')+'" '+(f.ok?'onclick="peFicha(\''+f.k+'\')"':'disabled title="Se arma con el mismo molde en la próxima sesión"')+'>'+f.i+' '+f.n+' <span style="opacity:.7;font-size:11px">'+f.g+(f.ok?'':' · pronto')+'</span></button>').join('')+'</div>';
   if(k==='precios')h+=_pfPrecios(hoy);return h;}
+// ===== 📈 EVOLUCIÓN DEL AÑO — precio real contra el plan de cada mes (10g) =====
+// German 10/12: «¿la ficha toma todo el horizonte del plan y va midiendo el precio por kilo real contra el del plan? hay un objetivo
+// general pero también mensual». Como el control presupuestario de un ERP: cada mes se compara contra SU plan (venta ÷ kilos de las
+// metas del mes), no contra el objetivo del año. Además se separa cuánto del cambio fue AUMENTO (mismos productos a los mismos
+// clientes, a otro precio) y cuánto fue MEZCLA (se vendió otra combinación). Real = los números del Resultado del mes (PE.rm).
+const PF_MES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+function _pfMesSig(ym){let y=parseInt(ym.slice(0,4)),m=parseInt(ym.slice(5,7))+1;if(m>12){m=1;y++;}return y+'-'+String(m).padStart(2,'0');}
+function _pfPlanPk(ym){const M=_rmMetasDe(ym);return M.precio_kg>0?M.precio_kg:(M.venta>0&&M.kg>0?M.venta/M.kg:null);}
+function _pfMetaPk(ym){const M=_rmMetasDe(ym);return M.precio_meta>0?M.precio_meta:null;}
+// Pura: semáforo de un mes contra su plan (verde ≥ plan · amarillo hasta 2 % abajo · rojo más abajo)
+function _pfSemMes(real,plan){if(real==null||plan==null)return 'sin';return real>=plan-0.5?'ok':real>=plan*0.98?'aviso':'mal';}
+// Pura: separa el cambio de precio contra la base en aumento y mezcla.
+// base = {clave:{kg,v}} del período base; L = líneas del mes [{k,kg,v}]. Aumento = lo que cambió el precio en los pares que estaban en la base.
+function _pfDescomp(base,L){let bk=0,bv=0;Object.values(base).forEach(b=>{bk+=b.kg;bv+=b.v;});const pBase=bk>0?bv/bk:null;let kg=0,v=0,au=0;
+  L.forEach(x=>{kg+=x.kg;v+=x.v;const b=base[x.k];if(b&&b.kg>0)au+=x.v-x.kg*(b.v/b.kg);});
+  if(!(kg>0)||pBase==null)return null;const real=v/kg;const aum=au/kg;return {pBase,real,aum,mez:real-pBase-aum,kg};}
+function _pfLineasRango(ini,fin){const out=[];(C.remitos||[]).forEach(r=>{if(r.estado==='anulado'||!r.fecha||!r.cliente_id)return;const f=String(r.fecha).slice(0,10);if(f<ini||f>fin)return;
+  (r.remito_lineas||[]).forEach(l=>{if(l.bobina_producida_id||!l.producto_id)return;const p=(C.productos||[]).find(x=>x.id===l.producto_id);if(!p)return;const pb=parseFloat(p.peso_por_bolsa)||0;const emp=(C.emp||[]).find(e=>e.id===p.empaque_id);const upq=parseFloat(emp&&emp.unidades)||0;
+    const paq=parseFloat(l.cantidad_paquetes)||0,uni=parseFloat(l.cantidad_unidades)||0;const kg=pb>0?(upq>0&&paq>0?paq*upq*pb:uni*pb):0;const v=parseFloat(l.subtotal)||(parseFloat(l.precio_paquete)||0)*paq;if(kg>0&&v>0)out.push({f,k:r.cliente_id+'|'+l.producto_id,kg,v});});});return out;}
+function _pfEvolucion(hoy){
+  const anio=PE.anio,ymH=hoy.slice(0,7);const pol=_pcamPol();const bIni=(PE.d.pol&&PE.d.pol.bIni)||'',bFin=(PE.d.pol&&PE.d.pol.bFin)||'';
+  const base={};if(bIni&&bFin)_pfLineasRango(bIni,bFin).forEach(x=>{const b=base[x.k]||(base[x.k]={kg:0,v:0});b.kg+=x.kg;b.v+=x.v;});
+  let pre=[];let b=anio+'-01';for(let i=0;i<3;i++){b=_rmMesAnterior(b);pre.unshift(b);}
+  const meses=pre.concat(_peMeses(anio));
+  const R=meses.map(ym=>{const rm=PE.rm&&PE.rm[ym];const enCurso=ym===ymH;const hay=ym<=ymH&&rm&&rm.kg>0;const real=hay?rm.venta/rm.kg:null;const plan=_pfPlanPk(ym);const meta=_pfMetaPk(ym);
+    let dc=null;if(hay&&Object.keys(base).length){const{iniStr,finStr}=_rmMesRange(ym);dc=_pfDescomp(base,_pfLineasRango(iniStr,finStr));}
+    const aum=dc?dc.aum:null,mez=dc&&real!=null?real-dc.pBase-dc.aum:null;
+    return {ym,pre:ym<anio+'-01',enCurso,real,plan,meta,kg:hay?rm.kg:0,sem:_pfSemMes(real,plan),efecto:real!=null&&plan!=null?(real-plan)*rm.kg:null,aum,mez,pBase:dc?dc.pBase:null};});
+  // semanas del mes en curso
+  const{iniStr}=_rmMesRange(ymH);const sem={};_pfLineasRango(iniStr,hoy).forEach(x=>{const d=new Date(x.f+'T12:00:00');const dw=(d.getDay()+6)%7;d.setDate(d.getDate()-dw);const k=localDate(d);const s=sem[k]||(sem[k]={kg:0,v:0});s.kg+=x.kg;s.v+=x.v;});
+  return {R,anio,ymH,sem:Object.keys(sem).sort().map(k=>({k,pk:sem[k].v/sem[k].kg,kg:sem[k].kg})),pBase:R.find(x=>x.pBase!=null)?.pBase||null};
+}
+function _pfEvoChart(E){
+  const R=E.R;const W=1040,H=230,L=56,Rt=12,T=22,B=30;const vals=[];R.forEach(x=>{[x.real,x.plan,x.meta].forEach(v=>{if(v>0)vals.push(v);});});if(!vals.length)return '';
+  let mn=Math.min(...vals),mx=Math.max(...vals);const pad=Math.max(40,(mx-mn)*0.15);mn=Math.floor((mn-pad)/50)*50;mx=Math.ceil((mx+pad)/50)*50;const y=v=>T+(mx-v)/(mx-mn)*(H-T-B);const bw=(W-L-Rt)/R.length;
+  const col={ok:'#16a34a',aviso:'#d97706',mal:'#dc2626',sin:'#94a3b8'};let g='';
+  const paso=(mx-mn)>600?200:100;for(let v=Math.ceil(mn/paso)*paso;v<=mx;v+=paso)g+='<line x1="'+L+'" x2="'+(W-Rt)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#eef0f3"/><text x="'+(L-7)+'" y="'+(y(v)+4)+'" text-anchor="end" font-size="11" fill="#8a8f9a">'+v.toLocaleString('es-AR')+'</text>';
+  const iA=R.findIndex(x=>!x.pre);if(iA>0)g+='<rect x="'+L+'" y="'+T+'" width="'+(bw*iA)+'" height="'+(H-T-B)+'" fill="#f8fafc"/><text x="'+(L+bw*iA/2)+'" y="'+(T-8)+'" text-anchor="middle" font-size="10.5" fill="#94a3b8">antes del plan</text>';
+  R.forEach((x,i)=>{const cx=L+i*bw+bw/2;if(x.real!=null){const w=bw*0.46;const c=x.pre?'#94a3b8':col[x.sem];g+='<rect x="'+(cx-w/2)+'" y="'+y(x.real)+'" width="'+w+'" height="'+(H-B-y(x.real))+'" fill="'+c+'" opacity="'+(x.enCurso?0.45:0.9)+'" rx="3"><title>'+PF_MES[parseInt(x.ym.slice(5))-1]+': real $ '+Math.round(x.real).toLocaleString('es-AR')+(x.plan?' · plan $ '+Math.round(x.plan).toLocaleString('es-AR'):'')+'</title></rect>'
+      +'<text x="'+cx+'" y="'+(y(x.real)-5)+'" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">'+Math.round(x.real).toLocaleString('es-AR')+'</text>';}
+    g+='<text x="'+cx+'" y="'+(H-B+16)+'" text-anchor="middle" font-size="11" fill="'+(x.enCurso?'#0f1115':'#64748b')+'" font-weight="'+(x.enCurso?700:400)+'">'+PF_MES[parseInt(x.ym.slice(5))-1]+(x.ym.slice(0,4)!==String(E.anio)?" '"+x.ym.slice(2,4):'')+(x.enCurso?' ·hoy':'')+'</text>';});
+  const step=(k,st,dash)=>{let d='';R.forEach((x,i)=>{const v=x[k];if(!(v>0))return;const x0=L+i*bw,x1=x0+bw;d+=(d&&R[i-1]&&R[i-1][k]>0?'L':'M')+x0+' '+y(v)+' L'+x1+' '+y(v)+' ';});return d?'<path d="'+d+'" fill="none" stroke="'+st+'" stroke-width="2.2"'+(dash?' stroke-dasharray="6 5"':'')+'/>':'';};
+  g+=step('meta','#2563eb',true)+step('plan','#0f1115',false);
+  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">'+g+'</svg>';
+}
+function _pfEvoHtml(hoy){
+  let E;try{E=_pfEvolucion(hoy);}catch(e){console.warn('evolución',e);return '';}
+  const f=v=>v==null||!isFinite(v)?'—':'$ '+Math.round(v).toLocaleString('es-AR');const sg=v=>v==null||!isFinite(v)?'—':(v>=0?'+':'−')+'$ '+Math.abs(Math.round(v)).toLocaleString('es-AR');
+  const fM=v=>v==null?'—':(v>=0?'+':'−')+'$ '+(Math.abs(v)/1e6).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' M';const pc=(a,b)=>a!=null&&b>0?((a/b-1)*100):null;
+  const semC={ok:['#15803d','#dcfce7','en el plan'],aviso:['#b45309','#fef3c7','hasta 2 % abajo'],mal:['#b91c1c','#fee2e2','debajo del plan'],sin:['#64748b','#f1f5f9','—']};
+  // lectura: el mes en curso (o el último con dato)
+  const conD=E.R.filter(x=>x.real!=null);const U=conD.find(x=>x.enCurso)||conD[conD.length-1];let lect='';
+  if(U){const nm=PF_MES[parseInt(U.ym.slice(5))-1].toLowerCase();const ref=U.plan!=null?U.plan:U.pBase;const dif=pc(U.real,ref);
+    lect='<b>'+(U.enCurso?nm+' (en curso)':nm)+':</b> '+f(U.real)+'/kg contra '+(U.plan!=null?'el plan del mes '+f(U.plan):'la base de la política '+f(U.pBase))+(dif!=null?' → <b style="color:'+(dif>=0?'#15803d':'#b91c1c')+'">'+(dif>=0?'+':'')+dif.toFixed(1).replace('.',',')+' %</b>':'')
+      +(U.aum!=null?' · contra la base: aumento '+sg(U.aum)+'/kg, mezcla '+sg(U.mez)+'/kg':'')+(U.efecto!=null?' · efecto en el resultado '+fM(U.efecto):'')+'.';}
+  const vis=E.R.filter(x=>x.real!=null||(x.ym>E.ymH&&x.ym<=_pfMesSig(E.ymH)));
+  const tot=E.R.filter(x=>!x.pre&&x.real!=null&&x.plan!=null);const tk=tot.reduce((a,x)=>a+x.kg,0);const tr=tk>0?tot.reduce((a,x)=>a+x.real*x.kg,0)/tk:null,tp=tk>0?tot.reduce((a,x)=>a+x.plan*x.kg,0)/tk:null;const te=tot.reduce((a,x)=>a+(x.efecto||0),0);
+  let h='<div class="card vel-c"><div class="vel-ct" style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">📈 Evolución del año: precio real contra el plan de cada mes'
+    +'<span style="font-size:12px;font-weight:400;color:#475569"><span style="display:inline-block;width:10px;height:10px;background:#16a34a;border-radius:2px;vertical-align:-1px"></span> real (color = contra su plan) &nbsp; <span style="display:inline-block;width:16px;border-top:2.5px solid #0f1115;vertical-align:3px"></span> plan &nbsp; <span style="display:inline-block;width:16px;border-top:2.5px dashed #2563eb;vertical-align:3px"></span> Meta</span></div>'
+    +(lect?'<div style="font-size:13.5px;line-height:1.5;background:#f8fafc;border:1px solid #e3e7ee;border-radius:9px;padding:8px 11px;margin:4px 0 8px">'+lect+'</div>':'')
+    +_pfEvoChart(E)
+    +(E.sem.length?'<div style="font-size:12.5px;color:#334155;margin:6px 0 2px"><b>Semanas de este mes:</b> '+E.sem.map(s=>'<span style="white-space:nowrap">'+s.k.split('-').reverse().slice(0,2).join('/')+' '+f(s.pk)+' <span class="dk-mut">('+Math.round(s.kg).toLocaleString('es-AR')+' kg)</span></span>').join(' · ')+'</div>':'')
+    +'<div class="cen-wrap" style="margin-top:6px"><table class="cen-m"><thead><tr><th class="l">Mes</th><th>Plan $/kg</th><th>Real $/kg</th><th>Contra el plan</th><th title="(real − plan) × kilos del mes">Efecto en el resultado</th><th title="Mismos productos a los mismos clientes que en la base, a otro precio">Por aumento</th><th title="Se vendió otra combinación de clientes y productos">Por mezcla</th></tr></thead><tbody>'
+    +vis.map(x=>{const c=semC[x.pre?'sin':x.sem];const nm=PF_MES[parseInt(x.ym.slice(5))-1]+' '+x.ym.slice(2,4);const fut=x.real==null;
+      return '<tr style="'+(fut?'color:#94a3b8':'')+'"><td class="l"><b>'+nm+'</b>'+(x.enCurso?' <span class="dk-mut">(en curso)</span>':'')+(x.pre?' <span class="dk-mut">(antes del plan)</span>':'')+'</td><td>'+f(x.plan)+(x.meta?'<div class="dk-mut" style="font-size:11px">Meta '+f(x.meta)+'</div>':'')+'</td><td><b>'+f(x.real)+'</b></td>'
+        +'<td>'+(x.real!=null&&x.plan!=null?'<span style="display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:600;color:'+c[0]+';background:'+c[1]+'">'+(pc(x.real,x.plan)>=0?'+':'')+pc(x.real,x.plan).toFixed(1).replace('.',',')+' %</span>':'—')+'</td>'
+        +'<td style="color:'+(x.efecto!=null?(x.efecto>=0?'#15803d':'#b91c1c'):'inherit')+'">'+fM(x.efecto)+'</td><td>'+sg(x.aum)+'</td><td>'+sg(x.mez)+'</td></tr>';}).join('')
+    +(tot.length?'<tr style="background:#f1f5f9;font-weight:700"><td class="l">Año '+E.anio+' hasta hoy</td><td>'+f(tp)+'</td><td>'+f(tr)+'</td><td>'+(tr&&tp?((tr/tp-1)*100>=0?'+':'')+((tr/tp-1)*100).toFixed(1).replace('.',',')+' %':'—')+'</td><td style="color:'+(te>=0?'#15803d':'#b91c1c')+'">'+fM(te)+'</td><td colspan="2"></td></tr>':'')
+    +'</tbody></table></div>'
+    +'<div class="dk-mut" style="font-size:11.5px;line-height:1.5;margin-top:6px">Real = venta ÷ kilos del Resultado del mes. Plan = venta ÷ kilos de las metas del mes (el presupuesto congelado que da los $ 95 M). Meta = el objetivo comercial (escenario Meta). Aumento y mezcla se miden contra la base de la política'+(E.pBase?' ('+f(E.pBase)+'/kg, '+((PE.d.pol&&PE.d.pol.bIni)||'').split('-').reverse().slice(1).join('/')+')':'')+': aumento = mismos productos a los mismos clientes a otro precio; mezcla = el resto (se vendió otra combinación). Verde: en el plan o arriba · amarillo: hasta 2 % abajo · rojo: más abajo.</div></div>';
+  return h;
+}
 function _pfPrecios(hoy){
   const D=_pfCalc();const f=v=>v==null||!isFinite(v)?'—':'$ '+Math.round(v).toLocaleString('es-AR');const kgf=v=>Math.round(v).toLocaleString('es-AR');
   const dec=(PE.d.dec||[]).filter(x=>(x.ficha||'precios')==='precios');const pend=dec.filter(x=>x.estado==='pend').length;
@@ -68716,6 +68792,7 @@ function _pfPrecios(hoy){
     {l:'Le queda por kilo',v:f(D.mStd),s:'sobre el costo estándar · la estructura pide '+f(D.est),cls:D.mStd!=null&&D.est>0?(D.mStd>=D.est?'dk-okv':'dk-red'):''},
     {l:'Kilos debajo del piso',v:kgf(kgRojo)+' kg/mes',s:G.rojo.length?G.rojo.length+' cliente'+(G.rojo.length>1?'s':'')+' · pierden plata':'ninguno',cls:G.rojo.length?'dk-red':'dk-okv'},
     {l:'Decisiones pendientes',v:String(pend),s:'en la bitácora de abajo',cls:pend?'dk-warn':''}]);
+  h+=_pfEvoHtml(hoy);
   h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:10px 0">'+Object.keys(PF_GRUPOS).map(g=>{const c=PF_GRUPOS[g];const L=G[g];
     return '<div style="border:1px solid '+c[4]+';background:'+c[3]+';border-radius:10px;padding:10px 12px"><div style="font-weight:700;color:'+c[2]+';font-size:13.5px">'+c[0]+' · '+L.length+'</div><div style="font-size:11.5px;color:'+c[2]+';opacity:.85;margin-bottom:4px">'+c[1]+'</div><div style="font-size:12.5px;line-height:1.6">'
       +(L.length?L.map(x=>'<a style="cursor:pointer;color:#0f1115;text-decoration:underline;text-decoration-color:#cbd5e1" onclick="peIrCliente('+x.id+')">'+escapeHtml(x.nom)+'</a>').join(' · '):'<span class="dk-mut">ninguno</span>')+'</div></div>';}).join('')+'</div>';
