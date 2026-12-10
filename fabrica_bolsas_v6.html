@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10a</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10b</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-10a';   // 10a: paradas de corte — «Rotura o ajuste» se separa en teflón/resistencia/pirómetro/pista/eléctrico/mecánico con detalle obligatorio; «Sin programa» no se acepta si la cortadora tiene OC pendientes o en proceso.
+const APP_BUILD='2026-12-10b';   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
+// (anterior) 10a:   // 10a: paradas de corte — «Rotura o ajuste» se separa en teflón/resistencia/pirómetro/pista/eléctrico/mecánico con detalle obligatorio; «Sin programa» no se acepta si la cortadora tiene OC pendientes o en proceso.
 // (anterior) 09d:   // 09d: ficha de Precios — una baja de kilos ya explicada en la bitácora (DAG licitación, Vega compra otras bolsas) queda gris, no roja; las decisiones anuladas no se muestran en la tabla.
 // antes 09c:   // 09c: 🗂 Fichas de estrategia en Plan de empresa (la primera: 💲 Precios, con bitácora de decisiones) · objetivo de la escalera = materia prima + margen del plan (misma base que el resultado) · el camino sigue la Política de precios (escalones), no +2 %/mes · Precios dice a qué estrategia sirve y 🎯 Prioridades a la vista.
 // antes 09b:   // 09b: ⚡ producción sin recargar la base: guardar prioridades (Planificar, ⚡ Apurar, 🧲 Acercar) en paralelo y con la caché parcheada; cambiar estado/empaque de OC, suspender/reactivar, alta manual de OE/OC traen sólo esa orden.
@@ -74918,7 +74919,7 @@ function _pintarPanelCorte(){
       +(CVV.maqs.includes(maq.id)?_pstCardHTML(maq.id):'')   // 19e: pistas
       +_pcorteBobinasHTML(enProc,maq.id);
     } else {
-      html+='<div style="text-align:center;padding:18px 0;color:var(--text3);font-size:14px;">Sin orden en proceso<br><span style="font-size:12px;">Escaneá el QR de una OC para empezar</span></div>';
+      html+='<div style="text-align:center;padding:18px 0;color:var(--text3);font-size:14px;">Sin orden en proceso<br><span style="font-size:12px;">Escaneá el QR de una OC'+(pend.length?' o tocá «📋 Órdenes de esta máquina»':'')+' para empezar</span></div>';
     }
 
     if(proxima){
@@ -74936,7 +74937,7 @@ function _pintarPanelCorte(){
             +'<div style="font-size:13px;color:'+(mat.ok?'var(--green)':mat.warn?'var(--amber)':'var(--red)')+';margin-top:2px;font-weight:600;">'+mat.txt+'</div>'
           +'</div>'
         +'</div>'
-      +(pend.length>1?'<div style="font-size:11px;color:var(--text3);margin-top:8px;">+ '+(pend.length-1)+' más en cola</div>':'')
+      +'<button class="btn" style="width:100%;margin-top:10px;padding:12px;font-size:15px;font-weight:800;color:var(--accent);border-color:var(--accent);border-width:2px;" onclick="_pcorteColaAbrir('+maq.id+')">📋 Órdenes de esta máquina ('+pend.length+')</button>'   // 10b
       +'</div>';
     } else if(!fuera&&!enProc){
       html+='<div style="border-top:1px dashed var(--border);margin-top:14px;padding-top:12px;font-size:13px;color:var(--green);">✓ Sin cola para esta máquina</div>';
@@ -74959,6 +74960,73 @@ function _pintarPanelCorte(){
   setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),200);
 }
 
+// ===== 📋 10b — ÓRDENES DE ESTA MÁQUINA (German 10/12: «que el operario vea las OC pendientes de cada máquina con
+// sus bobinas, por si no estoy y me olvido de darles las hojas»). Es un AGREGADO: escanear la hoja sigue igual.
+// «▶ Empezar» hace exactamente lo mismo que escanear el QR de la hoja (mismo camino: freno de paradas, operario, estados).
+// Pura: bobinas en stock para una OC → {deOC:[...], libres:n, mDeOC, nec}
+function _pcorteColaBobinas(oc){
+  const tipo=oc.productos?.bobina_id||(C.productos||[]).find(p=>p.id===oc.producto_id)?.bobina_id||0;
+  const asoc=new Set((oc.orden_corte_bobinas||[]).map(b=>b.bobina_producida_id));
+  const stock=(C.bobinas_prod||[]).filter(b=>b.en_stock&&!b.fuera_de_rango&&!b.anulada&&!asoc.has(b.id));
+  const deOC=stock.filter(b=>b.reservada_oc_id===oc.id||(oc.orden_extrusion_id&&b.orden_id===oc.orden_extrusion_id&&(!b.reservada_oc_id||b.reservada_oc_id===oc.id)))
+    .filter(b=>{try{return !(typeof _bobDuenaViva==='function'&&_bobDuenaViva(b,oc));}catch(e){return true;}})
+    .sort((a,b)=>new Date(a.fecha_produccion||0)-new Date(b.fecha_produccion||0)||a.id-b.id);
+  const ids=new Set(deOC.map(b=>b.id));
+  const libres=tipo?stock.filter(b=>!ids.has(b.id)&&(b.bobina_tipo_id??b.bobinas?.id)===tipo&&!b.orden_id&&!b.reservada_oc_id).length:0;
+  const mDeOC=deOC.reduce((a,b)=>a+(parseFloat(b.metros_reales)||0),0);
+  const usados=(oc.orden_corte_bobinas||[]).reduce((a,b)=>a+(parseFloat(b.metros_usados)||0),0);
+  return{deOC,libres,mDeOC,usados,nec:parseFloat(oc.metros_necesarios)||0};
+}
+// Pura: OC para cortar en esa máquina (en proceso primero, después pendientes en el orden del programa)
+function _pcorteColaOCs(maqId,sched){
+  const S=sched||{};const t=o=>{const x=S[o.id];return x&&x.ini?new Date(x.ini).getTime():Infinity;};
+  return (C.ord_corte||[]).filter(o=>(o.estado==='Pendiente'||o.estado==='En proceso')&&(o.orden_corte_maquinas||[]).some(om=>String(om.maquina_id)===String(maqId)))
+    .sort((a,b)=>(b.estado==='En proceso')-(a.estado==='En proceso')||t(a)-t(b)||(a.prioridad||99)-(b.prioridad||99)||new Date(a.created_at)-new Date(b.created_at));
+}
+function _pcorteColaAbrir(maqId){
+  const maq=(C.maq_corte||[]).find(m=>String(m.id)===String(maqId));if(!maq)return;
+  let sched={};try{sched=(typeof calcScheduleCorteReal==='function')?calcScheduleCorteReal():{};}catch(e){}
+  const L=_pcorteColaOCs(maq.id,sched);const f=n=>Math.round(n).toLocaleString('es-AR');
+  const fila=(o,i)=>{
+    const prod=o.productos||(C.productos||[]).find(p=>p.id===o.producto_id);
+    const B=_pcorteColaBobinas(o);const falta=Math.max(0,B.nec-B.usados);
+    const alcanza=B.nec>0?B.mDeOC>=falta*0.97:B.deOC.length>0;
+    const sem=o.estado==='En proceso'?'▶':(B.deOC.length?(alcanza?'🟢':'🟡'):'🔴');
+    const sp=sched[o.id];
+    const bobs=B.deOC.slice(0,10).map(b=>'<span style="display:inline-block;font-family:monospace;font-size:14px;background:var(--bg3);border-radius:6px;padding:3px 8px;margin:2px;"><b>'+escapeHtml(b.numero_bobina||'')+'</b> '+f(b.metros_reales||0)+' m</span>').join('')
+      +(B.deOC.length>10?' <span style="color:var(--text3)">+'+(B.deOC.length-10)+' más</span>':'');
+    return '<div style="border:2px solid '+(o.estado==='En proceso'?'var(--green)':'var(--border)')+';border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--bg2);">'
+      +'<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">'
+        +'<div style="font-size:26px;">'+sem+'</div>'
+        +'<div style="flex:1;min-width:220px;">'
+          +'<div style="font-size:20px;font-weight:900;">'+(i+1)+'. '+escapeHtml(o.numero_orden||'')+(o.estado==='En proceso'?' <span style="font-size:13px;color:var(--green);">CORTANDO</span>':'')+'</div>'
+          +'<div style="font-size:15px;font-weight:600;">'+escapeHtml(prod?((prod.codigo?prod.codigo+' · ':'')+(prod.descripcion||'')):'—')+'</div>'
+          +'<div style="font-size:13px;color:var(--text2);">'+escapeHtml(o.cliente||'—')+' · '+f(o.cantidad_paquetes||0)+' paq · '+f(o.bolsones_a_producir||0)+' bultos'+(sp&&sp.ini?' · arranca ~'+_gpFd(new Date(sp.ini).getTime()):'')+'</div>'
+        +'</div>'
+        +(o.estado==='En proceso'?'':'<button class="btn btn-primary" style="padding:14px 22px;font-size:17px;font-weight:900;" onclick="_pcorteColaEmpezar('+o.id+','+maq.id+')">▶ Empezar</button>')
+      +'</div>'
+      +'<div style="margin-top:8px;font-size:14px;">'
+        +(B.deOC.length
+          ?'<b style="color:'+(alcanza?'var(--green)':'var(--amber)')+'">📦 '+B.deOC.length+' bobina'+(B.deOC.length===1?'':'s')+' en stock · '+f(B.mDeOC)+' m</b>'+(B.nec?' <span style="color:var(--text3)">(le faltan cortar ~'+f(falta)+' m)</span>':'')+'<div style="margin-top:4px;">'+bobs+'</div>'
+          :'<b style="color:var(--red)">🔴 Sin bobinas en stock para esta orden</b>'+(B.libres?' <span style="color:var(--text3)">· hay '+B.libres+' de stock libre del mismo tipo — preguntá antes de usarlas</span>':' <span style="color:var(--text3)">· esperar extrusión</span>'))
+      +'</div></div>';};
+  document.getElementById('pcola-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="pcola-modal" style="z-index:2147482000;"><div class="modal-card" style="max-width:900px;width:97%;max-height:92vh;overflow:auto;">'
+    +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><div style="font-size:22px;font-weight:900;flex:1;">📋 Órdenes para '+escapeHtml(maq.nombre)+'</div>'
+    +'<button class="btn" onclick="document.getElementById(\'pcola-modal\').remove();setTimeout(()=>document.getElementById(\'pcorte-pistola-input\')?.focus(),80)">✕ Cerrar</button></div>'
+    +'<div style="font-size:14px;color:var(--text2);margin-bottom:10px;">En el orden del programa. «▶ Empezar» es lo mismo que escanear la hoja de la OC. Las bobinas igual se escanean al montarlas.</div>'
+    +(L.length?L.map(fila).join(''):'<div style="font-size:16px;color:var(--text3);padding:20px;text-align:center;">No hay órdenes asignadas a esta máquina. Avisá a la oficina.</div>')
+    +'</div></div>');
+}
+async function _pcorteColaEmpezar(ocId,maqId){
+  const oc=(C.ord_corte||[]).find(o=>o.id===ocId);if(!oc)return;
+  if(!(window._pcorteOperario||'').trim()){toast('Elegí primero tu nombre arriba','amber');return;}
+  if(!confirm('¿Empezar '+(oc.numero_orden||'')+' ('+(oc.cliente||'')+') en esta máquina?'))return;
+  document.getElementById('pcola-modal')?.remove();
+  window._pcorteMaquinaId=parseInt(maqId)||null;
+  try{if(window._pcorteMaquinaId)localStorage.setItem('conf_last_maq',String(window._pcorteMaquinaId));}catch(e){}
+  await _pcorteProcesarEscaneo(oc.numero_orden);   // mismo camino que la pistola
+}
 // Sección de bobinas para la OC en proceso en el panel de corte.
 // Muestra DOS bloques separados: (1) ya asociadas (lo que el operario ya cargó),
 // (2) disponibles del tipo (para buscar/separar y agregar a mano si no usa el lector).
