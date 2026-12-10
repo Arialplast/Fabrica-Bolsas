@@ -14,6 +14,7 @@ let impreso = null;
 globalThis._imprimirHTML = (h) => { impreso = h; };
 globalThis.planoRemito = r => r.plano;
 globalThis.getPaqBolsonAplicable = () => null;
+globalThis._prodDoc = p => p || null;   // vive fuera del bloque (10c)
 const cli = { id: 47, nombre: 'LYME SA', razon_social: 'LYME S. A.', condicion_iva: 'con_iva', cuit: '30-63935839-5', direccion: 'MONTES DE OCA MANUEL 1764 Piso:9 Dpto:B', localidad: 'LA PLATA', provincia: 'CIUDAD AUTONOMA DE BUENOS AIRES', codigo_postal: 'CP: 1270' };
 globalThis.C = {
   productos: [{ id: 19, codigo: '00408', descripcion: 'BOLSA RESIDUO GRANEL NEGRA 45X50  POLIPLAST X 1UND', paquetes_por_bolson: 1000 },

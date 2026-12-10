@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10c</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10d</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-10c';   // 10c: 🚫 remito y pedido no aceptan productos dados de baja para el cliente (la lista del cliente manda) y dicen cuál de su lista va en su lugar.   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
+const APP_BUILD='2026-12-10d';   // 10c: 🚫 remito y pedido no aceptan productos dados de baja para el cliente (la lista del cliente manda) y dicen cuál de su lista va en su lugar.   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
 // (anterior) 10a:   // 10a: paradas de corte — «Rotura o ajuste» se separa en teflón/resistencia/pirómetro/pista/eléctrico/mecánico con detalle obligatorio; «Sin programa» no se acepta si la cortadora tiene OC pendientes o en proceso.
 // (anterior) 09d:   // 09d: ficha de Precios — una baja de kilos ya explicada en la bitácora (DAG licitación, Vega compra otras bolsas) queda gris, no roja; las decisiones anuladas no se muestran en la tabla.
 // antes 09c:   // 09c: 🗂 Fichas de estrategia en Plan de empresa (la primera: 💲 Precios, con bitácora de decisiones) · objetivo de la escalera = materia prima + margen del plan (misma base que el resultado) · el camino sigue la Política de precios (escalones), no +2 %/mes · Precios dice a qué estrategia sirve y 🎯 Prioridades a la vista.
@@ -27531,6 +27531,8 @@ function _remitoFormalHTML(r,ped,filas,totalBultos,hayEspecial){
     // 05j: 🔴 la CANTIDAD es en PAQUETES (la unidad en que se vende y se factura).
     // Antes salía f.uni||f.paq → REM-00749 Collinet (00003 x10) decía 5.000 y 1.500
     // en vez de 500 y 150 paq. Las bolsas sueltas quedan como dato al lado.
+    if(f.granel)return '<tr><td class="c-cant">'+_remKg(f.kg)+' kg</td><td class="c-cod">'+e(f.prod?.codigo||'—')+'</td>'
+      +'<td>'+e(f.prod?.descripcion||'—')+'<span class="sub"> · '+f.bultos+' bobina'+(f.bultos===1?'':'s')+'</span></td><td class="c-bul">'+f.bultos+'</td></tr>';
     const cant=f.paq||f.uni||0;
     const det=(f.prod?.descripcion||'—');
     // 05k: German: «las bolsas como dato no, confunden; poner 500 paq x 10 uni».
@@ -27596,6 +27598,7 @@ function _remitoFormalHTML(r,ped,filas,totalBultos,hayEspecial){
       +filasHtml
       +'<tr class="tot"><td></td><td></td><td style="text-align:right">Total bultos</td><td class="c-bul">'+totalBultos.toLocaleString('es-AR')+'</td></tr>'
     +'</tbody></table>'
+    +_remBobinasHTML(filas,9)
     +(hayEspecial?'<div class="aviso"><b>⚠ Bultos especiales:</b> en las filas marcadas el cliente arma el bulto con otra cantidad de paquetes.</div>':'')
     +(ped?.numero_pedido||r.observaciones?'<div class="obs">'+(ped?.oc_cliente?'<b>Orden de compra N° '+e(ped.oc_cliente)+'</b> · ':'')+(ped?.numero_pedido?'Pedido '+e(ped.numero_pedido):'')+(r.observaciones?(ped?.numero_pedido?' · ':'')+e(r.observaciones):'')+'</div>':'')
     +'<div class="caja rec"><div class="t">RECIBI CONFORME</div>'
@@ -27606,6 +27609,31 @@ function _remitoFormalHTML(r,ped,filas,totalBultos,hayEspecial){
     +'</body></html>';
 }
 
+// 10d: número de bobina para el remito por kilo (lo que el cliente controla al recibir).
+const _REM_BOB={};   // id → numero_bobina (C.bobinas_prod trae sólo las últimas 50)
+function _remBobNro(id){
+  if(_REM_BOB[id])return _REM_BOB[id];
+  const b=(C.bobinas_prod||[]).find(x=>x.id===id)||(C.bobinas_hist||[]).find(x=>x.id===id);
+  return (b&&b.numero_bobina)||('#'+id);
+}
+function _remKg(n){return (Math.round((+n||0)*100)/100).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+// Detalle de bobinas: grilla Nº · kg, 4 columnas, con total. Lo usan los dos formatos de remito.
+function _remBobinasHTML(filas,fs){
+  return filas.filter(f=>f.granel).map(f=>{
+    const n=f.bobinas.length,cols=4,rows=Math.ceil(n/cols),nc=Math.min(cols,n);
+    const th='background:#e5e7eb;padding:1.2mm 2mm;font-size:'+(fs-1)+'pt;';
+    const td='padding:1.2mm 2mm;font-size:'+fs+'pt;border-bottom:1px solid #e5e7eb;';
+    let h='<div style="margin:3mm 0 2mm;font-weight:700;font-size:'+(fs+1)+'pt">Detalle de bobinas · '+escapeHtml(f.prod?.codigo||'')+' '+escapeHtml(f.prod?.descripcion||'')+'</div>'
+      +'<table style="width:100%;border-collapse:collapse;margin:0 0 2mm"><thead><tr>';
+    for(let c=0;c<nc;c++)h+='<th style="'+th+'text-align:left">Nº bobina</th><th style="'+th+'text-align:right">kg</th>';
+    h+='</tr></thead><tbody>';
+    for(let r=0;r<rows;r++){h+='<tr>';for(let c=0;c<nc;c++){const b=f.bobinas[c*rows+r];
+      h+=b?'<td style="'+td+'font-family:monospace">'+escapeHtml(String(b.nro))+'</td><td style="'+td+'text-align:right">'+_remKg(b.kg)+'</td>':'<td></td><td></td>';}
+      h+='</tr>';}
+    return h+'</tbody></table><div style="text-align:right;font-weight:700;font-size:'+(fs+1)+'pt">'+n+' bobina'+(n===1?'':'s')+' · '+_remKg(f.kg)+' kg</div>';
+  }).join('');
+}
+
 // 05a: el remito impreso lleva UNA fila por producto. Si el mismo producto viene
 // en dos líneas (lo del pedido + un excedente), se suman paquetes y unidades y
 // los bultos se calculan sobre el total — así se cuenta y se firma en la puerta.
@@ -27613,16 +27641,30 @@ function _remitoFormalHTML(r,ped,filas,totalBultos,hayEspecial){
 function _remitoLineasAgrupadas(lineas){
   const orden=[],m={};
   (lineas||[]).forEach(l=>{
-    const k=l.producto_id!=null?'p'+l.producto_id:'l'+orden.length;
-    if(!m[k]){m[k]=Object.assign({},l,{cantidad_paquetes:0,cantidad_unidades:0});orden.push(k);}
+    // 10d: una línea con bobina (venta por kilo) no se mezcla con bolsas del mismo producto:
+    // se agrupa aparte y guarda la lista de bobinas para el detalle del remito.
+    const gr=!!l.bobina_producida_id;
+    const k=(gr?'g':'p')+(l.producto_id!=null?l.producto_id:'l'+orden.length);
+    if(!m[k]){m[k]=Object.assign({},l,{cantidad_paquetes:0,cantidad_unidades:0},gr?{granel:true,bobinas:[],kg:0}:{});orden.push(k);}
     m[k].cantidad_paquetes+=(+l.cantidad_paquetes||0);
     m[k].cantidad_unidades+=(+l.cantidad_unidades||0);
+    if(gr){const kg=parseFloat(l.kg_reales)||(+l.cantidad_paquetes||0);m[k].kg+=kg;m[k].bobinas.push({id:l.bobina_producida_id,kg});}
   });
   return orden.map(k=>m[k]);
 }
 
+let _imprimirRemito_trajo=false;
 function imprimirRemito(remitoId){
   const r=C.remitos.find(x=>x.id===remitoId);if(!r)return;
+  // 10d: los números de bobina que no están en memoria se traen antes de imprimir (una vez).
+  const _faltBob=[...new Set((r.remito_lineas||[]).filter(l=>l.bobina_producida_id&&String(_remBobNro(l.bobina_producida_id)).startsWith('#')).map(l=>l.bobina_producida_id))];
+  if(_faltBob.length&&typeof sb!=='undefined'&&!_imprimirRemito_trajo){
+    sb.from('bobinas_producidas').select('id,numero_bobina').in('id',_faltBob).then(({data})=>{
+      (data||[]).forEach(b=>{if(b.numero_bobina)_REM_BOB[b.id]=b.numero_bobina;});
+      _imprimirRemito_trajo=true;try{imprimirRemito(remitoId);}finally{_imprimirRemito_trajo=false;}
+    },()=>{_imprimirRemito_trajo=true;try{imprimirRemito(remitoId);}finally{_imprimirRemito_trajo=false;}});
+    return;
+  }
   const lineas=_remitoLineasAgrupadas(r.remito_lineas||[]);
   const ped=C.pedidos.find(p=>p.id===r.pedido_id);
 
@@ -27644,6 +27686,11 @@ function imprimirRemito(remitoId){
   let totalBultos=0,totalPaquetes=0,hayEspecial=false;
   const filas=lineas.map(l=>{
     const prod=C.productos.find(p=>p.id===l.producto_id);
+    if(l.granel){   // 10d: venta por kilo — cada bobina es un bulto
+      const bobs=l.bobinas.slice().sort((a,b)=>a.id-b.id).map(b=>({nro:_remBobNro(b.id),kg:b.kg}));
+      totalBultos+=bobs.length;
+      return {prod:_prodDoc(prod),granel:true,kg:Math.round(l.kg*100)/100,bobinas:bobs,bultos:bobs.length,paq:0,uni:0,paqPorBolson:0,paqDef:0,esEspecial:false};
+    }
     const paqDef=parseInt(prod?.paquetes_por_bolson)||0;
     const paqOC=parseInt(ocPorProducto[l.producto_id])||0;
     let paqEsp=0;
@@ -27662,6 +27709,7 @@ function imprimirRemito(remitoId){
     return {prod:_prodDoc(prod),paq,bultos,uni:l.cantidad_unidades||0,paqPorBolson,paqDef,esEspecial};
   });
 
+  const totalKgGr=filas.reduce((a,f)=>a+(f.granel?f.kg:0),0);   // 10d
   // 30b: el remito del circuito formal sale con el formato ARIALPLAST (el de Flexxus).
   if(planoRemito(r)==='formal'){
     _imprimirHTML(_remitoFormalHTML(r,ped,filas,totalBultos,hayEspecial),'Remito '+r.numero_remito);
@@ -27716,6 +27764,11 @@ function imprimirRemito(remitoId){
       +'<th>Código</th><th>Descripción</th><th style="text-align:center">Paq/bulto</th><th style="text-align:center">Bultos</th><th style="text-align:center">Paquetes</th><th style="text-align:center">Unidades</th>'
     +'</tr></thead><tbody>'
     +filas.map(f=>{
+      if(f.granel)return '<tr><td style="font-family:monospace">'+(f.prod?.codigo||'—')+'</td><td>'+(f.prod?.descripcion||'—')+'</td>'
+        +'<td style="text-align:center;color:#64748b">por kg</td>'
+        +'<td style="text-align:center;font-weight:700;font-size:13pt">'+f.bultos+'<div style="font-size:7pt;color:#64748b;font-weight:600">bobinas</div></td>'
+        +'<td style="text-align:center;color:#64748b">—</td>'
+        +'<td style="text-align:center;font-weight:700">'+_remKg(f.kg)+' kg</td></tr>';
       return '<tr'+(f.esEspecial?' style="background:#fef3c7"':'')+'>'
         +'<td style="font-family:monospace">'+(f.prod?.codigo||'—')+'</td>'
         +'<td>'+(f.prod?.descripcion||'—')+'</td>'
@@ -27731,8 +27784,10 @@ function imprimirRemito(remitoId){
         +'</tr>';
     }).join('')
     +'</tbody></table>'
+    +_remBobinasHTML(filas,10)
     +'<div class="totales">'
-      +'<div class="total-item"><div class="total-lbl">Total paquetes</div><div class="total-num">'+totalPaquetes.toLocaleString('es-AR')+'</div></div>'
+      +(totalPaquetes>0?'<div class="total-item"><div class="total-lbl">Total paquetes</div><div class="total-num">'+totalPaquetes.toLocaleString('es-AR')+'</div></div>':'')
+      +(totalKgGr>0?'<div class="total-item"><div class="total-lbl">Total kg</div><div class="total-num">'+_remKg(totalKgGr)+'</div></div>':'')
       +'<div class="total-item"><div class="total-lbl">Total bultos</div><div class="total-num">'+totalBultos.toLocaleString('es-AR')+'</div></div>'
     +'</div>'
     +'<div class="firma">'
