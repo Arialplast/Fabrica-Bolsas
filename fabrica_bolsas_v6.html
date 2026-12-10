@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-09d</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-09d';   // 09d: ficha de Precios — una baja de kilos ya explicada en la bitácora (DAG licitación, Vega compra otras bolsas) queda gris, no roja; las decisiones anuladas no se muestran en la tabla.
+const APP_BUILD='2026-12-10a';   // 10a: paradas de corte — «Rotura o ajuste» se separa en teflón/resistencia/pirómetro/pista/eléctrico/mecánico con detalle obligatorio; «Sin programa» no se acepta si la cortadora tiene OC pendientes o en proceso.
+// (anterior) 09d:   // 09d: ficha de Precios — una baja de kilos ya explicada en la bitácora (DAG licitación, Vega compra otras bolsas) queda gris, no roja; las decisiones anuladas no se muestran en la tabla.
 // antes 09c:   // 09c: 🗂 Fichas de estrategia en Plan de empresa (la primera: 💲 Precios, con bitácora de decisiones) · objetivo de la escalera = materia prima + margen del plan (misma base que el resultado) · el camino sigue la Política de precios (escalones), no +2 %/mes · Precios dice a qué estrategia sirve y 🎯 Prioridades a la vista.
 // antes 09b:   // 09b: ⚡ producción sin recargar la base: guardar prioridades (Planificar, ⚡ Apurar, 🧲 Acercar) en paralelo y con la caché parcheada; cambiar estado/empaque de OC, suspender/reactivar, alta manual de OE/OC traen sólo esa orden.
 // 09a anterior:   // 09a: ⚡ editar una OE u OC desde su modal guarda al toque — trae sólo esa orden en vez de recargar la base entera (≈90 consultas) + 1 s de espera.
@@ -65638,7 +65639,9 @@ function _parPregHtml(area,maqId,pend){
 async function parResp(area,maqId,i,k,det){
   const esC=area==='corte';const mot=(esC?OEE_MOTIVOS_C:OEE_MOTIVOS)[i];if(!mot)return;
   // 08b: «Otro» sin detalle no explica nada (el informe lo cuenta como sin explicar): se pide qué pasó
-  if(mot==='Otro'&&det==null){_parOtroPedir(area,maqId,i,k);return;}
+  if(PAR_MOT_DET[mot]&&det==null){_parOtroPedir(area,maqId,i,k);return;}   // 10a: «Otro» y las roturas piden detalle
+  // 10a (German 10/12: «lo de sin programa es falso»): no se acepta si la máquina tiene OC pendientes o en proceso asignadas
+  if(esC&&mot==='Sin programa'){const ocs=_parOCsMaq(maqId);if(ocs.length){_parSinProgNo(ocs);return;}}
   let p=null,quien='',pend=[];
   if(esC){pend=_parPendCorte();quien=window._pcorteOperario||'';}
   else{const e=(C.extrusoras||[]).find(x=>String(x.id)===String(maqId));const d=e&&EST.datos[e.id];pend=e?_parPendExt(e,d):[];}
@@ -65653,11 +65656,23 @@ async function parResp(area,maqId,i,k,det){
   else{const d=EST.datos[maqId];if(d){d.parMot=d.parMot||[];d.parMot.push(data||row);}try{_eePintar();}catch(e){}}
   _parBloqSeguir(area,maqId);
 }
+// 10a: OC de la cortadora que todavía hay que cortar (pendientes o en proceso, asignadas a esa máquina). Pura sobre C.
+function _parOCsMaq(maqId){return (C.ord_corte||[]).filter(o=>(o.estado==='Pendiente'||o.estado==='En proceso')&&(o.orden_corte_maquinas||[]).some(x=>String(x.maquina_id)===String(maqId)));}
+function _parSinProgNo(ocs){
+  document.getElementById('parotro-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="parotro-modal" style="z-index:2147483100;"><div class="modal-card" style="max-width:600px;width:94%;border:4px solid var(--red);">'
+    +'<div class="modal-title" style="color:var(--red);">⛔ No es «Sin programa»</div>'
+    +'<div style="font-size:16px;color:var(--text2);margin-bottom:8px;">Esta cortadora tiene órdenes para cortar:</div>'
+    +'<div style="font-size:16px;line-height:1.6;margin-bottom:8px;">'+ocs.slice(0,6).map(o=>'<b>'+escapeHtml(o.numero_orden||'')+'</b> · '+escapeHtml(o.cliente||'')+' · '+escapeHtml(o.estado||'')).join('<br>')+'</div>'
+    +'<div style="font-size:15px;color:var(--text2);">Tocá el motivo real de la parada (ej: «Sin bobinas», «Cambio de pedido», «Falta de operario»).</div>'
+    +'<div class="btn-grp" style="margin-top:10px;"><button class="btn btn-primary" onclick="document.getElementById(\'parotro-modal\').remove()">Volver</button></div></div></div>');
+}
 function _parOtroPedir(area,maqId,i,k){
+  const _mot=(area==='corte'?OEE_MOTIVOS_C:OEE_MOTIVOS)[i]||'Otro';
   document.getElementById('parotro-modal')?.remove();
   document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="parotro-modal" style="z-index:2147483100;"><div class="modal-card" style="max-width:560px;width:94%;">'
-    +'<div class="modal-title">«Otro» — ¿qué pasó?</div>'
-    +'<div style="font-size:15px;color:var(--text2);margin-bottom:8px;">Escribí qué se hizo en ese tiempo (ej: «cambiamos el filtro y limpiamos el cabezal»).</div>'
+    +'<div class="modal-title">«'+escapeHtml(_mot)+'» — ¿qué pasó?</div>'
+    +'<div style="font-size:15px;color:var(--text2);margin-bottom:8px;">'+escapeHtml(PAR_MOT_DET[_mot]||PAR_MOT_DET['Otro'])+'</div>'
     +'<textarea id="parotro-txt" rows="3" maxlength="100" style="width:100%;font-size:17px;"></textarea>'
     +'<div id="parotro-err" style="color:var(--red);font-size:14px;min-height:18px;margin-top:4px;"></div>'
     +'<div class="btn-grp" style="margin-top:8px;"><button class="btn btn-primary" onclick="_parOtroOk(\''+area+'\','+maqId+','+i+',\''+(k||'')+'\')">Guardar</button>'
@@ -65786,7 +65801,7 @@ function _pcorteParIniciar(){
   if(!PARQ.corte.timer)PARQ.corte.timer=setInterval(()=>{const pg=document.getElementById('page-panel-corte');if(pg&&pg.classList.contains('active'))_pcorteParCargar();},60000);
 }
 // Pura. PL=[[causa,minutos]] ; o={dias,kgHora,mkg,pres,cut} (minutos). Devuelve filas por semana, meta de % cortando y lo que se gana.
-const OEE_COMO={'Cambio de pedido o de medida':'Agrupar en el programa las órdenes de la misma medida; dejar la bobina y los insumos listos antes de terminar la anterior.','Cambio de bobina':'Bobina siguiente al pie de máquina antes de que termine la que está; bobinas más largas en las medidas que más rotan.','Empaque o armado de bolsones':'Que el armado no lo haga el cortador con la máquina parada: ayudante o armado en tandas.','Sin bobinas (espera de extrusión)':'Stock de bobinas de las medidas que más rotan; programar extrusión un turno antes que el corte.','Falta de operario':'Reemplazo definido en el Rol semanal; un segundo que sepa cada máquina.','Rotura o ajuste de máquina':'Anotar qué se rompió cada vez; con tres roturas iguales, mantenimiento preventivo de esa pieza.','Limpieza':'Fijar un momento del turno y un tiempo estándar.','Sin programa':'Programa de corte cargado antes de empezar el turno.','Microparadas':'Mirar qué producto y qué máquina las concentran (Ritmo por producto).','Sin clasificar':'Cargar el motivo de cada parada en el momento: sin motivo no se puede mejorar.','Máquina sin usar':'Ver si es empaque a mano, espera de bobinas o falta de cortador, y clasificarlo.','Otro':'Si «Otro» es grande, falta un motivo en la lista: avisar cuál.'};
+const OEE_COMO={'Cambio de pedido o de medida':'Agrupar en el programa las órdenes de la misma medida; dejar la bobina y los insumos listos antes de terminar la anterior.','Cambio de bobina':'Bobina siguiente al pie de máquina antes de que termine la que está; bobinas más largas en las medidas que más rotan.','Empaque o armado de bolsones':'Que el armado no lo haga el cortador con la máquina parada: ayudante o armado en tandas.','Sin bobinas (espera de extrusión)':'Stock de bobinas de las medidas que más rotan; programar extrusión un turno antes que el corte.','Falta de operario':'Reemplazo definido en el Rol semanal; un segundo que sepa cada máquina.','Rotura o ajuste de máquina':'Anotar qué se rompió cada vez; con tres roturas iguales, mantenimiento preventivo de esa pieza.','Cambio de teflón':'Si se repite seguido en la misma máquina: teflón de mejor calidad o revisar la temperatura de sellado.','Resistencia (no calienta / no sella)':'Resistencias de repuesto al pie de máquina; si falla siempre la misma, revisar conexión y fusible.','Pirómetro de una pista':'Ver qué pista se repite en el detalle: si es siempre la misma, cambiar la termocupla.','Una pista no anda':'Ver qué pista se repite en el detalle y revisar esa pieza en el mantenimiento.','Otro problema eléctrico':'Leer el detalle: con tres iguales, mantenimiento preventivo.','Otro problema mecánico':'Leer el detalle: con tres iguales, mantenimiento preventivo.','Limpieza':'Fijar un momento del turno y un tiempo estándar.','Sin programa':'Programa de corte cargado antes de empezar el turno.','Microparadas':'Mirar qué producto y qué máquina las concentran (Ritmo por producto).','Sin clasificar':'Cargar el motivo de cada parada en el momento: sin motivo no se puede mejorar.','Máquina sin usar':'Ver si es empaque a mano, espera de bobinas o falta de cortador, y clasificarlo.','Otro':'Si «Otro» es grande, falta un motivo en la lista: avisar cuál.'};
 function _oeeCostoCausas(PL,o){
   const sem=7/Math.max(1,o.dias||7);const NOEV=/Descanso|comida/i,GRIS=/Sin clasificar|sin usar/i;
   const filas=(PL||[]).filter(x=>x[1]>0).map(x=>{const hSem=x[1]/60*sem;const kgSem=hSem*(o.kgHora||0);return {causa:x[0],min:x[1],hSem,kgSem,pSem:kgSem*(o.mkg||0),evitable:!NOEV.test(x[0]),gris:GRIS.test(x[0]),como:OEE_COMO[x[0]]||''};});
@@ -65796,7 +65811,16 @@ function _oeeCostoCausas(PL,o){
 }
 function oeeAlPlan(){const v=OEE._metaA;if(!(v>0)){toast('Todavía no hay meta calculada','amber');return;}const E=_pmpEscCargar();const L=E[E.sel]||(E[E.sel]=[]);const ya=L.find(a=>a.t==='paradas');const N=(typeof PMP!=='undefined'&&PMP.N)||8;
   if(ya){ya.v=v;ya.off=false;}else L.push({t:'paradas',desde:1,hasta:N-1,costo:0,v});_pmpEscGuardar();PMP.memo=null;toast('✓ «Bajar las paradas de corte» a '+v+' % quedó en el Plan '+E.sel,'green');goAdmin('plan-medio');}
-const OEE_MOTIVOS_C=['Cambio de bobina','Cambio de pedido o de medida','Empaque o armado de bolsones','Sin bobinas (espera de extrusión)','Falta de operario','Rotura o ajuste de máquina','Limpieza','Descanso o comida','Sin programa','Otro'];
+// 10a (German 10/12: «rotura o ajuste no dice nada: que especifiquen — cambio de teflón, resistencia, una pista, el pirómetro…»):
+// «Rotura o ajuste de máquina» se reemplaza por lo que de verdad pasa. Las filas viejas con ese motivo siguen valiendo en el informe.
+const OEE_MOTIVOS_C=['Cambio de bobina','Cambio de pedido o de medida','Empaque o armado de bolsones','Sin bobinas (espera de extrusión)','Falta de operario','Cambio de teflón','Resistencia (no calienta / no sella)','Pirómetro de una pista','Una pista no anda','Otro problema eléctrico','Otro problema mecánico','Limpieza','Descanso o comida','Sin programa','Otro'];
+// 10a: motivos que no se aceptan sin detalle escrito (qué pista, qué se rompió). Texto = lo que se le pide al operario.
+const PAR_MOT_DET={'Otro':'Escribí qué se hizo en ese tiempo (ej: «cambiamos el filtro y limpiamos el cabezal»).',
+  'Pirómetro de una pista':'¿Qué pista y qué hiciste? (ej: «pista 3, el pirómetro marcaba 0, lo reapreté»).',
+  'Una pista no anda':'¿Qué pista y qué tenía? (ej: «pista 2 no tiraba, se trabó el rodillo»).',
+  'Otro problema eléctrico':'¿Qué falló y quién lo arregló? (ej: «saltó la térmica del motor, la levantó Guaraz»).',
+  'Otro problema mecánico':'¿Qué se rompió o ajustó? (ej: «se cortó la correa del rodillo, la cambiamos»).',
+  'Rotura mecánica':'¿Qué se rompió o ajustó y cómo se arregló?','Rotura eléctrica':'¿Qué falló (resistencia, térmica, motor…) y cómo se arregló?'};
 const OEEC_MAQS=[1,2],OEEC_REF_DIAS=14;
 function _oeePct(arr,p){const a=arr.slice().sort((x,y)=>x-y);if(!a.length)return null;const i=(a.length-1)*p;const lo=Math.floor(i),hi=Math.ceil(i);return a[lo]+(a[hi]-a[lo])*(i-lo);}
 async function _oeeCorteCargar(forzar){
