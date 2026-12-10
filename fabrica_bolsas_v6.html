@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10b</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10c</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-10b';   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
+const APP_BUILD='2026-12-10c';   // 10c: 🚫 remito y pedido no aceptan productos dados de baja para el cliente (la lista del cliente manda) y dicen cuál de su lista va en su lugar.   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
 // (anterior) 10a:   // 10a: paradas de corte — «Rotura o ajuste» se separa en teflón/resistencia/pirómetro/pista/eléctrico/mecánico con detalle obligatorio; «Sin programa» no se acepta si la cortadora tiene OC pendientes o en proceso.
 // (anterior) 09d:   // 09d: ficha de Precios — una baja de kilos ya explicada en la bitácora (DAG licitación, Vega compra otras bolsas) queda gris, no roja; las decisiones anuladas no se muestran en la tabla.
 // antes 09c:   // 09c: 🗂 Fichas de estrategia en Plan de empresa (la primera: 💲 Precios, con bitácora de decisiones) · objetivo de la escalera = materia prima + margen del plan (misma base que el resultado) · el camino sigue la Política de precios (escalones), no +2 %/mes · Precios dice a qué estrategia sirve y 🎯 Prioridades a la vista.
@@ -25874,6 +25874,10 @@ async function guardarRemito(){
   }
 
   if(!lineasRemito.length){msg.style.color='var(--red)';msg.textContent='Ingresá al menos un producto a entregar.';return;}
+  // 10c: 🚫 candado de bajas — el remito sale con los códigos de la lista del cliente, nunca con uno dado de baja.
+  {const B=_cliBajasEnLineas(cliId,lineasRemito.map(l=>l.producto_id));
+   if(B.length){msg.style.color='var(--red)';msg.textContent='🚫 '+B.map(x=>x.prod.codigo).join(', ')+' está'+(B.length>1?'n':'')+' dado'+(B.length>1?'s':'')+' de baja para este cliente — no se emitió el remito.';
+     alert(_cliBajasTexto(cli?cli.nombre:'',B));return;}}
 
   // ── AVISO DE RENGLÓN EN $0 ───────────────────────────────────────────────
   // El precio del remito es el que después arrastra la factura, la cuenta
@@ -36211,6 +36215,44 @@ function _aumObjetivoKg(precioKg,plenoKg){
 // hasta que lo vuelva a comprar (compra posterior a la baja → vuelve solo).
 function _cpBajaDe(cliId,pid){return (C.cli_bajas||[]).find(b=>b.cliente_id===cliId&&b.producto_id===pid)||null;}
 function _cpBajaVigente(baja,ultFecha){return !!(baja&&!(ultFecha&&String(ultFecha)>String(baja.desde)));}
+// 10c: 🚫 CANDADO DE BAJAS EN REMITO Y PEDIDO. La lista del cliente manda: un producto que el cliente tiene dado de baja
+// («no lo lleva más», o reemplazado en una unificación) no puede salir en su remito ni en su pedido — si no, la factura
+// sale con un código que no está en la lista que se le mandó y a otro precio (REM-00870 de AGUACA MANA: 00492 MAX dada
+// de baja el 07/12, facturada el 10/12 a $42,56 en vez de 00049 a $45,44). Para venderle igual ese producto se lo vuelve
+// a su lista a propósito (Precios del cliente → «↩ Volver a su lista»), no de rebote en un remito.
+function _cliBajaVig(cliId,pid){
+  if(!cliId||!pid)return null;const b=_cpBajaDe(cliId,pid);if(!b)return null;
+  let ult=null;try{ult=((_aumProdsDeClienteTodo(cliId,24)[pid])||{}).ultFecha||null;}catch(e){}
+  return _cpBajaVigente(b,ult)?b:null;
+}
+// Medida («60X90») y color de la descripción: con eso se busca el producto de SU lista que reemplaza al dado de baja.
+function _prodMedColor(p){
+  const d=String((p&&p.descripcion)||'').toUpperCase();const m=d.match(/(\d{2,3})\s*X\s*(\d{2,3})/);
+  const c=(d.match(/\b(NEGRA|NEGRO|ROJA|ROJO|VERDE|BLANCA|BLANCO|CARAMELO|AZUL|GRIS|AMARILLA|AMARILLO|NATURAL|TRANSPARENTE)\b/)||[])[1]||'';
+  return {med:m?m[1]+'X'+m[2]:'',color:c.replace(/O$/,'A')};
+}
+function _cliBajaReemplazo(cliId,pid){
+  const p=(C.productos||[]).find(x=>x.id===pid);if(!p)return null;const a=_prodMedColor(p);if(!a.med)return null;
+  const cands=(C.cli_precios_esp||[]).filter(e=>e.cliente_id===cliId&&e.producto_id&&e.producto_id!==pid&&!_cliBajaVig(cliId,e.producto_id))
+    .map(e=>({e,q:(C.productos||[]).find(x=>x.id===e.producto_id)})).filter(x=>{if(!x.q)return false;const b=_prodMedColor(x.q);return b.med===a.med&&b.color===a.color;});
+  if(!cands.length)return null;
+  const mismoEmp=cands.filter(x=>x.q.empaque_id===p.empaque_id);if(!mismoEmp.length)return null;const x=mismoEmp[0];   // mismo empaque: un granel x1 no se reemplaza por un x50
+  return {prod:x.q,precio:parseFloat(x.e.precio_paquete_final)||null};
+}
+// Pura: de los productos de las líneas, cuáles están dados de baja para este cliente (sin repetir) y con qué se reemplazan.
+function _cliBajasEnLineas(cliId,pids){
+  const out=[],vis=new Set();
+  (pids||[]).forEach(pid=>{if(!pid||vis.has(pid))return;vis.add(pid);const b=_cliBajaVig(cliId,pid);if(!b)return;
+    out.push({prod:(C.productos||[]).find(x=>x.id===pid)||{id:pid},baja:b,rep:_cliBajaReemplazo(cliId,pid)});});
+  return out;
+}
+function _cliBajasTexto(cliNom,lista){
+  const f=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
+  return '🚫 '+(cliNom||'Este cliente')+' tiene dado de baja '+(lista.length===1?'este producto':'estos productos')+' — no está en su lista de precios:\n\n'
+    +lista.map(x=>'• '+(x.prod.codigo||'')+' '+(x.prod.descripcion||'')+' (baja desde '+f(x.baja.desde)+')'
+      +(x.rep?'\n   → en su lista va: '+(x.rep.prod.codigo||'')+' '+(x.rep.prod.descripcion||'')+(x.rep.precio?' a $'+x.rep.precio.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}):''):'\n   → no encontré en su lista uno de la misma medida y color')).join('\n')
+    +'\n\nCambiá el renglón por el de su lista. Si de verdad le vendés ese producto, primero volvelo a su lista (Precios del cliente → «↩ Volver a su lista»).';
+}
 function _aumProdsDeCliente(cliId,meses,conBajas){
   const M=_aumProdsDeClienteTodo(cliId,meses);if(conBajas)return M;
   Object.keys(M).forEach(k=>{if(_cpBajaVigente(_cpBajaDe(cliId,parseInt(k)),M[k].ultFecha))delete M[k];});return M;}
@@ -81291,6 +81333,10 @@ async function guardarPedidoFinal(){
   // entra al stock, dice «Listo completo»… y NO aparece para remitir, porque el remito, la
   // cuenta corriente y la lista de precios cuelgan todos del id, no del nombre.
   if(!cliId){msg.style.color='var(--red)';msg.textContent='Elegí el cliente: un pedido sin cliente no se puede remitir ni facturar después.';if(typeof _ocultarOverlayGuardado==='function')_ocultarOverlayGuardado();return;}
+  // 10c: 🚫 candado de bajas — el pedido se carga con los productos de la lista del cliente.
+  {const B=_cliBajasEnLineas(cliId,(_pedLineas||[]).map(l=>l.producto_id));
+   if(B.length){msg.style.color='var(--red)';msg.textContent='🚫 '+B.map(x=>x.prod.codigo).join(', ')+' está'+(B.length>1?'n':'')+' dado'+(B.length>1?'s':'')+' de baja para '+cliNom+' — no se grabó el pedido.';
+     alert(_cliBajasTexto(cliNom,B));if(typeof _ocultarOverlayGuardado==='function')_ocultarOverlayGuardado();return;}}
   // 26a: plano distinto del habitual del cliente → se pregunta antes de grabar
   {const H=_cliPlanoHabitual(cliId,C.pedidos);
    if(H&&H.tipo!==tipo&&!confirm('⚠ '+cliNom+' compra '+H.tipo.toUpperCase()+' ('+H.n+' de sus últimos '+H.tot+' pedidos) y este pedido está en '+tipo.toUpperCase()+'.\n\n¿Grabarlo igual en '+tipo.toUpperCase()+'?')){
