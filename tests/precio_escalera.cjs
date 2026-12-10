@@ -1,6 +1,6 @@
 // 22a: escalera de precios (piso / equilibrio / objetivo) y blindaje de la lista asignada
 const fs=require('fs');const src=fs.readFileSync(process.argv[2],'utf8');let n=0;const A=(c,t)=>{if(!c){console.error('✗ '+t);process.exit(1);}n++;};
-const ev=eval('('+src.match(/function _precioEvalCon\(std,pk,R\)\{[\s\S]*?\n\}/)[0]+')');
+const ev=eval('('+src.match(/function _precioEvalCon\([^)]*\)\{[\s\S]*?\n\}/)[0]+')');
 const R={pisoPct:20,estKg:862,gan:300};
 let e=ev(2000,0,R);A(Math.abs(e.piso-2500)<1e-6&&e.eq===2862&&e.obj===3162&&!e.col,'líneas: piso = std/(1-20 %), equilibrio = std+estructura, objetivo = +ganancia');
 A(ev(2000,2400,R).col==='rojo','debajo del piso → rojo');A(ev(2000,2600,R).col==='naranja','arriba del piso, debajo del pleno → naranja');

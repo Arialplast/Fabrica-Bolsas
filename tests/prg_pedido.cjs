@@ -8,7 +8,7 @@ A(_prgPedEmpezado(T,{})&&!_prgPedEmpezado([{oc:{id:2,estado:'Pendiente'}}],{}),'
 A(_prgPedEmpezado([{oc:{id:2,estado:'Pendiente'}}],{2:{pctAvance:30}}),'o con avance');
 const av=_prgPedAvance(T,{3:{pctAvance:100}});A(av.n===2&&av.tot===3,'2 de 3 medidas cortadas: '+av.n+'/'+av.tot);
 // regla: a igual día, primero el pedido ya empezado; las medidas de un pedido, juntas
-const D=86400000,t0=Date.UTC(2026,10,30,15);
+const D=86400000,t0=Date.now()+2*D;   // 10e: fechas relativas a hoy (con fechas fijas la prueba vencía)
 let _regTest={};const _cliRegimen=id=>_regTest[id]||'entrega';
 let _prioTest=[];const _prgPrio=()=>new Set(_prioTest);
 const C={ord_corte:[10,11,12,13].map(id=>({id})),ordenes:[]};const _cliClase=()=>'B';const _oesDeOC=()=>[];const _ordDuracion=()=>({estHs:2});
@@ -31,4 +31,7 @@ _prioTest=['B','A'];const r4=_prgReglasOrden(E,[],[10,11,12,13]);A(r4.oc.join()=
 A(/function prgPriorizar\(\)/.test(src)&&/prg_pedidos_prio/.test(src)&&/⚡ Priorizar pedidos/.test(src),'botón y guardado de la prioridad');
 A(/selPed\.has\(k\)\?' pd':' dim'/.test(src)&&/class="prg-pt"/.test(src)&&/medidas cortadas<\/b>/.test(src),'etiqueta, resaltado y avance en pantalla');
 A(/const CLI_REG=\{entrega:/.test(src)&&/cli_regimen_cobro/.test(src)&&/id="ecli-cobro"/.test(src)&&/cobra con el pedido completo\./.test(src),'régimen de cobro: ficha, guardado y aviso en el pedido');
+// 10e: entre pedidos YA VENCIDOS manda el más atrasado (antes quedaban empatados en «hoy» y ganaba el empezado)
+{const pV={promesa:new Date(Date.now()-5*D),cliId:2,tandas:[{oc:{id:10,estado:'Pendiente'}}]};const pE={promesa:new Date(Date.now()-1*D),cliId:1,tandas:[{oc:{id:99,estado:'Completada'}},{oc:{id:11,estado:'Pendiente'}}]};
+ const E3={RC,R:{},ocEst:{10:{ped:'V'},11:{ped:'E'}},ped:{V:pV,E:pE}};A(_prgReglasOrden(E3,[],[11,10]).oc.join()==='10,11','vencidos: primero el más atrasado');}
 console.log(f?('FALLÓ '+f):'OK prg_pedido');process.exit(f?1:0);
