@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-11b</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-11c</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-11b';   // 11b: pistas — ⛔ rojo + pitido si una pista corta >150 bolsas (o 15 %) más que su bobina (falta escanear la que pusieron); «se terminó/se rompió» con >150 m de resto obliga a PESAR el resto y lo anota en la OC y en la bobina.
+const APP_BUILD='2026-12-11c';   // 11c: 📦 ficha Entregas (G1) · OEE: operario en cada parada y filtro «solo sin motivo»   // 11b: pistas — ⛔ rojo + pitido si una pista corta >150 bolsas (o 15 %) más que su bobina (falta escanear la que pusieron); «se terminó/se rompió» con >150 m de resto obliga a PESAR el resto y lo anota en la OC y en la bobina.
 // (anterior) 11a:   // 11a: paradas — al alargar una fila hasta el fin real, no pasar el comienzo de la siguiente de la misma máquina (no más paradas encimadas).
 // antes 10k:   // 10k: ficha Producción — 🔧 máquina por máquina (kilos, kg/día, horas paradas por causa, pinchaduras cada 1.000 kg; cortadoras con sus causas) · Rutina de planificación: en vivo cada día y fichas cada lunes.
 // antes 10j:   // 10j: ficha Producción — las paradas encimadas de la misma máquina ya no se suman dos veces (falta de MP: 567 h → 110 h reales; arranques 105 → 31 h; pinchaduras 57 → 28 h).
@@ -65587,7 +65587,7 @@ async function _oeeCargar(forzar){
     const grupos=await _plcGrupos();const cfgP=await _plcCfg();const gIds=grupos.map(g=>g.grupo);
     const[rm,rb,rmo,rc,rp,rf]=await Promise.all([
       _traerQ(()=>sb.from('plc_minutos').select('grupo,ts,odo_bruto,odo_film,seg_film,seg_prod').in('grupo',gIds.length?gIds:[-1]).gte('ts',new Date(d0.getTime()-120000).toISOString()).order('ts').order('grupo')),
-      _traerQ(()=>sb.from('bobinas_producidas').select('id,extrusora_id,bobina_tipo_id,metros_reales,kg_reales,tara_tubo_kg,peso_origen,fecha_produccion,hora_produccion,anulada,fuera_de_rango,estado_calidad').gte('fecha_produccion',localDate(d0)).order('id')),
+      _traerQ(()=>sb.from('bobinas_producidas').select('id,extrusora_id,bobina_tipo_id,metros_reales,kg_reales,tara_tubo_kg,peso_origen,fecha_produccion,hora_produccion,anulada,fuera_de_rango,estado_calidad,operario').gte('fecha_produccion',localDate(d0)).order('id')),
       sb.from('paradas_motivos').select('*').gte('desde',new Date(d0.getTime()-86400000).toISOString()),
       Promise.resolve(sb.rpc('vel_corte_dias',{p_desde:iso})).catch(e=>({error:e})),
       Promise.resolve(sb.rpc('vel_corte_pistas_dias',{p_desde:iso})).catch(e=>({error:e})),
@@ -65689,6 +65689,11 @@ function _oeeParadasMins(mins,ext,tram){
 // antes de detenerse) y dura hasta 30 min. Es la firma de «se cortó el film y después frenaron la línea».
 // OJO: el film sin rodillo al FINAL de una parada es el enhebrado del arranque, pasa en todas: no cuenta.
 // Paradas más largas con esa firma quedan como SUGERENCIA (puede ser un corte a propósito para cambiar filtro).
+// Pura: operario a cargo de la extrusora cuando empezó la parada (última bobina de esa máquina hasta 30 min después del inicio)
+function _oeeNomCorto(n){const w=String(n||'').trim().split(/\s+/);if(w.length<2)return String(n||'');const t=x=>x.charAt(0)+x.slice(1).toLowerCase();return t(w[0])+' '+t(w[w.length-1]);}
+function _oeeOperarioDe(bobs,p){const lim=new Date(p.desde).getTime()+30*60000;let best=null,bt=-Infinity;
+  (bobs||[]).forEach(b=>{if(b.anulada||String(b.extrusora_id)!==String(p.ext)||!b.operario||!b.fecha_produccion)return;const t=new Date(String(b.fecha_produccion).slice(0,10)+'T'+String(b.hora_produccion||'00:00').slice(0,5)+':00').getTime();if(t<=lim&&t>bt){bt=t;best=b.operario;}});
+  return best;}
 function _oeePinchSensor(p){return !!(p&&p.e0==='F'&&p.f0>=2);}
 function _oeePinchAuto(p){return _oeePinchSensor(p)&&p.min<=30;}
 // Fotos de cámara que cubren una parada: la hoja del pulsador va de 15 min antes a 3 min después
@@ -68676,7 +68681,7 @@ function _peChart(N){
 // difícil seguirlas». Pirámide: Tablero de Dirección (G1–G4) → FICHAS (acá, todas con el mismo molde) → pantallas de trabajo.
 // Cada ficha: indicador con su camino, grupos, alarmas, tácticas y bitácora de decisiones («toda decisión con un dato», G4).
 // La primera es PRECIOS. Medidas del MES: costo estándar, piso, equilibrio (costo pleno), objetivo de la escalera, política del plan.
-const PE_FICHAS=[{k:'precios',i:'💲',n:'Precios',g:'G2',s:'llevar cada cliente a su objetivo sin perderlo',ok:true},
+const PE_FICHAS=[{k:'entregas',i:'📦',n:'Entregas',g:'G1',s:'36 t por mes, a tiempo y parejo',ok:true},{k:'precios',i:'💲',n:'Precios',g:'G2',s:'llevar cada cliente a su objetivo sin perderlo',ok:true},
   {k:'produccion',i:'🏭',n:'Producción y costos',g:'G1·G2',s:'36 t con menos tiempo muerto y menos costo',ok:true},
   {k:'tesoreria',i:'🏦',n:'Tesorería y Caja 2',g:'G3',s:'cero cuotas vencidas',ok:false},
   {k:'energia',i:'⚡',n:'Energía',g:'G2',s:'kWh por kilo y punto óptimo',ok:false}];
@@ -68707,6 +68712,107 @@ function _pfCalc(){
 }
 function peIrCliente(id){go('clientes-precios');setTimeout(()=>{const s=document.getElementById('cp-sel-cli');if(s){s.value=String(id);renderClientePrecios();}},200);}
 function peIrFicha(k){PE.tab='fichas';PE.ficha=k||'precios';goAdmin('plan-empresa');}
+// ===== 📦 FICHA ENTREGAS (G1) — 36 t todos los meses, a tiempo y parejo (12a) =====
+// German 10–11/12: «no discutimos nada de G1». Cadena extrusión → corte → entrega; pedidos pendientes calculados contra los REMITOS
+// (pedido_lineas.entregado está siempre en 0: P1, lo entregado se deriva de remito_lineas por pedido_linea_id, o pedido+producto).
+// Capacidad: 4 extrusoras ≈ 2.000 kg por día hábil completo, sábado ≈ 900, lunes y pos-feriado −700 (arranque), 8 % de paradas.
+const PFE={META_MES:36000,META_SEM:8300,DIA:2000,SAB:900,ARRANQUE:700,PARADAS:0.08};
+function _pfeKgLinea(l){const p=l.productos||(C.productos||[]).find(x=>x.id===l.producto_id);if(!p)return 0;const pb=parseFloat(p.peso_por_bolsa)||0;
+  const emp=(C.emp||[]).find(e=>e.id===p.empaque_id);const upq=parseFloat(l.unidades_paquete)||parseFloat(emp&&emp.unidades)||0;
+  const paq=parseFloat(l.cantidad_paquetes!=null?l.cantidad_paquetes:l.cantidad)||0,uni=parseFloat(l.cantidad_unidades)||0;
+  return pb>0?(upq>0&&paq>0?paq*upq*pb:uni>0?uni*pb:paq*pb):0;}
+// Pura: ¿se trabaja ese día? 0 = no, 0.5 = sábado, 1 = hábil. fer = Set de fechas feriado
+function _pfeDia(fs,fer){const d=new Date(fs+'T12:00:00'),w=d.getDay();if(w===0||fer.has(fs))return 0;return w===6?0.5:1;}
+// Pura: capacidad de extrusión de un mes (kg) con la regla de German
+function _pfeCapMes(y,m,fer){let kg=0;const d=new Date(y,m-1,1,12);let prevNo=true;
+  while(d.getMonth()===m-1){const fs=localDate(d),t=_pfeDia(fs,fer);
+    if(t===1){kg+=PFE.DIA;if(prevNo||d.getDay()===1)kg-=PFE.ARRANQUE;}else if(t===0.5)kg+=PFE.SAB;
+    prevNo=(t===0);d.setDate(d.getDate()+1);}
+  return Math.round(kg*(1-PFE.PARADAS));}
+// Pura: pendiente por pedido contra remitos. peds = C.pedidos, rems = C.remitos
+function _pfePendientes(peds,rems,hoy){
+  const porLin={},porProd={};(rems||[]).forEach(r=>{if(r.estado==='anulado'||!r.pedido_id)return;(r.remito_lineas||[]).forEach(l=>{if(l.bobina_producida_id)return;const q=parseFloat(l.cantidad_paquetes)||0;
+    if(l.pedido_linea_id)porLin[l.pedido_linea_id]=(porLin[l.pedido_linea_id]||0)+q;else{const k=r.pedido_id+'|'+l.producto_id;porProd[k]=(porProd[k]||0)+q;}});});
+  const out=[];(peds||[]).forEach(p=>{if(p.es_historico||!['Confirmado','Entregado parcial','Borrador'].includes(p.estado))return;let kg=0;
+    (p.pedido_lineas||[]).forEach(l=>{if(String(l.estado_linea||'')==='Cancelado')return;const cant=(parseFloat(l.cantidad)||0)-(parseFloat(l.cantidad_cancelada)||0);
+      const ent=porLin[l.id]!=null?porLin[l.id]:(porProd[p.id+'|'+l.producto_id]||0);const pend=Math.max(0,cant-ent);if(pend>0)kg+=_pfeKgLinea(Object.assign({},l,{cantidad:pend,cantidad_paquetes:pend,cantidad_unidades:null}));});
+    if(kg>20)out.push({p,kg,fe:p.fecha_entrega_est||null,borr:p.estado==='Borrador',dias:p.fecha_entrega_est&&p.fecha_entrega_est<hoy?Math.round((new Date(hoy+'T12:00:00')-new Date(p.fecha_entrega_est+'T12:00:00'))/86400000):0});});
+  return out.sort((a,b)=>b.dias-a.dias||String(a.fe||'9').localeCompare(String(b.fe||'9')));}
+// Pura: coeficiente de variación (%) de una serie
+function _pfeCV(v){const x=v.filter(n=>n>0);if(x.length<3)return null;const m=x.reduce((a,b)=>a+b,0)/x.length;const sd=Math.sqrt(x.reduce((a,b)=>a+(b-m)*(b-m),0)/x.length);return m>0?sd/m*100:null;}
+function _pfEntregas(hoy){
+  const X=PE._pfProd;if(!X||X.k!==hoy){_pfProdCargar().then(()=>{if(document.getElementById('page-plan-empresa')?.classList.contains('active')&&PE.tab==='fichas')renderPlanEmpresa();});return '<div style="padding:40px;text-align:center"><div class="spinner"></div><div class="dk-mut" style="margin-top:8px">Leyendo producción, corte y remitos…</div></div>';}
+  const f0=v=>v==null||!isFinite(v)?'—':Math.round(v).toLocaleString('es-AR');const f1=v=>v==null||!isFinite(v)?'—':v.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const ft=v=>v==null||!isFinite(v)?'—':(v/1000).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';const fd=x=>x?String(x).slice(0,10).split('-').reverse().slice(0,2).join('/'):'—';
+  const fer=new Set();(C.feriados||[]).forEach(f=>{if(f.activo!==false)fer.add(String(f.fecha));});
+  [hoy.slice(0,4),String(+hoy.slice(0,4)+1)].forEach(y=>{try{_feriadosDelAnio(+y).forEach(f=>{if(new Date(f.fecha+'T12:00:00').getDay()!==0)fer.add(f.fecha);});}catch(e){}});
+  // 12 semanas: extruido, cortado, entregado
+  const l0=_pfLunes(hoy);const lunes=[];for(let i=11;i>=0;i--){const d=new Date(l0+'T12:00:00');d.setDate(d.getDate()-7*i);lunes.push(localDate(d));}
+  const S={};lunes.forEach(l=>S[l]={l,ext:0,cor:0,ent:0});
+  X.bob.forEach(b=>{const k=_pfLunes(b.fecha_produccion);if(S[k])S[k].ext+=parseFloat(b.kg_reales)||0;});
+  (C.ord_corte||[]).forEach(o=>{if(o.estado!=='Completada'||!o.fecha_completada)return;const pr=o.productos||(C.productos||[]).find(x=>x.id===o.producto_id);const kg=(parseFloat(o.unidades_reales)||0)*(parseFloat(pr&&pr.peso_por_bolsa)||0);const k=_pfLunes(localDate(new Date(o.fecha_completada)));if(S[k]&&kg>0)S[k].cor+=kg;});
+  const entMes={};(C.remitos||[]).forEach(r=>{if(r.estado==='anulado'||!r.fecha)return;const f=String(r.fecha).slice(0,10);let kg=0;(r.remito_lineas||[]).forEach(l=>{if(!l.bobina_producida_id)kg+=_pfeKgLinea(l);});const k=_pfLunes(f);if(S[k])S[k].ent+=kg;entMes[f.slice(0,7)]=(entMes[f.slice(0,7)]||0)+kg;});
+  const W=lunes.map(l=>S[l]);const cerr=W.slice(-5,-1);const avg=k=>cerr.reduce((a,s)=>a+s[k],0)/Math.max(1,cerr.length);
+  const cv=_pfeCV(W.slice(-9,-1).map(s=>s.ent));
+  // mes en curso: entregado contra la meta prorrateada por días de trabajo
+  const ym=hoy.slice(0,7),y=+ym.slice(0,4),m=+ym.slice(5,7);let tot=0,pas=0;const d=new Date(y,m-1,1,12);while(d.getMonth()===m-1){const fs=localDate(d),t=_pfeDia(fs,fer);tot+=t;if(fs<hoy)pas+=t;d.setDate(d.getDate()+1);}
+  const entM=entMes[ym]||0;const metaHoy=tot>0?PFE.META_MES*pas/tot:0;const proy=pas>0?entM/pas*tot:null;
+  // a tiempo (4 semanas) con la misma regla que 🎯 Cumplimiento
+  let pct4=null,n4=0;try{const remPorPed={};(C.remitos||[]).forEach(r=>{if(r.estado==='anulado'||!r.pedido_id||!r.fecha)return;(remPorPed[r.pedido_id]=remPorPed[r.pedido_id]||[]).push(String(r.fecha).slice(0,10));});Object.values(remPorPed).forEach(a=>a.sort());
+    const u4=localDate(new Date(Date.now()-27*86400000));const V=(C.pedidos||[]).filter(p=>!p.es_historico&&!['Cancelado','Anulado','Borrador'].includes(p.estado)).map(p=>_cumPedido(p,remPorPed,hoy)).filter(x=>x&&x.P.original>=u4&&x.P.original<=hoy&&x.est!=='en plazo');
+    n4=V.length;pct4=n4?Math.round(V.filter(x=>x.est==='ok').length/n4*100):null;}catch(e){}
+  const PEN=_pfePendientes(C.pedidos,C.remitos,hoy);const penKg=PEN.reduce((a,x)=>a+x.kg,0);const atr=PEN.filter(x=>x.dias>0),atrKg=atr.reduce((a,x)=>a+x.kg,0);const bor=PEN.filter(x=>x.borr);
+  const semCart=penKg/PFE.META_SEM;
+  const cuello=[['Extrusión',avg('ext')],['Corte',avg('cor')],['Entrega',avg('ent')]].sort((a,b)=>a[1]-b[1])[0];
+  let h='<div class="card vel-c"><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">'
+    +'<div><div class="dk-mut" style="font-size:12px">Plan de empresa › G1 Producir y entregar 36 t todos los meses › Estrategia</div><div style="font-size:18px;font-weight:700;margin-top:2px">📦 Entregas: 36 t por mes, a tiempo y parejo</div>'
+    +'<div class="dk-mut" style="font-size:12.5px;margin-top:3px">Lo que se entrega es lo que se cobra. La cadena es extrusión → corte → entrega: el eslabón más corto marca cuánto sale. Hoy el más corto es <b>'+cuello[0]+'</b> ('+ft(cuello[1])+' por semana, promedio de 4).</div></div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm btn-primary" onclick="go(\'cumplimiento\')">🎯 Cumplimiento</button><button class="btn btn-sm" onclick="go(\'pedidos\')">📋 Pedidos</button><button class="btn btn-sm" onclick="go(\'corte-vivo\')">✂ Corte en vivo</button></div></div></div>';
+  h+=_dkKpis([{l:'Entregado este mes',v:ft(entM),s:'meta a hoy '+ft(metaHoy)+' · al ritmo de hoy cierra en '+ft(proy)+' (meta 36 t)',cls:proy==null?'':proy>=PFE.META_MES?'dk-okv':proy>=PFE.META_MES*0.9?'dk-warn':'dk-red'},
+    {l:'Entregado por semana (prom. 4)',v:ft(avg('ent')),s:'meta 8,3 t · semana anterior '+ft(W[W.length-2].ent),cls:avg('ent')>=PFE.META_SEM?'dk-okv':avg('ent')>=PFE.META_SEM*0.9?'dk-warn':'dk-red'},
+    {l:'A tiempo y completo (4 semanas)',v:pct4==null?'—':pct4+' %',s:n4+' pedidos vencían · meta 90 %',cls:pct4==null?'':pct4>=90?'dk-okv':pct4>=70?'dk-warn':'dk-red',onclick:"go('cumplimiento')"},
+    {l:'Regularidad (8 semanas)',v:cv==null?'—':Math.round(cv)+' %',s:'cuánto varía la entrega de una semana a otra · meta ≤ 20 %',cls:cv==null?'':cv<=20?'dk-okv':cv<=30?'dk-warn':'dk-red'},
+    {l:'Pedidos pendientes',v:ft(penKg),s:f1(semCart)+' semanas de corte · atrasados '+ft(atrKg)+' en '+atr.length+' pedidos',cls:atr.length?'dk-red':'dk-okv'}]);
+  // cadena semana a semana
+  const mx=Math.max(1,...W.map(s=>Math.max(s.ext,s.cor,s.ent)),PFE.META_SEM)*1.08;const Hc=150,bw=10;
+  const bars=W.map((s,i)=>{const x=34+i*58;const b=(v,dx,col)=>{const hh=Math.round(v/mx*Hc);return '<rect x="'+(x+dx)+'" y="'+(10+Hc-hh)+'" width="'+bw+'" height="'+hh+'" rx="2" fill="'+col+'"><title>'+fd(s.l)+': '+f0(v)+' kg</title></rect>';};
+    return b(s.ext,0,'#94a3b8')+b(s.cor,12,'#60a5fa')+b(s.ent,24,'#2563eb')+'<text x="'+(x+17)+'" y="'+(Hc+26)+'" text-anchor="middle" font-size="10" fill="#64748b">'+fd(s.l)+'</text>';}).join('');
+  const yM=10+Hc-Math.round(PFE.META_SEM/mx*Hc);
+  h+='<div class="card vel-c"><div class="vel-ct">La cadena, semana a semana <span class="dk-mut" style="font-weight:400;font-size:12.5px">— extruido · cortado · entregado (kg) · la línea es la meta de 8,3 t</span></div>'
+    +'<svg viewBox="0 0 740 190" style="width:100%;height:auto"><line x1="30" x2="735" y1="'+yM+'" y2="'+yM+'" stroke="#16a34a" stroke-dasharray="4 3"/><text x="736" y="'+(yM-3)+'" text-anchor="end" font-size="10" fill="#16a34a">8,3 t</text>'+bars+'</svg>'
+    +'<div style="display:flex;gap:14px;font-size:12px;color:#475569;margin-top:2px"><span><span style="display:inline-block;width:10px;height:10px;background:#94a3b8;border-radius:2px"></span> Extruido</span><span><span style="display:inline-block;width:10px;height:10px;background:#60a5fa;border-radius:2px"></span> Cortado</span><span><span style="display:inline-block;width:10px;height:10px;background:#2563eb;border-radius:2px"></span> Entregado</span></div>'
+    +'<div class="cen-wrap" style="margin-top:10px"><table class="cen-m"><thead><tr><th class="l">Semana del</th>'+W.map(s=>'<th>'+fd(s.l)+'</th>').join('')+'</tr></thead><tbody>'
+    +[['Extruido','ext'],['Cortado','cor'],['Entregado','ent']].map(([n,k])=>'<tr><td class="l">'+n+'</td>'+W.map(s=>'<td'+(k==='ent'?' style="font-weight:600;color:'+(s[k]>=PFE.META_SEM?'#15803d':s[k]>=PFE.META_SEM*0.9?'#b45309':'#b91c1c')+'"':'')+'>'+f1(s[k]/1000)+'</td>').join('')+'</tr>').join('')
+    +'</tbody></table></div><div class="dk-mut" style="font-size:11.5px;margin-top:4px">En toneladas. La semana en curso está incompleta.</div></div>';
+  // pedidos pendientes
+  const fila=x=>'<tr><td class="l"><b>'+escapeHtml(x.p.numero_pedido||'')+'</b>'+(x.borr?' <span style="font-size:10.5px;color:#b45309">borrador</span>':'')+'</td><td class="l">'+escapeHtml(String(x.p.cliente||'').slice(0,28))+'</td><td>'+(x.fe?fd(x.fe):'<span style="color:#b45309">sin fecha</span>')+'</td><td>'+(x.dias>0?'<b style="color:#b91c1c">'+x.dias+' días</b>':'—')+'</td><td><b>'+f0(x.kg)+'</b></td></tr>';
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:10px">'
+    +'<div class="card vel-c"><div class="vel-ct">Pedidos pendientes <span class="dk-mut" style="font-weight:400;font-size:12.5px">— lo que falta, contra los remitos · primero los atrasados</span></div>'
+    +'<div class="cen-wrap" style="max-height:360px;overflow:auto"><table class="cen-m"><thead><tr><th class="l">Pedido</th><th class="l">Cliente</th><th>Prometido</th><th>Atraso</th><th>kg que faltan</th></tr></thead><tbody>'
+    +(PEN.length?PEN.map(fila).join(''):'<tr><td class="l dk-mut" colspan="5">No hay pedidos pendientes.</td></tr>')+'</tbody></table></div>'
+    +(bor.length?'<div class="dk-mut" style="font-size:12px;margin-top:6px">⚠ '+bor.length+' pedido'+(bor.length>1?'s':'')+' en borrador con '+ft(bor.reduce((a,x)=>a+x.kg,0))+' pendientes: mientras no se confirmen, el programa no los planifica.</div>':'')+'</div>';
+  // capacidad 12 meses
+  const meses=[];for(let i=0;i<12;i++){const dd=new Date(y,m-1+i,1,12);meses.push([dd.getFullYear(),dd.getMonth()+1]);}
+  const NM=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  h+='<div class="card vel-c"><div class="vel-ct">¿La planta llega a 36 t? <span class="dk-mut" style="font-weight:400;font-size:12.5px">— capacidad de extrusión por mes con feriados, arranques y 8 % de paradas</span></div>'
+    +'<div class="cen-wrap"><table class="cen-m"><thead><tr><th class="l">Mes</th><th>Capacidad</th><th>Meta</th><th>Margen</th><th>Entregado</th></tr></thead><tbody>'
+    +meses.map(([yy,mm])=>{const cap=_pfeCapMes(yy,mm,fer);const k=yy+'-'+String(mm).padStart(2,'0');const e=entMes[k];const mg=cap-PFE.META_MES;
+      return '<tr><td class="l">'+NM[mm-1]+' '+String(yy).slice(2)+'</td><td>'+ft(cap)+'</td><td>36,0 t</td><td style="font-weight:600;color:'+(mg>=1500?'#15803d':mg>=0?'#b45309':'#b91c1c')+'">'+(mg>=0?'+':'')+f1(mg/1000)+' t</td><td>'+(e?ft(e):'—')+'</td></tr>';}).join('')
+    +'</tbody></table></div><div class="dk-mut" style="font-size:11.5px;margin-top:4px;line-height:1.5">4 extrusoras: '+f0(PFE.DIA)+' kg por día hábil completo, '+f0(PFE.SAB)+' el sábado, −'+f0(PFE.ARRANQUE)+' kg los lunes y el día después de un feriado. Corte: hacen falta 75 h por semana a 111 kg/h para 8,3 t.</div></div></div>';
+  // alarmas + bitácora
+  const AL=[];if(atr.length)AL.push(['#b91c1c',atr.length+' pedidos atrasados ('+ft(atrKg)+'); el más viejo, '+atr[0].p.numero_pedido+' de '+String(atr[0].p.cliente||'').slice(0,24)+', '+atr[0].dias+' días.']);
+  if(proy!=null&&proy<PFE.META_MES*0.9)AL.push(['#b91c1c','Al ritmo de este mes se entregan '+ft(proy)+': faltan '+ft(PFE.META_MES-proy)+' para las 36 t.']);
+  if(bor.length)AL.push(['#b45309',bor.length+' borradores con kilos pendientes: confirmarlos desde Pedidos para que entren al programa.']);
+  if(cv!=null&&cv>20)AL.push(['#b45309','Entrega despareja: varía '+Math.round(cv)+' % entre semanas (meta ≤ 20 %).']);
+  if(semCart<1)AL.push(['#b45309','Pedidos para menos de 1 semana de corte: hace falta vender.']);
+  const dec=(PE.d.dec||[]).filter(x=>x.ficha==='entregas');
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px">'
+    +'<div class="card vel-c"><div class="vel-ct">🔔 Alarmas</div>'+(AL.length?AL.map(a=>'<div style="font-size:12.5px;line-height:1.5;padding:5px 0;border-bottom:1px solid #f1f5f9"><span style="color:'+a[0]+'">●</span> '+a[1]+'</div>').join(''):'<div class="dk-mut" style="font-size:13px">Sin alarmas.</div>')+'</div>'
+    +'<div class="card vel-c"><div class="vel-ct" style="display:flex;justify-content:space-between;align-items:center">📝 Bitácora de decisiones <button class="btn btn-sm" onclick="peDecAdd(null)">＋ Anotar decisión</button></div>'
+    +(dec.length?dec.slice(0,10).map(x=>'<div style="font-size:12.5px;line-height:1.5;padding:6px 0;border-bottom:1px solid #f1f5f9"><b>'+fd(x.fecha)+'</b> '+escapeHtml(x.txt)+(x.dato?'<div class="dk-mut" style="font-size:11.5px">dato: '+escapeHtml(x.dato)+'</div>':'')+'</div>').join(''):'<div class="dk-mut" style="font-size:13px">Todavía no hay decisiones anotadas en esta ficha.</div>')+'</div></div>';
+  h+='<div class="dk-mut" style="font-size:11.5px;line-height:1.5;margin-top:6px">Cómo se calcula: entregado = remitos (sin bobinas sueltas), por fecha del remito; cortado = órdenes de corte completadas; extruido = bobinas producidas; pendiente = pedido − remitido, renglón por renglón (el campo «entregado» del pedido no se usa porque no se actualiza); a tiempo = misma regla que 🎯 Cumplimiento (contra la promesa original).</div>';
+  return h;
+}
 function peFicha(k){PE.ficha=k;renderPlanEmpresa();}
 function peDecAdd(cliId){const t=prompt('¿Qué decidiste? (ej.: Quilplast +6 % desde el 04/01)');if(!t||!String(t).trim())return;
   const dato=prompt('¿Con qué dato del sistema? (ej.: le queda $ 750/kg, debajo de la estructura $ 858)','')||'';
@@ -68715,7 +68821,7 @@ function peDecAdd(cliId){const t=prompt('¿Qué decidiste? (ej.: Quilplast +6 % 
 function peDecEstado(id){const x=(PE.d.dec||[]).find(d=>d.id===id);if(!x)return;x.estado=x.estado==='pend'?'hecha':x.estado==='hecha'?'anulada':'pend';_peGuardar();renderPlanEmpresa();}
 function _pfFichas(hoy){const k=PE.ficha||'precios';
   let h='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px">'+PE_FICHAS.map(f=>'<button type="button" class="btn btn-sm'+(f.k===k?' btn-primary':'')+'" '+(f.ok?'onclick="peFicha(\''+f.k+'\')"':'disabled title="Se arma con el mismo molde en la próxima sesión"')+'>'+f.i+' '+f.n+' <span style="opacity:.7;font-size:11px">'+f.g+(f.ok?'':' · pronto')+'</span></button>').join('')+'</div>';
-  if(k==='precios')h+=_pfPrecios(hoy);else if(k==='produccion')h+=_pfProduccion(hoy);return h;}
+  if(k==='precios')h+=_pfPrecios(hoy);else if(k==='produccion')h+=_pfProduccion(hoy);else if(k==='entregas')h+=_pfEntregas(hoy);return h;}
 // ===== 📈 EVOLUCIÓN DEL AÑO — precio real contra el plan de cada mes (10g) =====
 // German 10/12: «¿la ficha toma todo el horizonte del plan y va midiendo el precio por kilo real contra el del plan? hay un objetivo
 // general pero también mensual». Como el control presupuestario de un ERP: cada mes se compara contra SU plan (venta ÷ kilos de las
@@ -69176,6 +69282,8 @@ function renderOEE(){
   const micro=T('micro');if(micro>0)add('Microparadas (menos de '+OEE_MIN_PARADA+' min)',micro);
   const PL=Object.entries(por).sort((a,b)=>b[1]-a[1]);const totP=PL.reduce((a,x)=>a+x[1],0)||1;let ac=0;
   const sinCl=PAR.filter(p=>!p._mot);
+  // 12a (German 11/12: «el cuadro de paradas sirve para controlar si anotan el motivo»): quién estaba en la máquina = el operario de la última bobina de esa extrusora hasta 30 min después de que empezó la parada
+  PAR.forEach(p=>{p._op=_oeeOperarioDe(D.bobs,p);});
   h+='<div class="vel-g2"><div class="card vel-c"><div class="vel-ct">Pareto de paradas <span class="dk-mut" style="font-weight:400;font-size:12.5px">— '+hm(totP)+' sin producir dentro del plan</span></div>'
     +(PL.length?PL.map(x=>{ac+=x[1];const gris=/Sin clasificar|sin clasificar/.test(x[0]);return '<div class="oee-pr"><div class="oee-pl" title="'+escapeHtml(x[0])+'">'+escapeHtml(x[0])+'</div><div class="oee-wb"><div style="width:'+(x[1]/PL[0][1]*100).toFixed(1)+'%;background:'+(gris?'#cbd5e1':'#eb6834')+'"></div></div><div class="oee-pv"><b>'+hm(x[1])+'</b><span>'+Math.round(x[1]/totP*100)+' % · acum. '+Math.round(ac/totP*100)+' %</span></div></div>';}).join(''):'<div class="dk-mut">Sin paradas en el período.</div>')
     +(sinCl.length?'<div class="dk-mut" style="font-size:12px;margin-top:8px">Faltan clasificar <b>'+sinCl.length+'</b> paradas ('+hm(sinCl.reduce((a,p)=>a+p.min,0))+'). Con el motivo cargado, este gráfico dice qué atacar primero.</div>':'')+'</div>';
@@ -69191,9 +69299,11 @@ function renderOEE(){
   }else hc+='<div class="dk-mut">Sin datos del PLC de corte en el período.</div>';
   h+=hc+'</div></div>';
   // lista de paradas
-  h+='<div class="card vel-c"><div class="vel-ct">Paradas de '+OEE_MIN_PARADA+' minutos o más <span class="dk-mut" style="font-weight:400;font-size:12.5px">— '+PAR.length+' en el período · las más largas primero · el motivo pide clave</span></div><div class="cen-wrap" style="max-height:520px;overflow:auto"><table class="cen-m"><thead><tr><th class="l">Máquina</th><th>Empezó</th><th>Terminó</th><th>Duración</th><th class="l">Qué vio el PLC</th><th class="l">Motivo</th></tr></thead><tbody>'
-    +(PAR.length?PAR.slice(0,80).map((p,i)=>'<tr><td class="l"><b>'+escapeHtml(p.nom)+'</b></td><td>'+fd(p.desde)+'</td><td>'+(p.sigue?'<b style="color:#b91c1c">sigue parada</b>':fd(p.hasta))+'</td><td><b>'+hm(p.min)+'</b></td><td class="l">'+(_oeePinchSensor(p)?'<b>se cortó el film</b> y siguió girando '+hm(p.f0)+' antes de parar':p.f/p.min>=.5?'girando sin film ('+hm(p.f)+')':p.f>=2?'detenida · '+hm(p.f)+' girando sin film':'detenida')+(p._fotos&&p._fotos.length?' · <a href="#" onclick="oeeFotos('+i+');return false">📷 ver</a>':'')+'</td>'
-      +'<td class="l"><select class="oee-sel'+(p._mot?'':' oee-vac')+'" onchange="oeeMotivo('+i+',this.value)"><option value="">'+(p._mot?'':p._auto?'Pinchadura de globo (sensor)':'— elegir —')+'</option>'+(p._mot&&OEE_MOTIVOS.indexOf(p._mot)<0?OEE_MOTIVOS.concat([p._mot]):OEE_MOTIVOS).map(mo=>'<option'+(p._mot===mo?' selected':'')+'>'+mo+'</option>').join('')+'</select></td></tr>').join(''):'<tr><td class="l dk-mut" colspan="6">Sin paradas.</td></tr>')
+  const PARv=OEE.soloSM?PAR.filter(p=>!p._mot):PAR;const smOp={};sinCl.forEach(p=>{const k=p._op?_oeeNomCorto(p._op):'sin operario';smOp[k]=smOp[k]||{n:0,m:0};smOp[k].n++;smOp[k].m+=p.min;});
+  h+='<div class="card vel-c"><div class="vel-ct" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Paradas de '+OEE_MIN_PARADA+' minutos o más <span class="dk-mut" style="font-weight:400;font-size:12.5px">— '+PAR.length+' en el período · <b style="color:'+(sinCl.length?'#b91c1c':'#15803d')+'">'+sinCl.length+' sin motivo</b> · las más largas primero · el motivo pide clave</span><span style="margin-left:auto;display:flex;gap:6px"><button class="btn btn-sm'+(OEE.soloSM?'':' btn-primary')+'" onclick="OEE.soloSM=false;renderOEE()">Todas</button><button class="btn btn-sm'+(OEE.soloSM?' btn-primary':'')+'" onclick="OEE.soloSM=true;renderOEE()">Solo sin motivo</button></span></div>'
+    +(sinCl.length?'<div style="font-size:12.5px;margin:2px 0 8px;color:#9a3412">Sin motivo, por operario: '+Object.entries(smOp).sort((a,b)=>b[1].n-a[1].n).map(([k,v])=>'<b>'+escapeHtml(k)+'</b> '+v.n+' ('+hm(v.m)+')').join(' · ')+'</div>':'')+'<div class="cen-wrap" style="max-height:520px;overflow:auto"><table class="cen-m"><thead><tr><th class="l">Máquina</th><th>Empezó</th><th>Terminó</th><th>Duración</th><th class="l">Operario</th><th class="l">Qué vio el PLC</th><th class="l">Motivo</th></tr></thead><tbody>'
+    +(PARv.length?PARv.slice(0,80).map(p=>{const i=PAR.indexOf(p);return '<tr'+(p._mot?'':' style="background:#fff7ed"')+'><td class="l"><b>'+escapeHtml(p.nom)+'</b></td><td>'+fd(p.desde)+'</td><td>'+(p.sigue?'<b style="color:#b91c1c">sigue parada</b>':fd(p.hasta))+'</td><td><b>'+hm(p.min)+'</b></td><td class="l">'+(p._op?escapeHtml(_oeeNomCorto(p._op)):'<span class="dk-mut">—</span>')+'</td><td class="l">'+(_oeePinchSensor(p)?'<b>se cortó el film</b> y siguió girando '+hm(p.f0)+' antes de parar':p.f/p.min>=.5?'girando sin film ('+hm(p.f)+')':p.f>=2?'detenida · '+hm(p.f)+' girando sin film':'detenida')+(p._fotos&&p._fotos.length?' · <a href="#" onclick="oeeFotos('+i+');return false">📷 ver</a>':'')+'</td>'
+      +'<td class="l"><select class="oee-sel'+(p._mot?'':' oee-vac')+'" onchange="oeeMotivo('+i+',this.value)"><option value="">'+(p._mot?'':p._auto?'Pinchadura de globo (sensor)':'— elegir —')+'</option>'+(p._mot&&OEE_MOTIVOS.indexOf(p._mot)<0?OEE_MOTIVOS.concat([p._mot]):OEE_MOTIVOS).map(mo=>'<option'+(p._mot===mo?' selected':'')+'>'+mo+'</option>').join('')+'</select></td></tr>';}).join(''):'<tr><td class="l dk-mut" colspan="7">'+(OEE.soloSM?'Ninguna parada sin motivo. 👍':'Sin paradas.')+'</td></tr>')
     +'</tbody></table></div></div>';
   h+='<div class="dk-mut" style="font-size:12px;line-height:1.55">Cómo se mide: el PLC dice minuto a minuto si cada extrusora produce, gira sin film o está detenida. Sólo cuenta el horario del Plan de recursos (un feriado o un día sin turno no baja el OEE). El rendimiento compara los kilos pesados contra el mejor ritmo que esa máquina ya demostró con cada tipo de bobina (percentil 90 de los últimos 28 días). El scrap de extrusión no se pesa por bobina, así que la calidad mide sólo las bobinas fuera de rango. «Pinchadura de globo (sensor)»: paradas de hasta 30 min que empiezan con el rodillo girando sin film al menos 2 minutos y que el operario todavía no contestó; es provisoria: lo que conteste el operario o cargue la oficina la reemplaza. 📷: hay hoja de cámara de un cierre de bobina que cubre esa parada (sólo EXT-01 y EXT-03).</div>';
   body.innerHTML=h;
