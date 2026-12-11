@@ -17,4 +17,17 @@ d=_pfDescomp(base,[{k:'A|1',kg:1500,v:4.5e6},{k:'B|2',kg:500,v:1.25e6}]);A(near(
 d=_pfDescomp(base,[{k:'C|9',kg:1000,v:3.5e6}]);A(near(d.aum,0)&&near(d.mez,750),'cliente nuevo (no estaba en la base) cuenta como mezcla');
 A(_pfDescomp(base,[])===null,'sin ventas no hay descomposición');
 A(/typeof _pePlanRatioMes==='function'\?_pePlanRatioMes\(o\.ind,y\.ym\)/.test(src),'_peAvance usa el plan del mes en los indicadores de relación');
+
+// 10h: detalle de un mes — reparto exacto por cliente y estado contra su escalón
+eval([one('_pcamPctCli'),fn('_pePolEsc'),fn('_pePolFechas'),fn('_pfDetalleMes')].join('\n').replace(/function (\w+)\(/g,'globalThis.$1=function('));
+const pol={desde:'2027-01-04',cada:2,paso:2,gen:6,exc:{'2':0}};
+const base2={'1|10':{kg:1000,v:3e6},'2|20':{kg:1000,v:2.5e6}};
+let D=_pfDetalleMes(base2,[{k:'1|10',kg:1000,v:3.06e6},{k:'2|20',kg:500,v:1.25e6},{k:'3|30',kg:500,v:1.75e6}],pol,'2027-01-31');
+A(near(D.aum+D.mez,D.real-D.pBase,1e-6),'aumento + mezcla = cambio del promedio contra la base (exacto)');
+const c1=D.F.find(c=>c.id===1),c2=D.F.find(c=>c.id===2),c3=D.F.find(c=>c.id===3);
+A(near(c1.aum,60000)&&near(c1.sube,2)&&c1.est==='al día','cliente con +2 % en enero: aumento $ 60.000 y al día con su escalón');
+A(near(c2.aum,0)&&c2.est==='sin aumento','cliente con excepción 0: sin aumento');
+A(near(c3.aum,0)&&c3.mez>0&&c3.sube==null,'cliente nuevo: todo mezcla');
+D=_pfDetalleMes(base2,[{k:'1|10',kg:1000,v:3e6}],pol,'2027-01-31');A(D.F[0].est==='atrasado','sin aplicar el escalón de enero: atrasado');
+D=_pfDetalleMes(base2,[{k:'1|10',kg:1000,v:3e6}],pol,'2026-12-31');A(D.F[0].est==='todavía no','antes del primer escalón: todavía no');
 console.log(n+' ok · 0 fallas');
