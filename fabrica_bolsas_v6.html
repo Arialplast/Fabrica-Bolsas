@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-11c</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-11d</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-11c';   // 11c: 📦 ficha Entregas (G1) · OEE: operario en cada parada y filtro «solo sin motivo»   // 11b: pistas — ⛔ rojo + pitido si una pista corta >150 bolsas (o 15 %) más que su bobina (falta escanear la que pusieron); «se terminó/se rompió» con >150 m de resto obliga a PESAR el resto y lo anota en la OC y en la bobina.
+const APP_BUILD='2026-12-11d';   // 11d: 📥 recepción de MP sin orden de compra: toma el último $/kg pagado (de ese proveedor, si no de cualquiera) leído de la base; nunca entra a $0 (bug null>=0).
+// prev:   // 11c: 📦 ficha Entregas (G1) · OEE: operario en cada parada y filtro «solo sin motivo»   // 11b: pistas — ⛔ rojo + pitido si una pista corta >150 bolsas (o 15 %) más que su bobina (falta escanear la que pusieron); «se terminó/se rompió» con >150 m de resto obliga a PESAR el resto y lo anota en la OC y en la bobina.
 // (anterior) 11a:   // 11a: paradas — al alargar una fila hasta el fin real, no pasar el comienzo de la siguiente de la misma máquina (no más paradas encimadas).
 // antes 10k:   // 10k: ficha Producción — 🔧 máquina por máquina (kilos, kg/día, horas paradas por causa, pinchaduras cada 1.000 kg; cortadoras con sus causas) · Rutina de planificación: en vivo cada día y fichas cada lunes.
 // antes 10j:   // 10j: ficha Producción — las paradas encimadas de la misma máquina ya no se suman dos veces (falta de MP: 567 h → 110 h reales; arranques 105 → 31 h; pinchaduras 57 → 28 h).
@@ -16691,6 +16692,18 @@ function renderRecepcionMP(){
   w.innerHTML=h;
 }
 function _recLeerExtra(){REC.extra.forEach((e,i)=>{const g=k=>document.getElementById('rec-x'+k+'-'+i);if(!g('t'))return;e.tipo=g('t').value;e.r=g('r').value;e.b=g('b').value;e.n=g('n').value;});}
+// 11d: precio de lo que llega SIN orden de compra = último $/kg pagado por ese material, primero a ESE proveedor y si no a
+// cualquiera; se lee de la base (no del caché: la pantalla de depósito puede no tener los lotes cargados). Nunca $0.
+function _recPrecioOk(v){return typeof v==='number'&&isFinite(v)&&v>0;}
+async function _recPrecioSinOrden(tipo,prov){
+  const q=porProv=>{let x=sb.from('lotes_mp').select('precio_kg,fecha_ingreso,numero_lote').eq('tipo_mp_id',tipo).gt('precio_kg',0).not('numero_lote','like','PROV-%');
+    if(porProv)x=x.eq('proveedor_id',prov);return x.order('fecha_ingreso',{ascending:false}).order('id',{ascending:false}).limit(1);};
+  try{
+    if(prov){const{data}=await q(true);if(data&&data[0])return parseFloat(data[0].precio_kg)||null;}
+    const{data}=await q(false);if(data&&data[0])return parseFloat(data[0].precio_kg)||null;
+  }catch(e){}
+  const c=_mpUltimoPrecioKg(tipo);return c>0?c:null;
+}
 async function _recNroLote(){
   const{data:cnt}=await sb.from('contadores').select('valor').eq('nombre','numero_lote').maybeSingle().then(r=>r).catch(()=>({data:null}));
   const next=(parseInt(cnt&&cnt.valor)||0)+1;
@@ -16714,7 +16727,9 @@ async function recConfirmar(){
   const hechos=[];
   for(const f of filas){
     const nro=await _recNroLote();
-    const precio=f.precio>=0&&isFinite(f.precio)?f.precio:_mpUltimoPrecioKg(f.tipo);
+    // 11d: OJO null>=0 es true en JS → lo que venía sin orden entraba con precio null → $0 (LOTE-2026-187/188 del 11/12).
+    const precio=_recPrecioOk(f.precio)?f.precio:await _recPrecioSinOrden(f.tipo,REC.prov);
+    if(!_recPrecioOk(precio)||!(precio>0))return err('No encontré precio para '+_prgMPNombre(f.tipo)+' (no hay compras anteriores). Cargá una orden de compra con el $/kg antes de recibirlo.'+(hechos.length?' (lo anterior quedó registrado)':''));
     const obs='Recepción'+(f.pc?' '+f.pc:' SIN ORDEN DE COMPRA')+' · recibió '+quien+(f.rem?' · remito '+f.rem+' kg / balanza '+f.b+' kg':'');
     const{data:lote,error}=await sb.from('lotes_mp').insert({numero_lote:nro,tipo_mp_id:f.tipo,proveedor_id:REC.prov,numero_remito:remito,
       numero_bigbag:f.n?(f.n+' bolson'+(f.n===1?'':'es')):null,fecha_ingreso:fecha,kg_ingresados:f.b,kg_disponibles:f.b,kg_etiqueta:f.rem,
