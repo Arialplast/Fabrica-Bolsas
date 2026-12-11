@@ -3,7 +3,7 @@ const fs=require('fs');const src=fs.readFileSync(process.argv[2],'utf8');let n=0
 const one=nm=>{const m=src.match(new RegExp('function '+nm+'\\(.*\\}'));if(!m)throw new Error('no '+nm);return m[0];};
 const fn=nm=>{const m=src.match(new RegExp('function '+nm+'\\([^)]*\\)\\{[\\s\\S]*?\\n\\}'));if(!m)throw new Error('no '+nm);return m[0];};
 globalThis.localDate=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-eval('globalThis.PF_NOEV=/Descanso|comida/i;'+[one('_pfLunes'),fn('_pfSemanas'),fn('_pfPareto'),fn('_pfPrueba')].join('\n').replace(/function (\w+)\(/g,'globalThis.$1=function('));
+eval('globalThis.PF_NOEV=/Descanso|comida/i;'+[one('_pfLunes'),fn('_pfSemanas'),fn('_pfSinEncimar'),fn('_pfPareto'),fn('_pfPrueba')].join('\n').replace(/function (\w+)\(/g,'globalThis.$1=function('));
 A(_pfLunes('2026-12-10')==='2026-12-07'&&_pfLunes('2026-12-13')==='2026-12-07'&&_pfLunes('2026-12-14')==='2026-12-14','lunes de la semana');
 const t=s=>new Date(s).getTime();
 let S=_pfSemanas(['2026-11-30','2026-12-07'],[{f:'2026-12-01',kg:4000},{f:'2026-12-08',kg:5000}],[{f:'2026-12-02',kg:3000}],[{ini:t('2026-12-08T10:00:00'),fin:t('2026-12-08T13:00:00')}]);
@@ -17,4 +17,7 @@ let R=_pfPrueba(pr,B,PP,'2026-12-20');A(R.a.kg===1200&&R.c.kg===1300&&R.est==='e
 A(R.ver==='pasa','con pinchaduras parecidas (≤ +20 %) pasa');
 R=_pfPrueba(pr,B,PP.concat([{area:'extrusion',maquina_id:7,motivo:'Pinchadura de globo',desde:'2026-12-17T10:00'}]),'2026-12-28');A(R.ver==='no pasa'&&R.est==='terminada','el doble de pinchaduras: no pasa');
 A(_pfPrueba(pr,B,PP,'2026-12-10').est==='por empezar','antes del inicio: por empezar');
+// 10j: paradas encimadas de la misma máquina no se cuentan dos veces
+const E=[{area:'extrusion',maquina_id:1,motivo:'Falta de materia prima',desde:'2026-11-19T02:00:00',hasta:'2026-11-19T13:00:00',minutos:660},{area:'extrusion',maquina_id:1,motivo:'Falta de materia prima',desde:'2026-11-19T05:00:00',hasta:'2026-11-19T13:00:00',minutos:480},{area:'extrusion',maquina_id:1,motivo:'Falta de materia prima',desde:'2026-11-19T09:00:00',hasta:'2026-11-19T13:00:00',minutos:240},{area:'extrusion',maquina_id:3,motivo:'Falta de materia prima',desde:'2026-11-19T02:00:00',hasta:'2026-11-19T04:00:00',minutos:120}];
+const PX=_pfPareto(E,'extrusion',1);A(Math.abs(PX[0].hSem-13)<1e-9,'encimadas: 11 h de EXT-01 + 2 h de EXT-03 = 13 h (no 25 h)');
 console.log(n+' ok · 0 fallas');

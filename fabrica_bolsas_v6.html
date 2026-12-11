@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10i</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10j</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-10i';   // 10i: 🗂 Fichas → 🏭 Producción y costos (corte y extrusión semana a semana, dónde se va el tiempo con su plata, palancas de costo, prueba de antihumedad EXT-07 contra EXT-03, días de MP, alarmas y bitácora).
+const APP_BUILD='2026-12-10j';   // 10j: ficha Producción — las paradas encimadas de la misma máquina ya no se suman dos veces (falta de MP: 567 h → 110 h reales; arranques 105 → 31 h; pinchaduras 57 → 28 h).
+// antes 10i:   // 10i: 🗂 Fichas → 🏭 Producción y costos (corte y extrusión semana a semana, dónde se va el tiempo con su plata, palancas de costo, prueba de antihumedad EXT-07 contra EXT-03, días de MP, alarmas y bitácora).
 // antes 10h:   // 10h: ficha de Precios — tocás un mes (fila o barra) y se abre quién movió el precio: cliente por cliente aumento y mezcla en $ (suman exacto), si está al día con su escalón, y sus productos.
 // antes 10g:   // 10g: ficha de Precios — 📈 Evolución del año: precio real contra el plan de CADA mes (gráfico ene–dic con plan en escalera y Meta), semanas del mes, efecto en el resultado y cuánto fue aumento y cuánto mezcla · Plan de empresa: precio, margen por kilo y margen % se juzgan contra el plan del mes, no contra el objetivo del año.
 // antes 10f:   // 10c: 🚫 remito y pedido no aceptan productos dados de baja para el cliente (la lista del cliente manda) y dicen cuál de su lista va en su lugar.   // 10b: 📋 panel de corte — «Órdenes de esta máquina»: OC pendientes/en proceso de cada cortadora con sus bobinas en stock y «▶ Empezar» (= escanear la hoja). Escanear sigue igual.
@@ -68842,7 +68843,7 @@ async function _pfProdCargar(){
   try{const d84=localDate(new Date(Date.now()-84*86400000)),d28=new Date(Date.now()-28*86400000).toISOString(),d60=localDate(new Date(Date.now()-60*86400000));
     const[rb,rp,rt,ri]=await Promise.all([
       _traerQ(()=>sb.from('bobinas_producidas').select('id,extrusora_id,kg_reales,fecha_produccion,anulada,fuera_de_rango').gte('fecha_produccion',d84).order('id')),
-      sb.from('paradas_motivos').select('area,maquina_id,desde,minutos,motivo').gte('desde',new Date(Date.now()-84*86400000).toISOString()),
+      sb.from('paradas_motivos').select('area,maquina_id,desde,hasta,minutos,motivo').gte('desde',new Date(Date.now()-84*86400000).toISOString()),
       _traerQ(()=>sb.from('corte_tandas').select('id,maquina,inicio,fin,sin_hora').gte('inicio',new Date(Date.now()-84*86400000).toISOString()).order('inicio').order('id')),
       sb.from('inventarios_mp').select('id,fecha,estado,inventario_detalle(lote_id,kg_sistema,kg_real_total,diferencia_kg)').gte('fecha',d60).neq('estado','anulado').order('fecha',{ascending:false})]);
     PE._pfProd={k:hoy,t:Date.now(),bob:(rb.data||[]).filter(b=>!b.anulada),par:rp.data||[],tan:(rt.data||[]).filter(t=>!t.sin_hora&&t.inicio&&t.fin),inv:ri.data||[]};
@@ -68855,10 +68856,16 @@ function _pfSemanas(lunes,corte,ext,tan){const S={};lunes.forEach(l=>S[l]={l,cor
   corte.forEach(x=>{const k=_pfLunes(x.f);if(S[k])S[k].corteKg+=x.kg;});ext.forEach(x=>{const k=_pfLunes(x.f);if(S[k])S[k].extKg+=x.kg;});
   tan.forEach(t=>{const k=_pfLunes(localDate(new Date(t.ini)));if(S[k])S[k].corteH+=(t.fin-t.ini)/3600000;});return lunes.map(l=>S[l]);}
 // Pura: paradas por causa en horas por semana. P=[{area,motivo,minutos}], sem = semanas del período
-function _pfPareto(P,area,sem){const m={};P.filter(p=>p.area===area).forEach(p=>{const k=p.motivo||'Sin motivo';m[k]=(m[k]||0)+(parseFloat(p.minutos)||0);});
-  return Object.entries(m).map(([c,min])=>({causa:c,hSem:min/60/sem,veces:P.filter(p=>p.area===area&&(p.motivo||'Sin motivo')===c).length,evitable:!PF_NOEV.test(c)})).sort((a,b)=>b.hSem-a.hSem);}
+// 10j (German: «567 h es un montón, el día tiene 24 h»): paradas_motivos guarda paradas ENCIMADAS de la misma máquina (varios registros
+// con el mismo fin: 22 en EXT-01 el 19/11). Sumarlas contaba la misma hora varias veces (567 h → 110 h reales de falta de MP).
+// Cada parada vale desde su inicio hasta su fin o hasta que empieza la siguiente de la MISMA máquina, lo que pase primero.
+function _pfSinEncimar(P){const g={};const out=[];(P||[]).forEach(p=>{if(!p.desde){out.push(p);return;}const k=p.area+'|'+p.maquina_id;(g[k]=g[k]||[]).push(p);});
+  Object.values(g).forEach(L=>{L.sort((a,b)=>new Date(a.desde)-new Date(b.desde));L.forEach((p,i)=>{const d=new Date(p.desde).getTime();const h=p.hasta?new Date(p.hasta).getTime():d+(parseFloat(p.minutos)||0)*60000;
+    const nx=i+1<L.length?new Date(L[i+1].desde).getTime():Infinity;const min=Math.max(0,(Math.min(h,nx)-d)/60000);out.push({...p,minutos:min});});});return out;}
+function _pfPareto(P,area,sem){P=_pfSinEncimar(P);const m={};P.filter(p=>p.area===area).forEach(p=>{const k=p.motivo||'Sin motivo';m[k]=(m[k]||0)+(parseFloat(p.minutos)||0);});
+  return Object.entries(m).map(([c,min])=>({causa:c,hSem:min/60/sem,veces:P.filter(p=>p.area===area&&(p.motivo||'Sin motivo')===c&&p.minutos>=1).length,evitable:!PF_NOEV.test(c)})).sort((a,b)=>b.hSem-a.hSem);}
 // Pura: comparación de la prueba (ext contra control) desde una fecha. B=[{ext,kg,f,fuera}] P=[{area,maquina_id,motivo,desde}]
-function _pfPrueba(pr,B,P,hoy){const pin=/pinch/i;const lado=id=>{const bb=B.filter(b=>String(b.extrusora_id)===String(id)&&b.fecha_produccion>=pr.desde&&b.fecha_produccion<=(pr.hasta<hoy?pr.hasta:hoy));const kg=bb.reduce((a,b)=>a+(parseFloat(b.kg_reales)||0),0);
+function _pfPrueba(pr,B,P,hoy){const pin=/pinch/i;P=(typeof _pfSinEncimar==='function'?_pfSinEncimar((P||[]).map(p=>({...p,_sd:!p.hasta&&!(parseFloat(p.minutos)>0)}))):P).filter(p=>p._sd||!(p.minutos<1));const lado=id=>{const bb=B.filter(b=>String(b.extrusora_id)===String(id)&&b.fecha_produccion>=pr.desde&&b.fecha_produccion<=(pr.hasta<hoy?pr.hasta:hoy));const kg=bb.reduce((a,b)=>a+(parseFloat(b.kg_reales)||0),0);
     const np=P.filter(p=>p.area==='extrusion'&&String(p.maquina_id)===String(id)&&pin.test(p.motivo||'')&&String(p.desde).slice(0,10)>=pr.desde&&String(p.desde).slice(0,10)<=pr.hasta).length;return {kg,pin:np,pin1000:kg>0?np/kg*1000:null,fuera:bb.filter(b=>b.fuera_de_rango).length,bob:bb.length};};
   const a=lado(pr.ext),c=lado(pr.ctrl);const dias=Math.max(0,Math.min(14,Math.round((new Date(hoy)-new Date(pr.desde))/86400000)+1));
   const est=hoy<pr.desde?'por empezar':hoy>pr.hasta?'terminada':'en curso';let ver=null;
