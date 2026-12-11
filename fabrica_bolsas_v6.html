@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-10k</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-11a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-10k';   // 10k: ficha Producción — 🔧 máquina por máquina (kilos, kg/día, horas paradas por causa, pinchaduras cada 1.000 kg; cortadoras con sus causas) · Rutina de planificación: en vivo cada día y fichas cada lunes.
+const APP_BUILD='2026-12-11a';   // 11a: paradas — al alargar una fila hasta el fin real, no pasar el comienzo de la siguiente de la misma máquina (no más paradas encimadas).
+// antes 10k:   // 10k: ficha Producción — 🔧 máquina por máquina (kilos, kg/día, horas paradas por causa, pinchaduras cada 1.000 kg; cortadoras con sus causas) · Rutina de planificación: en vivo cada día y fichas cada lunes.
 // antes 10j:   // 10j: ficha Producción — las paradas encimadas de la misma máquina ya no se suman dos veces (falta de MP: 567 h → 110 h reales; arranques 105 → 31 h; pinchaduras 57 → 28 h).
 // antes 10i:   // 10i: 🗂 Fichas → 🏭 Producción y costos (corte y extrusión semana a semana, dónde se va el tiempo con su plata, palancas de costo, prueba de antihumedad EXT-07 contra EXT-03, días de MP, alarmas y bitácora).
 // antes 10h:   // 10h: ficha de Precios — tocás un mes (fila o barra) y se abre quién movió el precio: cliente por cliente aumento y mezcla en $ (suman exacto), si está al día con su escalón, y sus productos.
@@ -65714,9 +65715,13 @@ function _parMotivoDe(rows,area,p){
 // Si el motivo se cargó con la parada en curso, la fila quedó con «hasta» = el momento del toque. Cuando la parada termina,
 // la duración real la da el PLC (P1): se actualiza la fila. Sólo alarga, y sólo la fila que es de esa parada.
 // Pura: qué filas hay que corregir. Devuelve [{id,hasta,minutos}]
+// 11a (German 10/12: «567 h es un montón»): al alargar una fila hasta el fin real de la parada, nunca pasar el comienzo de la
+// SIGUIENTE fila de la misma máquina. Antes varias filas de la misma parada larga terminaban alargadas al mismo fin (22 filas de
+// EXT-01 hasta las 13:14 del 19/11) y quedaban encimadas: las horas se contaban varias veces. Sólo cambia cuánto se alarga.
 function _parMinCorregir(rows,area,paradas){const out=[];
   (paradas||[]).forEach(p=>{if(!p||p.sigue)return;const r=_parMotivoDe(rows,area,p);if(!r||r.id==null)return;
-    const mi=Math.round(p.min),h=new Date(p.hasta).getTime(),rh=r.hasta?new Date(r.hasta).getTime():0;
+    const rd=new Date(r.desde).getTime();const nx=(rows||[]).filter(y=>y.id!==r.id&&y.area===area&&String(y.maquina_id)===String(r.maquina_id)).map(y=>new Date(y.desde).getTime()).filter(t=>t>rd).reduce((m,t)=>Math.min(m,t),Infinity);
+    const hP=Math.min(new Date(p.hasta).getTime(),nx);const mi=Math.round(Math.min(p.min,(hP-rd)/60000)),h=hP,rh=r.hasta?new Date(r.hasta).getTime():0;
     if(mi>(parseInt(r.minutos)||0)&&h>rh+60000&&!out.some(x=>x.id===r.id))out.push({id:r.id,hasta:new Date(h).toISOString(),minutos:mi});});
   return out;}
 function _parSincMin(rows,area,paradas){try{if(typeof sb==='undefined')return;const L=_parMinCorregir(rows,area,paradas);if(!L.length)return;
