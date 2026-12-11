@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-11a</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-11b</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-11a';   // 11a: paradas — al alargar una fila hasta el fin real, no pasar el comienzo de la siguiente de la misma máquina (no más paradas encimadas).
+const APP_BUILD='2026-12-11b';   // 11b: pistas — ⛔ rojo + pitido si una pista corta >150 bolsas (o 15 %) más que su bobina (falta escanear la que pusieron); «se terminó/se rompió» con >150 m de resto obliga a PESAR el resto y lo anota en la OC y en la bobina.
+// (anterior) 11a:   // 11a: paradas — al alargar una fila hasta el fin real, no pasar el comienzo de la siguiente de la misma máquina (no más paradas encimadas).
 // antes 10k:   // 10k: ficha Producción — 🔧 máquina por máquina (kilos, kg/día, horas paradas por causa, pinchaduras cada 1.000 kg; cortadoras con sus causas) · Rutina de planificación: en vivo cada día y fichas cada lunes.
 // antes 10j:   // 10j: ficha Producción — las paradas encimadas de la misma máquina ya no se suman dos veces (falta de MP: 567 h → 110 h reales; arranques 105 → 31 h; pinchaduras 57 → 28 h).
 // antes 10i:   // 10i: 🗂 Fichas → 🏭 Producción y costos (corte y extrusión semana a semana, dónde se va el tiempo con su plata, palancas de costo, prueba de antihumedad EXT-07 contra EXT-03, días de MP, alarmas y bitácora).
@@ -76388,6 +76389,12 @@ function _pstEstado(cargas,cont){
   });
 }
 // pura: ¿la bobina que ocupa la pista no terminó? → {g,esp,quedanM} o null
+// 11b (German 11/12: «con la telemetría no puede ser que no sepamos qué cortó»): una pista que cortó bastante más de lo que
+// da la bobina escaneada tiene otra bobina sin escanear (OC-1053231: p3 +2.360, p2 +1.780). Pura.
+const PST_DEMAS={MIN:150,FRAC:0.15};
+function _pstDeMas(o,g){if(!o||o.vacia||o.esp==null)return false;const gg=g!=null?g:o.g;if(gg==null)return false;return (gg-o.esp)>Math.max(PST_DEMAS.MIN,o.esp*PST_DEMAS.FRAC);}
+// 11b: «se terminó / se rompió» con mucho resto → hay que pesarlo y anotarlo (German 11/12). Umbral en metros.
+const PST_RESTO_PESAR_M=150;
 function _pstNoTermino(o){
   if(!o||o.vacia||o.esp==null||o.g==null)return null;
   if(o.g>=o.esp*(1-PST.UMB))return null;
@@ -76557,6 +76564,7 @@ function _pstCardHTML(maqId){
       txt=o.nro;
       const fr=med?sn.frac:o.frac,g=med?sn.g:o.g;
       if(fr==null){sub='golpes: —';}
+      else if(_pstDeMas(o,g)){col='#ef4444';bg='rgba(239,68,68,.16)';sub='⛔ CORTÓ '+F(g-o.esp)+' DE MÁS · ESCANEÁ LA BOBINA QUE PUSISTE';bar=100;barCol='#ef4444';}   // 11b
       else if(fr>1+PST.SOBRA){col='var(--amber)';bg='rgba(232,178,58,.12)';sub='¿TERMINÓ? '+F(g)+' de '+F(o.esp)+' · si pusiste otra, escaneala';bar=100;barCol='var(--amber)';}
       else if(fr>=1-PST.UMB){col='var(--accent)';sub='terminando · '+F(g)+' de '+F(o.esp);bar=100;barCol='var(--accent)';}
       else {col='var(--green)';sub=F(g)+' de '+F(o.esp)+' '+uni;bar=Math.round(fr*100);}
@@ -76583,6 +76591,7 @@ async function _pstTick(){
       if(!(C.ord_corte||[]).some(o=>_pcorteEnMaq(o,m)))continue;
       const E=await _pstCargarMaq(m.id);_pstRepintar(m.id);
       if(E.sinPista.length)beep=true;
+      if((E.pistas||[]).some(o=>_pstDeMas(o)))beep=true;   // 11b
     }
   }catch(e){console.warn('pistas',e);}
   PST.cargando=false;PST.t=Date.now();
@@ -76665,7 +76674,7 @@ function _cvvTerminoTs(oc,maq){
     const ts=_cvvTs(m[4],m[5]+':00');if(!last||ts>=last.ts)last={ts,fin:/terminado|^Terminó/.test(m[1])};}
   return last&&last.fin?last.ts:null;
 }
-async function _pstElegir(ocId,bobId,maqId,p,motivo){
+async function _pstElegir(ocId,bobId,maqId,p,motivo,pesoResto){
   const E=PST.est[maqId];if(!E)return;
   const o=E.pistas[p-1];
   const F=n=>n==null?'—':Math.round(n).toLocaleString('es-AR');
@@ -76699,6 +76708,8 @@ async function _pstElegir(ocId,bobId,maqId,p,motivo){
       +'</div></div>';al.scrollIntoView({behavior:'smooth',block:'center'});}
     return;
   }
+  // 11b: «se terminó / se rompió» con más de 150 m de resto → no se acepta sin pesar el resto
+  if(nt&&motivo==='se terminó o se rompió'&&nt.quedanM>PST_RESTO_PESAR_M&&pesoResto==null){_pstPesarResto(ocId,bobId,maqId,p,o.nro,nt.quedanM);return;}
   let cont=PST.cont[maqId];
   try{const c0=await _pstContInicio(ocId,maqId,cont);if(c0!=null)cont=c0;}catch(e){console.warn('pista inicio',e);}
   const ahora=new Date().toISOString();
@@ -76706,7 +76717,9 @@ async function _pstElegir(ocId,bobId,maqId,p,motivo){
   if(error){_pcorteFeedback('✕ No se pudo guardar la pista: '+(error.message||error),'var(--red)','error');return;}
   if(nt&&motivo){
     const op=(window._pcorteOperario||'').trim()||'sin nombre';
-    const marca='[🧵 Pista '+p+' '+localDate()+' '+localTime().slice(0,5)+' por '+op+': '+o.nro+' sacada con '+F(nt.g)+' de '+F(nt.esp)+' golpes (≈ '+F(nt.quedanM)+' m) — '+motivo+']';
+    const _pr=pesoResto!=null?' · RESTO PESADO '+String(pesoResto).replace('.',',')+' kg':'';   // 11b
+    const marca='[🧵 Pista '+p+' '+localDate()+' '+localTime().slice(0,5)+' por '+op+': '+o.nro+' sacada con '+F(nt.g)+' de '+F(nt.esp)+' golpes (≈ '+F(nt.quedanM)+' m) — '+motivo+_pr+']';
+    if(pesoResto!=null){try{const bR=(C.bobinas_prod||[]).find(x=>x.numero_bobina===o.nro);if(bR){const obs=(bR.observaciones||'')+'\n[🧵 '+localDate()+' '+localTime().slice(0,5)+' '+op+'] Sacada de '+_cvvMaqNom(maqId)+' p'+p+' «se terminó o se rompió» con ≈ '+F(nt.quedanM)+' m sin cortar · resto pesado '+String(pesoResto).replace('.',',')+' kg';await sb.from('bobinas_producidas').update({observaciones:obs}).eq('id',bR.id);bR.observaciones=obs;}}catch(e){console.warn('peso resto',e);}}
     try{await _ocAnotar(o.c.orden_corte_id,marca);}catch(e){console.warn('nota pista',e);}   // 23a
   }
   try{const ocC=(C.ord_corte||[]).find(x=>x.id===ocId);const r=ocC&&(ocC.orden_corte_bobinas||[]).find(x=>x.bobina_producida_id===bobId);if(r){r.pista=p;r.pista_contador=cont;r.pista_en=ahora;}}catch(e){}
@@ -76715,6 +76728,27 @@ async function _pstElegir(ocId,bobId,maqId,p,motivo){
   await _pstCargarMaq(maqId);_pstRepintar(maqId);
   setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),100);
   _pstSiguiente();
+}
+// 11b: pedir el peso del resto (obligatorio). 0 kg sólo si de verdad no quedó nada (se anota igual).
+function _pstPesarResto(ocId,bobId,maqId,p,nro,quedanM){
+  _pstBeep(2);
+  const al=document.getElementById('pst-alerta');if(!al)return;
+  al.innerHTML='<div style="background:#7c2d12;border-radius:16px;padding:18px;margin:6px 0 14px;">'
+    +'<div style="font-size:28px;font-weight:900;line-height:1.15;">⚖ PESÁ EL RESTO DE LA '+escapeHtml(nro)+'</div>'
+    +'<div style="font-size:19px;margin:8px 0 12px;">Según los golpes le quedaban ≈ <b>'+Math.round(quedanM).toLocaleString('es-AR')+' m</b>. Ponelo en la balanza y escribí el peso (con el tubo). Si de verdad no quedó nada, poné 0.</div>'
+    +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">'
+      +'<input id="pst-peso-resto" type="text" inputmode="decimal" placeholder="kg" style="width:180px;font-size:30px;font-weight:900;padding:10px;border-radius:10px;border:0;text-align:center;">'
+      +'<button onclick="_pstPesarRestoOk('+ocId+','+bobId+','+maqId+','+p+')" style="flex:1;min-width:200px;background:#16a34a;color:#fff;border:0;border-radius:12px;padding:16px;font-size:20px;font-weight:900;cursor:pointer;">✓ ANOTAR PESO</button>'
+      +'<button onclick="document.getElementById(\'pst-alerta\').innerHTML=\'\'" style="background:#fff;color:#111;border:0;border-radius:12px;padding:16px;font-size:16px;font-weight:900;cursor:pointer;">↩ Volver</button>'
+    +'</div><div id="pst-peso-msg" style="font-size:16px;margin-top:8px;color:#fde68a;"></div></div>';
+  al.scrollIntoView({behavior:'smooth',block:'center'});
+  setTimeout(()=>document.getElementById('pst-peso-resto')?.focus(),80);
+}
+function _pstPesoValido(txt){const v=parseFloat(String(txt||'').replace(',','.'));return (isFinite(v)&&v>=0&&v<80)?Math.round(v*100)/100:null;}   // pura
+function _pstPesarRestoOk(ocId,bobId,maqId,p){
+  const v=_pstPesoValido(document.getElementById('pst-peso-resto')?.value);
+  if(v==null){const m=document.getElementById('pst-peso-msg');if(m)m.textContent='Escribí el peso en kg (ej: 4,35).';return;}
+  _pstElegir(ocId,bobId,maqId,p,'se terminó o se rompió',v);
 }
 // ---- 20h: ↩ ME EQUIVOQUÉ DE PISTA (pedido de German, 20/10) ----
 // Sólo la pista, dentro de la misma máquina, y sólo recién puesta (≤ 10 min o ≤ 50 golpes): mismo contador y

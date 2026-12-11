@@ -1,0 +1,15 @@
+const fs=require('fs');const src=fs.readFileSync(process.argv[2],'utf8');
+let ok=0,bad=0;const t=(c,m)=>{if(c)ok++;else{bad++;console.log('FAIL',m);}};
+const i=src.indexOf('const PST_DEMAS=');const j=src.indexOf('function _pstNoTermino');eval(src.slice(i,j).replace(/const /g,'var '));
+t(_pstDeMas({esp:2387,g:4170})===true,'OC-1053231 p2: +1.783 → rojo');
+t(_pstDeMas({esp:2441,g:2600})===false&&_pstDeMas({esp:2441,g:2820})===true,'2.441: rojo recién pasado el 15 % (+366)');
+t(_pstDeMas({esp:2441,g:2550})===false,'+109: normal (amarillo a lo sumo)');
+t(_pstDeMas({esp:500,g:640})===false,'bobina chica +140: no');
+t(_pstDeMas({esp:500,g:660})===true,'bobina chica +160: sí');
+t(_pstDeMas({vacia:true})===false,'vacía no');
+const k=src.indexOf('function _pstPesoValido');eval(src.slice(k,src.indexOf('\n',k)));
+t(_pstPesoValido('4,35')===4.35&&_pstPesoValido('0')===0&&_pstPesoValido('')===null&&_pstPesoValido('abc')===null&&_pstPesoValido('-1')===null,'peso válido');
+t(/motivo==='se terminó o se rompió'&&nt\.quedanM>PST_RESTO_PESAR_M&&pesoResto==null\)\{_pstPesarResto/.test(src),'«se terminó» con resto grande pide peso');
+t(/RESTO PESADO/.test(src),'peso anotado en la OC');
+t(/E\.pistas\|\|\[\]\)\.some\(o=>_pstDeMas\(o\)\)\)beep=true/.test(src),'pitido');
+console.log(ok+' ok, '+bad+' fallas');process.exit(bad?1:0);
