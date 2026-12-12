@@ -72,6 +72,9 @@ for(const e of Object.keys(CFG.cortadores)){(turnos[e]||[]).forEach(([ta,tz])=>{
 (AJ.otra_tarea||[]).forEach(x=>{const a=new Date(x.desde).getTime(),z=new Date(x.hasta).getTime();
   out.filter(r=>String(r.emp)===String(x.emp)).forEach(r=>{const ov=(Math.min(z,r.z)-Math.max(a,r.a))/60000;if(ov<=0)return;
     r.fich-=ov;r.otra=(r.otra||[]).concat([{a:hhmm(Math.max(a,r.a)),z:hhmm(Math.min(z,r.z)),min:Math.round(ov),motivo:x.motivo}]);
+    // también se descuenta del fichado sin cortar al entrar (arr) y al salir (cie): ej. corte de luz hasta la salida (11/12/2026)
+    {const az=r.a+r.arr*60000,ca=r.z-r.cie*60000;
+     r.arr-=Math.max(0,Math.min(z,az)-Math.max(a,r.a))/60000;r.cie-=Math.max(0,Math.min(z,r.z)-Math.max(a,ca))/60000;}
     const toMin=h=>{const[H,M]=h.split(':').map(Number);return H*60+M;};const a0=toMin(hhmm(a)),z0=toMin(hhmm(z));
     r.largas=r.largas.filter(l=>{const la=toMin(l.a),lz=toMin(l.z),o=Math.max(0,Math.min(lz,z0)-Math.max(la,a0));if(!o)return true;
       const resto=l.min-o;if(resto<=CVV_LARGA_MIN){r.larga-=l.min;r.nLarga-=1;r.ocN+=resto>CVV_PAUSA_MIN?1:0;r.ocT+=resto>CVV_PAUSA_MIN?resto:0;return false;}
