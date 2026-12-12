@@ -32,8 +32,13 @@ const tandas=_cvvAsignar(TD.map(t=>Object.assign({ti:new Date(t.inicio).getTime(
 // Sergio, que estaba en la C2). Acá: si hay un solo cortador fichado que no estaba cortando en otra máquina (±10 min),
 // los golpes son suyos. Si no hay uno solo, queda como lo asigna el MES.
 const directa=td=>td.carga&&td.carga.empleado_id!=null&&td.emp===td.carga.empleado_id&&_cvvFichado(turnos,td.emp,td.ti);
+// índice por cortador de sus tandas directas, ordenadas por inicio (antes era un some() sobre todas: minutos con un mes de datos)
+const DIR={};tandas.forEach(x=>{if(!x.sin_hora&&directa(x))(DIR[String(x.emp)]=DIR[String(x.emp)]||[]).push(x);});
+Object.values(DIR).forEach(l=>l.sort((a,b)=>a.ti-b.ti));
+const cortaEnOtra=(o,td)=>{const l=DIR[o]||[];const lim=td.tf+600000;let lo=0,hi=l.length;while(lo<hi){const m=(lo+hi)>>1;if(l[m].ti<=lim)lo=m+1;else hi=m;}
+  for(let k=lo-1;k>=0&&l[k].ti>=td.ti-600000-6*3600000;k--){const x=l[k];if(x.maquina!==td.maquina&&x.tf>=td.ti-600000)return true;}return false;};
 tandas.forEach(td=>{if(td.sin_hora||directa(td))return;
-  const cand=Object.keys(CFG.cortadores).filter(o=>_cvvFichado(turnos,o,td.ti)&&!tandas.some(x=>directa(x)&&String(x.emp)===o&&x.maquina!==td.maquina&&x.ti<=td.tf+600000&&x.tf>=td.ti-600000));
+  const cand=Object.keys(CFG.cortadores).filter(o=>_cvvFichado(turnos,o,td.ti)&&!cortaEnOtra(o,td));
   if(cand.length===1&&String(td.emp)!==cand[0]){td.emp=+cand[0];td.fichado=true;td.reasignada=true;}});
 const ocsR=_cvvOCs(tandas,cargas,ocs);const ocPor={};ocsR.forEach(o=>ocPor[o.id]=o);
 // huecos del registrador (ninguna cortadora con golpes > 3 h)
