@@ -36,7 +36,7 @@ global.console.warn=()=>{};
   // ganchos y textos
   A(/async function _pcorteProcesarEscaneo\(raw\)\{\n  if\(typeof _parFrenaCorte==='function'&&await _parFrenaCorte\(raw\)\)return;/.test(src),'el escaneo de corte pasa por el freno');
   A(/await _eeFrenaCarga\(extId\)\)\{msg\.className='msg-err'/.test(src),'registrar bobina pasa por el freno');
-  A(/if\(mot==='Otro'&&det==null\)\{_parOtroPedir/.test(src),'«Otro» pide el detalle');
+  A(/if\(PAR_MOT_DET\[mot\]&&det==null\)\{_parOtroPedir/.test(src)&&/const PAR_MOT_DET=\{'Otro':/.test(src),'«Otro» (y las roturas, 10a) piden el detalle');
   A(/'Cambio de filtro','Limpieza'/.test(src),'cambio de filtro es un motivo aparte');
   A(/onclick="parResp\(\\''\+area\+'\\','\+maqId\+','\+i\+',\\''\+p\.k\+'\\'\)"/.test(src),'el botón contesta la parada que se muestra (no otra)');
   console.log('✓ contestar_antes '+n+' ok');
