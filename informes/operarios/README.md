@@ -7,6 +7,7 @@ desvíos y comparación. Lo pidió German (dueño) el 20/10/2026. Dos versiones:
 |---|---|---|---|
 | `dia` | el día de producción anterior (turnos que empiezan entre las 05:00 de ese día y las 05:00 del siguiente; el lunes informa el sábado) | el turno anterior de cada empleado | https://claude.ai/artifact/AW4TDkpUCJ8AoLzj78G4LL |
 | `semana` | la semana anterior, lunes a domingo | las 3 semanas anteriores | https://claude.ai/artifact/BgcbCeRXjCQTp1NP5kNVVb |
+| `semana` · hoja aparte **Producción de corte** | bolsas y kg cortados por día, por hora y por semana (C1 y C2, sensores de pista) | las 3 semanas anteriores | https://claude.ai/artifact/G7jCzRZxL2wYqPRSKoKmRh |
 
 Supabase: proyecto `oilhvanswjsbzegnucce` (herramienta `execute_sql` del conector de Supabase).
 
@@ -27,6 +28,7 @@ python3 informe.py rango --tipo dia        # o --tipo semana. Imprime DESDE y HA
    python3 guardar.py <ruta_resultado_datos>  $W/datos.json
    ```
    (Si el resultado vino en la respuesta y no en un archivo, pegarlo en un .txt y pasar ese .txt.)
+   **Solo semana:** también `sql/produccion.sql` (mismos `__DESDE__`/`__HASTA__`) → `python3 guardar.py <ruta> $W/produccion.json`.
 2. `TZ=America/Argentina/Buenos_Aires python3 informe.py calc --tipo dia --dir $W` (o `--tipo semana`).
    Imprime un resumen por empleado: el período, la comparación, cada turno, las paradas largas,
    las bobinas desviadas y las órdenes cerradas. Con eso se escriben los textos.
@@ -34,10 +36,17 @@ python3 informe.py rango --tipo dia        # o --tipo semana. Imprime DESDE y HA
 4. `python3 informe.py render --dir $W` → `$W/informe.html` y `$W/informe.pdf` (A4, una hoja por persona).
    Verificar que el PDF tenga tantas páginas como hojas (2 resúmenes + 1 por empleado); si una hoja
    pasa a dos páginas, acortar los textos de esa persona y volver a renderizar.
+   **Solo semana:** `python3 produccion.py --dir $W` (después de `calc`) → `$W/produccion_corte.html` y
+   `$W/produccion_corte.pdf`: la hoja aparte «Producción de corte» (pedido de German, 14/12/2026). No lleva textos a mano:
+   título y frases salen de los datos. Va SEPARADA del informe de operarios: no meterla en `informe.html`.
+   Verificar que el PDF sea 1 página.
 5. Publicar: `Artifact` action `read` del artifact de la tabla, después `publish` con `url` = ese artifact
    y `file_path` = `$W/informe.html`. Enviar el PDF con `SendUserFile`
    (nombrarlo `informe_diario_AAAA-MM-DD.pdf` o `informe_semanal_AAAA-MM-DD.pdf`).
-6. Mensaje final a German: 3 a 5 líneas con lo más importante del sector corte y del sector extrusión.
+   **Solo semana:** lo mismo con la hoja de producción: `read` y `publish` con `url` = su artifact (tabla de arriba),
+   `file_path` = `$W/produccion_corte.html`; PDF como `produccion_corte_AAAA-MM-DD.pdf` (sábado de la semana).
+6. Mensaje final a German: 3 a 5 líneas con lo más importante del sector corte y del sector extrusión
+   (semana: más una línea con bolsas, kg y bolsas por hora cortando contra la semana anterior).
 
 ## textos.json
 
@@ -111,5 +120,11 @@ sin ella, OC-1053017 daba «sobran 780» cuando sobraban 122).
 - Peso justo, finas/gruesas, avisos y rechazos se cuentan solo en EXT-01, EXT-03 y EXT-07 (las de `plc_grupos`, con
   cuentametros). La EXT-02 queda afuera porque sus metros se cargan a mano y no se pueden verificar (German, 08/12/2026);
   sus bobinas sí suman en kg y kg/h. `calc` muestra «(de N; EXT-02 aparte M)».
+- Producción de corte (`produccion.py`): bolsas = golpes de cada pista mientras su cortina la marca cortando (C) + tramos
+  quietos (Q) de hasta 5 min entre dos C (misma regla que Control de corte · pistas del MES, `_ctlMaq`). Bolsas por golpe =
+  pistas activas en promedio (C1 tiene sensor en 2 pistas, C2 en 4). kg = bolsas × metros por bolsa × g/m neto de la bobina
+  escaneada en esa pista ((kg_reales − tara_tubo_kg) ÷ metros_reales; si se aleja más de 30 % del teórico, peso_por_bolsa).
+  Días de 0 a 24 h. El control «órdenes cerradas dentro de ±3 %» compara bolsas del sensor por OC contra unidades_reales:
+  depende del escaneo, las bolsas por máquina no.
 - Peso justo = bobina dentro de ±3 % de lo que corresponde a sus metros (`error_pct`). Aviso sin
   corregir = la bobina siguiente de esa máquina, del mismo operario, desviada para el mismo lado ≥ 3 %.
