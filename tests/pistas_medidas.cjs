@@ -17,8 +17,9 @@ t(_snsVivo([E(1,3,'C','09:50:00',5000)],1,3,ahora)!=null,'dato de hace 3 s = viv
 t(_snsVivo([E(1,3,'C','09:50:00',5000,I('09:57:00'))],1,3,ahora)===null,'dato de hace 3 min = sin datos');
 t(_snsFresco([E(1,3,'C','09:50:00',5000)],1,ahora)&&!_snsFresco([E(1,3,'C','09:50:00',5000)],2,ahora),'fresco por máquina');
 // bolsas: vista por minuto, vivo adelante sólo si corta y está en curso
-const B={ocb_id:7,golpes_carga:4000,bolsas_sensor:950,estado:'en_curso'};
-t(_snsBolsas(B,E(1,3,'C','09:50:00',5000))===1000,'cortando: vivo (golpes − carga) adelante de la vista');
+const B={ocb_id:7,golpes_carga:4000,golpes_fin:4950,fin_en:new Date(Date.now()-30000).toISOString(),bolsas_sensor:950,estado:'en_curso'};
+t(_snsBolsas(B,E(1,3,'C','09:50:00',5000))===1000,'cortando: vista + lo cortado desde su último minuto con film (16c)');
+t(_snsBolsas(Object.assign({},B,{fin_en:new Date(Date.now()-600000).toISOString()}),E(1,3,'C','09:50:00',5600))===950,'16c: volvió a cortar tras 10 min quieta: no suma los golpes de la quietud');
 t(_snsBolsas(B,E(1,3,'Q','09:50:00',5600))===950,'quieta: vale la vista (hasta el último movimiento), no los golpes');
 t(_snsBolsas(Object.assign({},B,{estado:'ok'}),E(1,3,'C','09:50:00',9000))===950,'bobina terminada: no suma lo que corta la siguiente');
 t(_snsBolsas({estado:'sin_sensor',bolsas_sensor:0},null)===null&&_snsBolsas(null,null)===null,'sin sensor = null (cae a golpes)');
