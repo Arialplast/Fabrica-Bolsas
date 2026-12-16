@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16f</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16g</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8323,7 +8323,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-16f';   // 16f: consultas a la base con turno (máx. 6 juntas) y reintento si el servidor corta por tiempo; aviso si igual falta algo
+const APP_BUILD='2026-12-16g';   // 16g: Velocidades reales · corte: pistas por cortadora y KG CORTADOS por día (golpes con film × peso real por bolsa); las funciones vel_corte_* leen el resumen diario (corte_vel_dia).
+// antes 16f:   // 16f: consultas a la base con turno (máx. 6 juntas) y reintento si el servidor corta por tiempo; aviso si igual falta algo
 // antes '2026-12-16e';   // 16e: panel abre solo «¿en qué pista la pusiste?» si una bobina escaneada lleva > 5 min sin pista (y la repregunta cada 2 min); la vista del sensor toma el inicio real por la cortina cuando la pista se eligió tarde. Antes 16d: bolsas por bobina del sensor = sólo minutos con film de su pista; se corta en la quietud ≥2 min (cortina caída), sigue si es la misma re-enhebrada (vista v_corte_bobina_sensor); en vivo suma desde el último minuto con film.
 // antes 16c:   // 16c: Plan de 8 semanas — arriba lo comprometido (propuestas aparte; aprobar las compromete), cortado = bobinas cargadas, semana en curso hecho+falta, semana sin plan no aplica, aviso de plan viejo
 // antes 16b:   // 16b: ✂ Corte en vivo usa pistas escaneadas + bolsas del sensor por pista (sin «?» con la OC abierta) · panel: alarma «PISTA N CORTÓ MÁS QUE SU BOBINA» (BOBINA_PASADA del sensor, +5 %).
@@ -79163,6 +79164,15 @@ function _velTablaTipos(M){
     +'<div class="vel-note">Estándar: mediana si hay '+VEL_MIN_N+' bobinas o más; si no, el modelo de la máquina'+(M.modelo?' (línea máx. '+_velF(M.modelo.vmax,1)+' m/min, extrusora máx. '+_velF(M.modelo.qmax,1)+' kg/h)':'')+'. Banda: gris = p10–p90, raya = mediana, roja = ficha. Disponibilidad: '+(M.disp!=null?_velF(M.disp*100)+'% ('+_velF(M.hProd)+' h produciendo de '+_velF(M.hCal)+' h)':'—')+'.</div>';
 }
 
+// 16g pura: resumen de vel_corte_pistas_dias por cortadora (antes sumaba las dos con el nombre de la primera)
+function _velPistasMaq(P){
+  const ms=[...new Set((P||[]).map(r=>r.maquina))].sort((a,b)=>a-b);
+  return ms.map(m=>{const F=P.filter(r=>r.maquina===m);
+    const num=k=>F.reduce((a,r)=>a+(+r[k]||0),0);
+    const conKg=F.some(r=>r.kg!=null);
+    return{maq:m,desde:F.map(r=>r.dia).sort()[0],g:num('golpes'),b:num('bolsas'),mins:num('minutos'),kg:conKg?num('kg'):null,gp:[1,2,3,4].map(k=>num('g'+k))};});
+}
+function _velMaqNom(id){const m=(typeof C!=='undefined'&&C.maq_corte||[]).find(x=>x.id===id);return m&&m.nombre?m.nombre:'Cortadora '+id;}
 function _velCorte(D,corteMaq){
   const c=D.corte;
   let h='<div class="card dk-card vel-c"><div class="vel-ct">Corte · golpes por minuto en marcha</div>';
@@ -79186,24 +79196,31 @@ function _velCorte(D,corteMaq){
   });
   s+='</svg>';
   h+='<div class="dv-leg">'+corteMaq.map((x,j)=>'<span><i style="background:'+cols[j%3]+'"></i>'+escapeHtml(x.mc.nombre||'')+' · '+_velF(x.gpm,1)+' golpes/min</span>').join('')+'</div>'+s;
-  // C1 pistas (PLC2)
+  // 16g: pistas (PLC2) POR CORTADORA + kg cortados (golpes con film × peso real por bolsa de la bobina puesta en esa pista)
   const P=c.pistas||[];
   if(P.length){
-    const g=P.reduce((a,r)=>a+(+r.golpes||0),0),b=P.reduce((a,r)=>a+(+r.bolsas||0),0),mins=P.reduce((a,r)=>a+(+r.minutos||0),0);
-    const gp=[1,2,3,4].map(k=>P.reduce((a,r)=>a+(+r['g'+k]||0),0));
-    const maqNom=(C.maq_corte||[]).find(m=>m.id===P[0].maquina)?.nombre||('Cortadora '+P[0].maquina);
-    // eventos de pista vacía: minutos seguidos (≤ 2 min) de la misma pista
     const ev=[];(c.vacias||[]).forEach(r=>{const t=new Date(r.ts).getTime();const u=ev[ev.length-1];
       if(u&&u.maq===r.maquina&&u.pista===r.pista&&t-u.t1<=150000){u.t1=t;u.golpes+=(+r.golpes||0);u.gap=Math.max(u.gap,+r.gap||0);}
       else ev.push({maq:r.maquina,pista:r.pista,t0:t-60000,t1:t,golpes:+r.golpes||0,gap:+r.gap||0});});
     ev.sort((a,b)=>b.t1-a.t1);
     const hm=t=>new Date(t).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-    h+='<div class="vel-st" style="margin-top:18px">'+escapeHtml(maqNom)+' · cortinas por pista (PLC2) <span class="dk-mut" style="font-weight:400">desde '+_dkFecha(P[0].dia)+'</span></div>'
-      +'<div class="vel-g3">'
-      +'<div class="vel-mini"><div class="dk-kl">Bolsas medidas</div><div class="dv-big">'+_velF(b)+'</div><div class="dk-sub">'+_velF(g)+' golpes · '+_velF(g>0?b/g:null,2)+' pistas activas promedio</div></div>'
-      +'<div class="vel-mini"><div class="dk-kl">Bolsas por hora en marcha</div><div class="dv-big">'+_velF(mins>0?b/(mins/60):null)+'</div><div class="dk-sub">'+_velF(mins/60,1)+' h con golpes</div></div>'
-      +'<div class="vel-mini"><div class="dk-kl">Golpes con film por pista</div>'+gp.map((x,k)=>'<div class="dv-dr" style="grid-template-columns:52px 1fr 70px"><span>Pista '+(k+1)+'</span><div class="dv-share"><span style="width:'+(g>0?x/g*100:0).toFixed(1)+'%"></span></div><b>'+(g>0?_velF(x/g*100):'—')+'%</b></div>').join('')+'</div>'
-      +'</div>';
+    const R=_velPistasMaq(P);
+    R.forEach(M=>{
+      h+='<div class="vel-st" style="margin-top:18px">'+escapeHtml(_velMaqNom(M.maq))+' · cortinas por pista (PLC2) <span class="dk-mut" style="font-weight:400">desde '+_dkFecha(M.desde)+'</span></div>'
+        +'<div class="vel-g3">'
+        +'<div class="vel-mini"><div class="dk-kl">Bolsas medidas</div><div class="dv-big">'+_velF(M.b)+'</div><div class="dk-sub">'+_velF(M.g)+' golpes · '+_velF(M.g>0?M.b/M.g:null,2)+' pistas activas promedio · '+_velF(M.mins>0?M.b/(M.mins/60):null)+' bolsas/h en marcha</div></div>'
+        +'<div class="vel-mini"><div class="dk-kl">Kg cortados</div><div class="dv-big">'+(M.kg!=null?_velF(M.kg):'—')+'</div><div class="dk-sub">'+(M.kg!=null?_velF(M.mins>0?M.kg/(M.mins/60):null,1)+' kg/h en marcha · '+_velF(M.mins/60,1)+' h con golpes':'(falta el resumen nuevo)')+'</div></div>'
+        +'<div class="vel-mini"><div class="dk-kl">Golpes con film por pista</div>'+M.gp.map((x,k)=>'<div class="dv-dr" style="grid-template-columns:52px 1fr 70px"><span>Pista '+(k+1)+'</span><div class="dv-share"><span style="width:'+(M.g>0?x/M.g*100:0).toFixed(1)+'%"></span></div><b>'+(M.g>0?_velF(x/M.g*100):'—')+'%</b></div>').join('')
+        +'</div>';
+    });
+    if(R.some(M=>M.kg!=null)){
+      const dias2=[...new Set(P.map(r=>r.dia))].sort().reverse().slice(0,14);
+      h+='<div class="vel-st" style="margin-top:14px">Kg cortados por día <span class="dk-mut" style="font-weight:400">· últimos '+dias2.length+' días con corte</span></div>'
+        +'<table class="dk-tbl vel-tbl"><thead><tr><th>Día</th>'+R.map(M=>'<th style="text-align:right">'+escapeHtml(_velMaqNom(M.maq))+'</th>').join('')+'<th style="text-align:right">Total kg</th><th style="text-align:right">Bolsas</th></tr></thead><tbody>'
+        +dias2.map(d=>{const fs=P.filter(r=>r.dia===d);const kgT=fs.reduce((a,r)=>a+(+r.kg||0),0),bT=fs.reduce((a,r)=>a+(+r.bolsas||0),0);
+          return '<tr><td>'+_dkFecha(d)+'</td>'+R.map(M=>{const r=fs.find(x=>x.maquina===M.maq);return '<td style="text-align:right">'+(r&&r.kg!=null?_velF(+r.kg):'—')+'</td>';}).join('')+'<td style="text-align:right"><b>'+_velF(kgT)+'</b></td><td style="text-align:right">'+_velF(bT)+'</td></tr>';}).join('')
+        +'</tbody></table><div class="vel-note">Kg = golpes de cada pista con film × peso real por bolsa de la bobina que estaba puesta (kg netos de la bobina ÷ sus metros × largo de la bolsa).</div>';
+    }
     h+='<div class="vel-st" style="margin-top:14px">Pistas que siguieron golpeando sin film <span class="dk-mut" style="font-weight:400">· últimos '+Math.min(VEL.dias,7)+' días</span></div>'
       +(ev.length?'<table class="dk-tbl vel-tbl"><thead><tr><th>Cuándo</th><th>Pista</th><th style="text-align:right">Golpes sin bolsa</th><th style="text-align:right">Duración</th></tr></thead><tbody>'
         +ev.slice(0,12).map(e=>'<tr><td>'+hm(e.t0)+' a '+new Date(e.t1).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+'</td><td>Pista '+e.pista+'</td><td style="text-align:right"><b>'+_velF(e.golpes)+'</b></td><td style="text-align:right">'+Math.max(1,Math.round((e.t1-e.t0)/60000))+' min</td></tr>').join('')
