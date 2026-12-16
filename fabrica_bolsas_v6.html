@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16d</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16e</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-16d';   // 16d: bolsas por bobina del sensor = sólo minutos con film de su pista; se corta en la quietud ≥2 min (cortina caída), sigue si es la misma re-enhebrada (vista v_corte_bobina_sensor); en vivo suma desde el último minuto con film.
+const APP_BUILD='2026-12-16e';   // 16e: panel abre solo «¿en qué pista la pusiste?» si una bobina escaneada lleva > 5 min sin pista (y la repregunta cada 2 min); la vista del sensor toma el inicio real por la cortina cuando la pista se eligió tarde. Antes 16d: bolsas por bobina del sensor = sólo minutos con film de su pista; se corta en la quietud ≥2 min (cortina caída), sigue si es la misma re-enhebrada (vista v_corte_bobina_sensor); en vivo suma desde el último minuto con film.
 // antes 16c:   // 16c: Plan de 8 semanas — arriba lo comprometido (propuestas aparte; aprobar las compromete), cortado = bobinas cargadas, semana en curso hecho+falta, semana sin plan no aplica, aviso de plan viejo
 // antes 16b:   // 16b: ✂ Corte en vivo usa pistas escaneadas + bolsas del sensor por pista (sin «?» con la OC abierta) · panel: alarma «PISTA N CORTÓ MÁS QUE SU BOBINA» (BOBINA_PASADA del sensor, +5 %).
 // antes 16a:   // 11d: 📥 recepción de MP sin orden de compra: toma el último $/kg pagado (de ese proveedor, si no de cualquiera) leído de la base; nunca entra a $0 (bug null>=0).
@@ -76556,7 +76556,7 @@ async function _clGuardar(ocId,fi){
 //   · bobina escaneada sin pista elegida: cartel rojo en la tarjeta de la máquina + pitido cada minuto.
 //   · pista con más del 10 % de golpes sobre lo que tenía la bobina: «¿terminó? si pusiste otra, escaneala».
 // En el cierre de la OC: tabla por pista y «⛔ sacada a medio cortar» / «⛔ quedó sin cortar».
-const PST={est:{},cont:{},contAct:{},t:0,cargando:false,UMB:0.03,SOBRA:0.10,DESDE:'2026-10-19T21:00:00Z',abierto:false,cola:[]};
+const PST={est:{},cont:{},contAct:{},t:0,cargando:false,UMB:0.03,SOBRA:0.10,DESDE:'2026-10-19T21:00:00Z',abierto:false,cola:[],sinpVisto:{}};
 // Con el cartel abierto la pistola sigue escaneando (ej. las 4 bobinas al arrancar): los escaneos se
 // guardan en cola y se procesan uno por uno después de elegir la pista de la anterior.
 function _pstScanKey(ev){if(ev.key!=='Enter')return;ev.preventDefault();const v=ev.target.value;ev.target.value='';if(String(v).trim()){PST.cola.push(v);const el=document.getElementById('pst-cola');if(el)el.textContent='📷 '+PST.cola.length+' escaneo'+(PST.cola.length>1?'s':'')+' esperando: después de esta, te pregunto la pista de cada una';}}
@@ -76829,7 +76829,7 @@ function _pstCardHTML(maqId){
 function _pstRepintar(maqId){const el=document.getElementById('pst-'+maqId);if(el)el.outerHTML=_pstCardHTML(maqId);}
 async function _pstTick(){
   const enPanel=typeof _pcorteFullscreen!=='undefined'&&_pcorteFullscreen;if(!enPanel||PST.cargando)return;
-  PST.cargando=true;let beep=false;
+  PST.cargando=true;let beep=false,abrir=null;
   try{
     for(const m of (C.maq_corte||[])){
       if(!CVV.maqs.includes(m.id))continue;
@@ -76837,11 +76837,28 @@ async function _pstTick(){
       const E=await _pstCargarMaq(m.id);_pstRepintar(m.id);
       if(E.sinPista.length)beep=true;
       if((E.pistas||[]).some(o=>_pstDeMas(o)))beep=true;   // 11b
+      // 16e — OC-1053261 (14/12): Acevedo escaneó la BOB-09329 a las 09:27 y eligió la pista a las 10:11 (43 min en rojo con
+      // pitido): ~1.500 bolsas quedaron en la bobina anterior. Con una bobina sin pista hace más de PST_SINP_MIN, el panel
+      // le abre solo la pantalla «¿en qué pista la pusiste?» (y la vuelve a abrir cada PST_SINP_REP si la cierra).
+      if(!abrir){const c=_pstSinPistaVieja(E.sinPista,Date.now(),PST.sinpVisto);if(c)abrir={c,m:m.id};}
     }
   }catch(e){console.warn('pistas',e);}
   PST.cargando=false;PST.t=Date.now();
   try{if(_snsBeepNuevas())beep=true;}catch(e){}   // 23n: una vez por alarma alta nueva
   if(beep&&!PST.abierto)_pstBeep(3);
+  if(abrir&&!PST.abierto&&!document.getElementById('pst-modal')&&!document.getElementById('pct-modal')){
+    PST.sinpVisto[abrir.c.id]=Date.now();
+    try{await _pstPreguntar(abrir.c.orden_corte_id,abrir.c.bobina_producida_id,abrir.m);}catch(e){}
+  }
+}
+// 16e pura: la bobina sin pista más vieja que hay que preguntar ahora (escaneada hace > PST_SINP_MIN y no preguntada
+// en los últimos PST_SINP_REP), o null.
+const PST_SINP_MIN=5,PST_SINP_REP=2;
+function _pstSinPistaVieja(L,ahora,visto){
+  const v=visto||{};
+  const c=(L||[]).filter(x=>ahora-new Date(x.fecha_asignacion).getTime()>=PST_SINP_MIN*60000&&!(v[x.id]&&ahora-v[x.id]<PST_SINP_REP*60000))
+    .sort((a,b)=>String(a.fecha_asignacion).localeCompare(String(b.fecha_asignacion)))[0];
+  return c||null;
 }
 // ---- la pregunta: ¿en qué pista la pusiste? ----
 async function _pstPreguntar(ocId,bobId,maqId){
@@ -76882,7 +76899,7 @@ async function _pstPreguntar(ocId,bobId,maqId){
     +'<div id="pst-alerta"></div>'
     +'<div id="pst-cola" style="font-size:18px;font-weight:800;color:#e8b23a;min-height:24px;margin:4px 0;">'+(PST.cola.length?'📷 '+PST.cola.length+' escaneo(s) esperando':'')+'</div>'
     +'<input id="pst-scan" type="text" autocomplete="off" onkeydown="_pstScanKey(event)" onblur="setTimeout(()=>{const x=document.getElementById(\'pst-scan\');if(x&&document.getElementById(\'pst-modal\'))x.focus();},150)" style="position:absolute;left:-9999px;opacity:0;width:10px;">'
-    +'<button onclick="_pstDespues()" style="margin-top:8px;background:transparent;border:2px solid #555;color:#9aa3b2;border-radius:10px;padding:10px 16px;font-size:15px;">Todavía no la puse (la elijo después — queda en rojo)</button>'
+    +'<button onclick="_pstDespues()" style="margin-top:8px;background:transparent;border:2px solid #555;color:#9aa3b2;border-radius:10px;padding:10px 16px;font-size:15px;">Todavía no la puse (queda en rojo y te la vuelvo a preguntar)</button>'
     +'</div></div>');
   setTimeout(()=>document.getElementById('pst-scan')?.focus(),80);
   _pstBeep(2);

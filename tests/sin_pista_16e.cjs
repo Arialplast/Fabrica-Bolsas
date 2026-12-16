@@ -1,0 +1,14 @@
+const fs=require('fs');const src=fs.readFileSync(process.argv[2],'utf8');
+let ok=0,bad=0;const t=(c,m)=>{if(c)ok++;else{bad++;console.log('FAIL',m);}};
+const i=src.indexOf('const PST_SINP_MIN=');eval(src.slice(i,src.indexOf('// ---- la pregunta',i)).replace(/const /g,'var '));
+const T=h=>new Date('2026-12-14T'+h+'-03:00').getTime();
+const L=[{id:10087,fecha_asignacion:'2026-12-14T12:27:59Z'}];
+t(_pstSinPistaVieja(L,T('09:31:00'),{})===null,'3 min: todavía no');
+t(_pstSinPistaVieja(L,T('09:33:30'),{}).id===10087,'5 min: se abre sola');
+t(_pstSinPistaVieja(L,T('09:34:30'),{10087:T('09:33:30')})===null,'la cerró hace 1 min: no insiste');
+t(_pstSinPistaVieja(L,T('09:35:40'),{10087:T('09:33:30')}).id===10087,'a los 2 min vuelve a preguntar');
+const L2=[{id:2,fecha_asignacion:'2026-12-14T12:20:00Z'},{id:1,fecha_asignacion:'2026-12-14T12:10:00Z'}];
+t(_pstSinPistaVieja(L2,T('09:30:00'),{}).id===1,'la más vieja primero');
+t(_pstSinPistaVieja([],T('09:30:00'),{})===null,'nada sin pista');
+t(/if\(!abrir\)\{const c=_pstSinPistaVieja\(E\.sinPista,Date\.now\(\),PST\.sinpVisto\)/.test(src)&&/await _pstPreguntar\(abrir\.c\.orden_corte_id,abrir\.c\.bobina_producida_id,abrir\.m\)/.test(src),'el tick la abre');
+console.log(ok+' ok, '+bad+' fallas');process.exit(bad?1:0);
