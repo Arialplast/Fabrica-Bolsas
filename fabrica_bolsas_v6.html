@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16a</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16b</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-16a';   // 11d: 📥 recepción de MP sin orden de compra: toma el último $/kg pagado (de ese proveedor, si no de cualquiera) leído de la base; nunca entra a $0 (bug null>=0).
+const APP_BUILD='2026-12-16b';   // 16b: ✂ Corte en vivo usa pistas escaneadas + bolsas del sensor por pista (sin «?» con la OC abierta) · panel: alarma «PISTA N CORTÓ MÁS QUE SU BOBINA» (BOBINA_PASADA del sensor, +5 %).
+// antes 16a:   // 11d: 📥 recepción de MP sin orden de compra: toma el último $/kg pagado (de ese proveedor, si no de cualquiera) leído de la base; nunca entra a $0 (bug null>=0).
 // prev:   // 11c: 📦 ficha Entregas (G1) · OEE: operario en cada parada y filtro «solo sin motivo»   // 11b: pistas — ⛔ rojo + pitido si una pista corta >150 bolsas (o 15 %) más que su bobina (falta escanear la que pusieron); «se terminó/se rompió» con >150 m de resto obliga a PESAR el resto y lo anota en la OC y en la bobina.
 // (anterior) 11a:   // 11a: paradas — al alargar una fila hasta el fin real, no pasar el comienzo de la siguiente de la misma máquina (no más paradas encimadas).
 // antes 10k:   // 10k: ficha Producción — 🔧 máquina por máquina (kilos, kg/día, horas paradas por causa, pinchaduras cada 1.000 kg; cortadoras con sus causas) · Rutina de planificación: en vivo cada día y fichas cada lunes.
@@ -17785,6 +17786,41 @@ function _cvvGolpesEsp(o,mpb){
   o.bolsasParc=o.parciales?o.parciales.reduce((s2,t)=>s2+t.golpes,0)*o.bxg:null;
   return o;
 }
+// 16b — PISTAS Y CORTADAS MEDIDAS (German 16/12: «¿por qué no tengo pistas en C2?» · «hacelo como los mejores
+// sistemas»). Si TODAS las bobinas de la OC tienen pista escaneada y sensor (v_corte_bobina_sensor), la tabla usa lo
+// medido: pistas = las escaneadas en el panel (por máquina), cortadas = bolsas del sensor de cada pista, y «tenía que
+// hacer» con la OC abierta = bolsas de las bobinas TERMINADAS + lo ya cortado de las que siguen montadas (antes se
+// comparaba contra los metros de todas las cargadas, a medio cortar: OC-1053278 daba −14 % y «?»).
+// Cerrada: faltan = cortadas − declaradas − scrap. Sin sensor en alguna bobina → queda la deducción de siempre.
+function _cvvAplicarSensor(o,S){
+  if(!o)return o;
+  const F=(S||[]).filter(r=>String(r.orden_corte_id)===String(o.id));
+  if(!F.length||F.length<(o.cargas||[]).length||F.some(r=>!r.estado||r.estado==='sin_sensor'||!r.pista))return o;
+  const porMaq={};F.forEach(r=>{(porMaq[r.maquina]=porMaq[r.maquina]||new Set()).add(Number(r.pista));});
+  const ns=Object.keys(porMaq).map(m=>({m,n:porMaq[m].size}));
+  const n=Math.max(...ns.map(x=>x.n));
+  const dist=[...new Set(ns.map(x=>x.n))];
+  o.pistas=n;o.pConf='ok';o.base='sensor';
+  o.pistasTxt=dist.length>1?ns.map(x=>x.n+' en '+_cvvMaqNom(isNaN(+x.m)?x.m:+x.m)).join(' y '):o.pistasTxt;
+  const num=x=>Number(x)||0;
+  o.cortadas=F.reduce((a,r)=>a+num(r.bolsas_sensor),0);
+  const fin=F.filter(r=>r.estado!=='en_curso'),cur=F.filter(r=>r.estado==='en_curso');
+  const sF=fin.reduce((a,r)=>a+num(r.bolsas_sensor),0),eF=fin.reduce((a,r)=>a+num(r.bolsas_esperadas),0);
+  o.pstEsp=eF+cur.reduce((a,r)=>a+num(r.bolsas_sensor),0);
+  o.pstDev=eF>0?sF/eF-1:null;
+  o.pstMontadas=cur.length;
+  o.pstRevisar=F.filter(r=>r.estado==='alto'||r.estado==='bajo'||r.estado==='pista_sin_movimiento').length;
+  o.bxg=o.golpes?o.cortadas/o.golpes:n;
+  o.bolsasParc=o.parciales?o.parciales.reduce((a,t)=>a+t.golpes,0)*o.bxg:o.bolsasParc;
+  if(o.decl!=null){
+    o.faltan=o.cortadas-o.decl-(o.scrapB||0);o.sinUbicar=o.faltan;
+    o.pct=o.cortadas?o.faltan/o.cortadas:null;
+    const a=Math.abs(o.pct||0);
+    o.sem=o.pct==null?'':a>0.03?'bad':a>0.01?'warn':'ok';
+    if(o.tandaRara&&o.sem==='ok')o.sem='warn';
+  }
+  return o;
+}
 // Control por OC (todo el historial de la OC, no sólo el período).
 function _cvvOCs(tandas,cargas,ocs){
   const R={};
@@ -18295,6 +18331,9 @@ async function renderCorteVivo(){
     const est=r5.data||[];
     try{await _plcCfg();}catch(e){}   // 16d: margen del cuentametros
     const ocsT=_cvvOCs(tandas,cargas.filter(c=>ocIds.includes(c.orden_corte_id)),ocs);   // 24b: todas (pistas para los turnos enteros)
+    // 16b: pistas y cortadas medidas por sensor (si todas las bobinas de la OC lo tienen)
+    try{if(ocIds.length){const rs=await _traerQ(()=>sb.from('v_corte_bobina_sensor').select('ocb_id,orden_corte_id,maquina,pista,bolsas_sensor,bolsas_esperadas,estado').in('orden_corte_id',ocIds));
+      if(!rs.error)ocsT.forEach(o=>_cvvAplicarSensor(o,rs.data||[]));}}catch(e){console.warn('sensor por OC',e);}
     const ocsR=ocsT.filter(o=>o.tds.some(t=>t.ti>=t0)||o.cargas.some(c=>c.t>=t0))
       .sort((a,b)=>(b.fin||b.cargas[b.cargas.length-1].t)-(a.fin||a.cargas[a.cargas.length-1].t));
     const ops=_cvvOperarios(tandas,cargas,turnos,t0,ahora);
@@ -18617,9 +18656,10 @@ function _cvvTablaOC(D){
       +'<td class="l">'+escapeHtml((oc.cliente||'').slice(0,18))+' · <span class="mut">'+escapeHtml(p.codigo||'')+'</span></td>'
       +'<td class="l">'+o.maqs.map(m=>_cvvMaqNom(m).replace('CORTE-','C')).join('+')+'</td>'
       +'<td>'+o.cargas.length+'</td><td>'+_evvF(o.metros)+'</td><td>'+_evvF(o.golpes)+'</td>'
-      +'<td'+(o.difGolpes!=null&&Math.abs(o.difGolpes)>0.03?' class="warnTxt"':'')+'>'+(o.gEsp?_evvF(o.gEsp)+' <span class="mut">('+(o.difGolpes>0?'+':'')+_evvF(o.difGolpes*100,1)+' %)</span>':'—')+'</td>'
-      +'<td'+(o.pConf==='dudoso'?' class="warnTxt" title="los golpes no cierran ni con los metros ni con lo declarado"':o.pConf==='faltaBob'?' class="badTxt" title="golpes y declarado coinciden; faltan metros: bobina sin cargar"':'')+'>'+(o.pistas||'?')+'</td>'
-      +'<td>'+_evvF(o.cortadas)+'</td><td>'+(o.decl!=null?_evvF(o.decl):'<span class="mut">abierta</span>')+'</td><td>'+_evvF(o.scrapB)+'</td>'
+      +(o.base==='sensor'?'<td'+(o.pstDev!=null&&Math.abs(o.pstDev)>0.03?' class="warnTxt"':'')+' title="bolsas que traían las bobinas terminadas'+(o.pstMontadas?' + lo ya cortado de las '+o.pstMontadas+' montadas':'')+' (sensor de cada pista)">'+_evvF(o.pstEsp)+(o.pstDev!=null?' <span class="mut">('+(o.pstDev>0?'+':'')+_evvF(o.pstDev*100,1)+' %)</span>':'')+'</td>'
+        :'<td'+(o.difGolpes!=null&&Math.abs(o.difGolpes)>0.03?' class="warnTxt"':'')+'>'+(o.gEsp?_evvF(o.gEsp)+' <span class="mut">('+(o.difGolpes>0?'+':'')+_evvF(o.difGolpes*100,1)+' %)</span>':'—')+'</td>')
+      +'<td'+(o.base==='sensor'?' title="pistas escaneadas en el panel, bolsas medidas por el sensor de cada pista'+(o.pistasTxt?' · '+o.pistasTxt:'')+'"':o.pConf==='dudoso'?' class="warnTxt" title="los golpes no cierran ni con los metros ni con lo declarado"':o.pConf==='faltaBob'?' class="badTxt" title="golpes y declarado coinciden; faltan metros: bobina sin cargar"':'')+'>'+(o.pistas||'?')+(o.base==='sensor'?' <span style="color:var(--green,#22c55e)">✓</span>':'')+'</td>'
+      +'<td'+(o.base==='sensor'?' title="medidas: sensor de cada pista"':'')+'>'+_evvF(o.cortadas)+'</td><td>'+(o.decl!=null?_evvF(o.decl):'<span class="mut">abierta</span>')+'</td><td>'+_evvF(o.scrapB)+'</td>'
       +'<td class="'+(o.sem==='bad'?'badTxt':o.sem==='warn'?'warnTxt':'')+'">'+(o.sinUbicar!=null?(o.sinUbicar>0?'faltan '+_evvF(o.sinUbicar):o.sinUbicar<0?'de más '+_evvF(-o.sinUbicar):'0')+' <span class="mut">('+_evvF((o.pct||0)*100,1)+' %)</span>':'—')+'</td>'
       +'<td'+(o.tandaRara?' class="warnTxt"':'')+'>'+(o.tanda||'—')+'</td><td>'+o.parciales.length+'</td>'
       +'<td class="l"><span class="evx-tag '+o.sem+'">'+(o.decl==null?'EN CURSO':o.pConf==='dudoso'?'GOLPES NO CIERRAN':o.sem==='ok'?'CIERRA':o.sem==='warn'?'REVISAR':'NO CIERRA')+'</span></td></tr>';
@@ -18810,8 +18850,11 @@ function _snsPista(o,maq,S,ahora){
 function _snsAlKey(a){return a.maquina+'|'+a.pista+'|'+a.tipo+'|'+a.desde;}
 // pura: la alarma que ve el operario en la tarjeta de la máquina (una sola, la más grave y nueva).
 // Un cambio sin escanear deja de mostrarse apenas hay un escaneo en esa pista posterior al enhebrado.
-function _snsAlarmaMaq(al,maq,cargas,ack){
-  const L=(al||[]).filter(a=>Number(a.maquina)===Number(maq)&&a.activa&&(a.tipo==='CAMBIO_SIN_ESCANEO'||a.tipo==='PISTA_NO_ALIMENTA')&&!(ack||{})[_snsAlKey(a)])
+// 16b: BOBINA_PASADA sólo si esa pista está CORTANDO ahora (estado vivo C): un movimiento suelto de la cortina en una
+// pista quieta estira el conteo de su bobina (C2 p1 16/12 09:22 → «134 %» falso) y no debe sonar en planta.
+function _snsAlarmaMaq(al,maq,cargas,ack,est,ahora){
+  const L=(al||[]).filter(a=>Number(a.maquina)===Number(maq)&&a.activa&&(a.tipo==='CAMBIO_SIN_ESCANEO'||a.tipo==='PISTA_NO_ALIMENTA'
+      ||(a.tipo==='BOBINA_PASADA'&&est&&(()=>{const v=_snsVivo(est,maq,a.pista,ahora||Date.now());return !!v&&v.estado==='C';})()))&&!(ack||{})[_snsAlKey(a)])
     .filter(a=>a.tipo!=='CAMBIO_SIN_ESCANEO'||!(cargas||[]).some(c=>Number(c.pista)===Number(a.pista)&&c.pista_en&&_snsMs(c.pista_en)>_snsMs(a.desde)-15*60000));
   L.sort((x,y)=>((x.severidad==='alta'?0:1)-(y.severidad==='alta'?0:1))||(_snsMs(y.desde)-_snsMs(x.desde)));
   return L[0]||null;
@@ -18837,15 +18880,22 @@ async function _snsCargar(){
 function _snsHace(seg){return seg<90?Math.round(seg)+' s':seg<5400?Math.round(seg/60)+' min':_cvvHM(seg/60);}
 // cartel de la tarjeta del operario (uno solo; ISA-18.2: una alarma, una acción)
 function _snsBannerHTML(maqId,E){
-  const a=_snsAlarmaMaq(SNS.al,maqId,E&&E.cargas,SNS.ack);if(!a)return '';
-  const k=_snsAlKey(a).replace(/'/g,''),alta=a.tipo==='CAMBIO_SIN_ESCANEO';
-  const bg=alta?'#b91c1c':'#a16207',tit=alta?'PISTA '+a.pista+': ¿CAMBIASTE LA BOBINA? NO ESTÁ ESCANEADA':'PISTA '+a.pista+' NO ALIMENTA Y LA MÁQUINA SIGUE CORTANDO';
-  const sub=alta?'Escaneala ahora. Hasta que la escanees, esas bolsas no van a ninguna orden.':'¿Se terminó la bobina, se enganchó o la escaneaste en otra pista? Si se terminó, poné la nueva y escaneala.';
+  const a=_snsAlarmaMaq(SNS.al,maqId,E&&E.cargas,SNS.ack,SNS.est,Date.now());if(!a)return '';
+  // 16b — BOBINA_PASADA (German 16/12, C2 p4: la BOB-09479 se terminó y siguió un pedazo sin escanear; el panel no avisó
+  // porque el rojo de 11b pide +15 % por golpes). Con el sensor alcanza +5 %: es una bobina (o un resto) sin escanear.
+  const pas=a.tipo==='BOBINA_PASADA';
+  const k=_snsAlKey(a).replace(/'/g,''),alta=a.tipo==='CAMBIO_SIN_ESCANEO'||pas;
+  const bg=alta?'#b91c1c':'#a16207',tit=pas?'PISTA '+a.pista+' CORTÓ MÁS QUE SU BOBINA: ¿PUSISTE OTRA? ESCANEALA':alta?'PISTA '+a.pista+': ¿CAMBIASTE LA BOBINA? NO ESTÁ ESCANEADA':'PISTA '+a.pista+' NO ALIMENTA Y LA MÁQUINA SIGUE CORTANDO';
+  const sub=pas?_snsPasadaTxt(a)+' Si pusiste otra bobina o un resto, escaneala ahora: hasta que la escanees, esas bolsas no van a ninguna orden.':alta?'Escaneala ahora. Hasta que la escanees, esas bolsas no van a ninguna orden.':'¿Se terminó la bobina, se enganchó o la escaneaste en otra pista? Si se terminó, poné la nueva y escaneala.';
   return '<div style="background:'+bg+';color:#fff;border-radius:12px;padding:12px 14px;margin-bottom:10px;'+(alta?'animation:clLatido 1.2s ease-in-out infinite;':'')+'">'
     +'<div style="font-size:20px;font-weight:900;line-height:1.15;">⚠ '+tit+'</div>'
-    +'<div style="font-size:14px;margin-top:4px;">'+sub+' <span style="opacity:.85;">Desde las '+_plcHora(a.desde)+'.</span></div>'
+    +'<div style="font-size:14px;margin-top:4px;">'+sub+' <span style="opacity:.85;">'+(pas?'':'Desde las '+_plcHora(a.desde)+'.')+'</span></div>'
     +'<button onclick="_snsAck(\''+k+'\','+maqId+')" style="margin-top:8px;background:#fff;color:#111;border:0;border-radius:8px;padding:8px 14px;font-size:15px;font-weight:900;cursor:pointer;">'+(alta?'ES LA MISMA BOBINA':'YA LO REVISÉ')+'</button></div>';
 }
+// pura (16b): texto corto de BOBINA_PASADA a partir del detalle de v_corte_alarmas
+function _snsPasadaTxt(a){const m=/(\d+) bolsas medidas contra (\d+(?:\.\d+)?) esperadas/.exec(String(a&&a.detalle||''));
+  if(!m)return 'La bobina escaneada ya cortó más bolsas de las que traía.';
+  const F=n=>Math.round(Number(n)).toLocaleString('es-AR');return 'La bobina escaneada traía '+F(m[2])+' bolsas y ya van '+F(m[1])+'.';}
 function _snsAck(k,maqId){SNS.ack[k]=Date.now();try{_pstRepintar(maqId);}catch(e){}setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),100);}
 // cada 5 s en el Panel corte: sólo el estado vivo (9 filas); cada 60 s lo trae todo _pstTick. Repinta si cambió algo.
 async function _snsTickPanel(){
@@ -18862,7 +18912,7 @@ function _snsIniciarPanel(){if(!SNS.timer)SNS.timer=setInterval(_snsTickPanel,50
 // pitido una sola vez por alarma alta nueva (no cada minuto)
 function _snsBeepNuevas(){
   let nueva=false;
-  Object.keys(PST.est).forEach(m=>{const a=_snsAlarmaMaq(SNS.al,Number(m),PST.est[m].cargas,SNS.ack);
+  Object.keys(PST.est).forEach(m=>{const a=_snsAlarmaMaq(SNS.al,Number(m),PST.est[m].cargas,SNS.ack,SNS.est,Date.now());
     if(a&&a.severidad==='alta'){const k=_snsAlKey(a);if(!SNS.vistas[k]){SNS.vistas[k]=1;nueva=true;}}});
   return nueva;
 }
