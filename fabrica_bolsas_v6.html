@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16b</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16c</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-16b';   // 16b: ✂ Corte en vivo usa pistas escaneadas + bolsas del sensor por pista (sin «?» con la OC abierta) · panel: alarma «PISTA N CORTÓ MÁS QUE SU BOBINA» (BOBINA_PASADA del sensor, +5 %).
+const APP_BUILD='2026-12-16c';   // 16c: Plan de 8 semanas — arriba lo comprometido (propuestas aparte; aprobar las compromete), cortado = bobinas cargadas, semana en curso hecho+falta, semana sin plan no aplica, aviso de plan viejo
+// antes 16b:   // 16b: ✂ Corte en vivo usa pistas escaneadas + bolsas del sensor por pista (sin «?» con la OC abierta) · panel: alarma «PISTA N CORTÓ MÁS QUE SU BOBINA» (BOBINA_PASADA del sensor, +5 %).
 // antes 16a:   // 11d: 📥 recepción de MP sin orden de compra: toma el último $/kg pagado (de ese proveedor, si no de cualquiera) leído de la base; nunca entra a $0 (bug null>=0).
 // prev:   // 11c: 📦 ficha Entregas (G1) · OEE: operario en cada parada y filtro «solo sin motivo»   // 11b: pistas — ⛔ rojo + pitido si una pista corta >150 bolsas (o 15 %) más que su bobina (falta escanear la que pusieron); «se terminó/se rompió» con >150 m de resto obliga a PESAR el resto y lo anota en la OC y en la bobina.
 // (anterior) 11a:   // 11a: paradas — al alargar una fila hasta el fin real, no pasar el comienzo de la siguiente de la misma máquina (no más paradas encimadas).
@@ -66683,9 +66684,15 @@ async function _pmpCargar(forzar){
     PMP.d={t28:d0.getTime(),bob:_bAll.filter(b=>b.f>=_d28),bobAll:_bAll};PMP.key=key;
     // 16a: LO YA HECHO ESTA SEMANA (German: «me dice que puedo hacer 3 t, pero a partir de hoy, ¿y lo que ya hice?»).
     // Cortado = kg de las bobinas cargadas a las cortadoras desde el lunes (cada bobina una vez). Si falla, el plan sale igual.
-    try{const lun=lunesDeHoy();const rc=await sb.from('orden_corte_bobinas').select('bobina_producida_id,bobinas_producidas(kg_reales)').gte('fecha_asignacion',lun.toISOString());
-      const vis=new Set();let kgC=0;((rc&&!rc.error&&rc.data)||[]).forEach(x=>{if(vis.has(x.bobina_producida_id))return;vis.add(x.bobina_producida_id);kgC+=parseFloat(x.bobinas_producidas&&x.bobinas_producidas.kg_reales)||0;});
-      PMP.d.hecho={cor:kgC,nBob:vis.size,lun:localDate(lun)};}catch(e){PMP.d.hecho=null;}
+    // 16b: y es la MISMA medida de «cortado» en toda la pantalla (antes «Plan aprobado contra lo real» contaba sólo las
+    // órdenes de corte TERMINADAS: una OC a medio cortar no sumaba hasta cerrarse). Se traen 16 semanas, de a 1000 filas.
+    try{const desde=addDays(lunesDeHoy(),-7*16);const vis=new Set(),L=[];let ok=true;
+      for(let off=0;off<20000;off+=1000){const rc=await sb.from('orden_corte_bobinas').select('bobina_producida_id,fecha_asignacion,bobinas_producidas(kg_reales)').gte('fecha_asignacion',desde.toISOString()).order('fecha_asignacion',{ascending:true}).range(off,off+999);
+        if(!rc||rc.error){ok=false;break;}const dd=rc.data||[];
+        dd.forEach(x=>{if(vis.has(x.bobina_producida_id))return;vis.add(x.bobina_producida_id);L.push({f:localDate(new Date(x.fecha_asignacion)),kg:parseFloat(x.bobinas_producidas&&x.bobinas_producidas.kg_reales)||0});});
+        if(dd.length<1000)break;}
+      PMP.d.corBob=ok?{desde:localDate(desde),L}:null;
+      const lunS=localDate(lunesDeHoy());const Ls=ok?L.filter(x=>x.f>=lunS):[];PMP.d.hecho=ok?{cor:Ls.reduce((a,x)=>a+x.kg,0),nBob:Ls.length,lun:lunS}:null;}catch(e){PMP.d.corBob=null;PMP.d.hecho=null;}
   }catch(e){PMP.err=e.message||String(e);}
   finally{PMP.cargando=false;}
   if(document.getElementById('page-plan-medio')?.classList.contains('active'))renderPlanMedio();
@@ -66945,7 +66952,7 @@ function _pmpMetaCard(R){
       +'<div style="font-size:13px;line-height:1.6">Con este plan la planta '+(m.real.kg>0?'cierra el mes en':'entrega')+' <b>'+t(m.llegaKg)+'</b> ≈ venta <b>'+M$(m.real.venta+m.plan*R.vkg)+'</b> y margen <b>'+M$(m.real.margen+m.plan*R.mkg)+'</b>. Ése es el techo realista: una meta por encima necesita más horas (armalas en el Plan de acción) antes de comprometerla.</div></div>';return;}
     const pe=m.peor;const obj=pe?pe.kgNec:0;const mx=Math.max(obj,m.llegaKg,1);const w=v=>Math.max(0,Math.min(100,v/mx*100)).toFixed(1);
     const chip=m.ok?'<span style="background:#dcfce7;color:#166534;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600">✓ alcanzable</span>':'<span style="background:#fee2e2;color:#991b1b;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600">✕ no alcanza'+(m.lim?' · por '+m.lim:'')+'</span>';
-    h+='<div class="card vel-c"><div class="vel-ct">🎯 Meta de '+nom+' contra lo que la planta puede hacer '+chip+(esc?' <span class="dk-mut" style="font-weight:400;font-size:12px">con las acciones del Plan '+_pmpEscCargar().sel+'</span>':'')+'<span style="margin-left:auto"><button class="btn btn-sm" onclick="go(\'resultado-mes\')">Ver / ajustar metas →</button></span></div>';
+    h+='<div class="card vel-c"><div class="vel-ct">🎯 Meta de '+nom+' contra lo que la planta puede hacer '+chip+(esc?' <span class="dk-mut" style="font-weight:400;font-size:12px">'+(PMP.ult&&_pmpAccProp(PMP.ult.acc).length?'con lo comprometido (acciones en marcha y hechas)':'con las acciones del Plan '+_pmpEscCargar().sel)+'</span>':'')+'<span style="margin-left:auto"><button class="btn btn-sm" onclick="go(\'resultado-mes\')">Ver / ajustar metas →</button></span></div>';
     h+='<div style="display:flex;gap:26px;flex-wrap:wrap;font-size:13px;margin-bottom:8px"><div><div class="dk-mut" style="font-size:11.5px">Ya entregado</div><b style="font-size:18px">'+t(m.real.kg)+'</b></div><div><div class="dk-mut" style="font-size:11.5px">El plan entrega en lo que queda</div><b style="font-size:18px">+ '+t(m.plan)+'</b></div><div><div class="dk-mut" style="font-size:11.5px">Cierre posible</div><b style="font-size:18px">'+t(m.llegaKg)+'</b></div>'
       +(pe?'<div><div class="dk-mut" style="font-size:11.5px">La meta más exigente ('+pe.n.toLowerCase()+') pide</div><b style="font-size:18px">'+t(obj)+'</b></div><div><div class="dk-mut" style="font-size:11.5px">'+(m.gap>50?'Falta':'Sobra')+'</div><b style="font-size:18px;color:'+(m.gap>50?'#b91c1c':'#15803d')+'">'+t(Math.abs(obj-m.llegaKg))+'</b></div>':'')+'</div>';
     {// 15b: las tres preguntas en una vista — lo que QUIERO (meta), lo que VIENE (mercado) y lo que PUEDO (planta)
@@ -67332,6 +67339,8 @@ function _pmpPlanVsReal(sem,real,hoyS){
   let pAc=0,rAc=0,pV=0,rV=0,nC=0,nOk=0;
   const filas=(sem||[]).map(w=>{const fin=mas7(w.ini);const est=fin<=hoyS?'cerrada':w.ini<=hoyS?'curso':'futura';const r=real[w.ini]||{ent:0,cor:0,ext:0,venta:0,margen:0};
     const q=(a,b)=>b>0?a/b:null;const pct=est==='futura'?null:q(r.ent,w.cortado),pc=q(r.cor,w.cortado),pe=w.ext>50?q(r.ext,w.ext):null;let causa=null;
+    // 16b: una semana sin nada planificado (el plan se aprobó el domingo) no se juzga: ni «cumplido» ni falla
+    if(est==='cerrada'&&!((w.cortado||0)>=50))return {ini:w.ini,fin,est,plan:w,real:r,pct:null,pc:null,pe:null,causa:null,noAplica:true};
     if(est==='cerrada'){pAc+=w.cortado||0;rAc+=r.ent;pV+=w.venta||0;rV+=r.venta;nC++;if(pct!=null&&pct>=0.95)nOk++;
       if(pct!=null&&pct<0.95)causa=(pc!=null&&pc<0.95)?((pe!=null&&pe<0.95&&pe<pc)?'extrusion':'corte'):'entrega';
       else if(pct!=null&&pct>1.05)causa='de_mas';}
@@ -67345,6 +67354,10 @@ function _pmpFoto(R){
     resumen:{demSem:r0(R.F*(1+(R.demPctM||0)/100)),capC:r0(capC),capE:r0(capE),rC:+R.rC.toFixed(1),rE:+R.rE.toFixed(1),metas:R.metas.filter(m=>m.hay).map(m=>({ym:m.ym,llegaKg:r0(m.llegaKg),gap:r0(m.gap),ok:m.ok}))}};
 }
 async function pmpAprobar(){
+  // 16b: aprobar COMPROMETE: las acciones en Propuesta del plan elegido pasan a En marcha
+  const _pp=_pmpAccProp(_pmpAccs());
+  if(_pp.length&&!confirm('Aprobar este plan compromete sus '+_pp.length+' acci'+(_pp.length>1?'ones':'ón')+' en Propuesta: pasan a «En marcha».\n\n'+_pp.map(a=>'• '+_pmpAccTxt(a,PMP.ult)).join('\n')+'\n\n¿Aprobar?'))return;
+  if(_pp.length){_pp.forEach(a=>{a.est='curso';});try{_pmpEscGuardar();}catch(e){}}
   let R;try{R=_pmpCalc();}catch(e){toast('No se pudo armar el plan','red');return;}
   const f=_pmpFoto(R);f.nota=(document.getElementById('pmp-nota')?.value||'').trim()||null;
   const btn=document.getElementById('pmp-apr-btn');if(btn){btn.disabled=true;btn.textContent='Guardando…';}
@@ -67359,10 +67372,33 @@ function _pmpReales(P,R){
   (P.semanas||[]).forEach((w,i)=>{const fin=localDate(addDays(new Date(w.ini+'T00:00:00'),7));const a=i===0&&apr>w.ini?apr:w.ini;const o={ent:0,cor:0,ext:0,venta:0,margen:0};real[w.ini]=o;if(a>hoyS)return;
     const ult=localDate(addDays(new Date(fin+'T00:00:00'),-1));
     (C.remitos||[]).forEach(r=>{if(r.estado==='anulado'||!r.fecha)return;const f=String(r.fecha).slice(0,10);if(f<a||f>=fin)return;(r.remito_lineas||[]).forEach(l=>{const prod=l.productos||(C.productos||[]).find(p=>p.id===l.producto_id);o.ent+=parseFloat(l.kg_reales)>0?parseFloat(l.kg_reales):(parseFloat(l.cantidad_paquetes)||0)*_pmpKgPaq(prod);});});
-    (C.ord_corte||[]).forEach(oc=>{if(oc.estado!=='Completada')return;const f=String(oc.fecha_completada||'').slice(0,10);if(f<a||f>=fin)return;const pr=oc.productos||(C.productos||[]).find(x=>x.id===oc.producto_id);o.cor+=(parseFloat(oc.unidades_reales)||0)*(parseFloat(pr&&pr.peso_por_bolsa)||0);});
+    const CB=D&&D.corBob;
+    if(CB&&a>=CB.desde)CB.L.forEach(x=>{if(x.f>=a&&x.f<fin)o.cor+=x.kg;});   // 16b: bobinas cargadas al corte
+    else (C.ord_corte||[]).forEach(oc=>{if(oc.estado!=='Completada')return;const f=String(oc.fecha_completada||'').slice(0,10);if(f<a||f>=fin)return;const pr=oc.productos||(C.productos||[]).find(x=>x.id===oc.producto_id);o.cor+=(parseFloat(oc.unidades_reales)||0)*(parseFloat(pr&&pr.peso_por_bolsa)||0);});
     (D.bobAll||[]).forEach(b=>{if(b.f>=a&&b.f<fin)o.ext+=b.kg;});
     try{const V=_rmCalcVentas(a,ult<hoyS?ult:hoyS,costMap);o.venta=V.venta||0;o.margen=V.margen||0;}catch(e){}});
   return real;
+}
+// 16b: ACCIONES COMPROMETIDAS vs PROPUESTAS. Una acción en «Propuesta» (nadie la tomó, sin costo cargado) no puede
+// mover los números de dirección: German veía 57,5 t y $ 18,8 M que dependían de «bajar paradas al 72 %» sin confirmar.
+// Arriba se muestra la fábrica con lo En marcha y lo Hecho; lo propuesto se muestra como «si lo ponés en marcha, suma».
+function _pmpMesNom(ym){const M=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];const k=parseInt(String(ym).slice(5,7))-1;return M[k]||ym;}
+function _pmpAccProp(acc){return (acc||[]).filter(a=>a&&!a.off&&(a.est||'pend')==='pend');}
+function _pmpAccFirmes(acc){return (acc||[]).filter(a=>a&&!a.off&&(a.est||'pend')!=='pend');}
+function _pmpPropBanner(R,Rf){
+  if(!Rf)return '';const P=_pmpAccProp(R.acc);if(!P.length)return '';
+  const t=v=>(v/1000).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';
+  const M$=v=>(v<0?'−':'')+'$ '+(Math.abs(v)>=1e6?(Math.abs(v)/1e6).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' M':Math.round(Math.abs(v)/1000).toLocaleString('es-AR')+' mil');
+  const ent=X=>X.B.reduce((a,b)=>a+b.cortado,0),res=X=>X.B.reduce((a,b)=>a+b.res,0);
+  const m=(R.metas||[]).find(q=>q.hay),mf=m&&(Rf.metas||[]).find(q=>q.ym===m.ym);
+  const sinC=P.filter(a=>!(parseFloat(a.costo)>0)&&!['feriado','pedido','demanda','cli_nuevo','cli_rec','cli_mas','cli_baja'].includes(a.t));
+  return '<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:13px;line-height:1.55">'
+    +'<b style="color:#1d4ed8">Los números de dirección cuentan sólo lo comprometido</b> (acciones En marcha y Hechas): se entregan <b>'+t(ent(Rf))+'</b> en '+Rf.B.length+' semanas'
+    +(mf?', el cierre de '+escapeHtml(_pmpMesNom?_pmpMesNom(m.ym):m.ym)+' da <b>'+t(mf.llegaKg)+'</b>':'')+' y el resultado <b>'+M$(res(Rf))+'</b>. '
+    +'El Plan '+escapeHtml(_pmpEscCargar().sel)+' tiene además <b>'+P.length+' acci'+(P.length>1?'ones':'ón')+' en Propuesta</b> ('+P.map(a=>escapeHtml(_pmpAccTxt(a,R))).join(' · ')+'): <b>si se ponen en marcha</b> suman <b style="color:#15803d">+'+t(ent(R)-ent(Rf))+'</b>'
+    +(m&&mf?' (cierre '+t(m.llegaKg)+')':'')+' y <b style="color:#15803d">'+(res(R)-res(Rf)>=0?'+':'')+M$(res(R)-res(Rf))+'</b>.'
+    +(sinC.length?' <span style="color:#b45309">Ojo: '+sinC.length+' sin costo cargado — ese resultado está inflado hasta que lo cargues.</span>':'')
+    +' Para que cuenten: ponele responsable y fecha y pasala a <b>En marcha</b> en el Plan de acción (Producción), o aprobá el plan: aprobar las compromete.</div>';
 }
 function _pmpAprobadoCard(R){
   const t=v=>v==null||!isFinite(v)?'—':(v/1000).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';
@@ -67371,9 +67407,11 @@ function _pmpAprobadoCard(R){
   const form='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><input id="pmp-nota" placeholder="Nota (opcional): por ejemplo «con un cortador más de tarde»" style="flex:1;min-width:240px;background:#fff;color:#0f1115;border:1px solid #d8dbe2;border-radius:8px;padding:7px 10px;font-size:13px"><button id="pmp-apr-btn" class="btn btn-primary" onclick="pmpAprobar()">✔ Aprobar este plan</button></div>'
     +'<div class="dk-mut" style="font-size:12px;margin-top:6px;line-height:1.5">Aprobar guarda una foto del plan tal como se ve ahora'+(R.hayAcc?' <b style="color:#1d4ed8">(el Plan '+_pmpEscCargar().sel+' con sus '+R.acc.filter(a=>!a.off).length+' acciones: es lo que te comprometés a hacer)</b>':'')+'. No cambia órdenes ni fechas. Desde ese momento, cada semana se compara lo planificado con lo que pasó. Un plan aprobado no se edita: si la realidad cambia, se aprueba otro.</div>';
   if(!pl.length)return '<div class="card vel-c"><div class="vel-ct">📌 Plan aprobado contra lo real <span class="dk-mut" style="font-weight:400;font-size:12.5px">— todavía no hay ningún plan aprobado</span></div><div style="font-size:13px;line-height:1.6">Un plan sirve si después se mide. Cuando el plan de abajo te parezca el que hay que cumplir, aprobalo: queda como compromiso y el sistema te va a mostrar, semana por semana, si se cumplió y qué faltó (corte, extrusión o entrega).</div>'+form+'</div>';
-  const P=pl.find(x=>x.id===PMP.planSel)||pl[0];const X=_pmpPlanVsReal(P.semanas,_pmpReales(P,R),localDate());const L=P.palancas||{};
+  const P=pl.find(x=>x.id===PMP.planSel)||pl[0];const REAL=_pmpReales(P,R);const X=_pmpPlanVsReal(P.semanas,REAL,localDate());const L=P.palancas||{};
   const pal=(L.textos&&L.textos.length)?L.textos.map(escapeHtml).join(' · '):[L.hCorte?(L.hCorte>0?'+':'')+L.hCorte+' h de cortador':'',L.hExt?(L.hExt>0?'+':'')+L.hExt+' h de extrusión':'',L.dem?'demanda '+(L.dem>0?'+':'')+L.dem+' %':''].filter(Boolean).join(' · ');
   const hoyPlan={};R.B.forEach(b=>{hoyPlan[localDate(b.ini)]=b.cortado;});
+  // 16b: la semana en curso: lo ya entregado + lo que el plan prevé desde hoy (antes sólo lo de hoy en adelante: 3,3 t contra 8,5 t aprobadas)
+  {const k0_=localDate(R.B[0].ini);if(hoyPlan[k0_]!=null&&REAL[k0_])hoyPlan[k0_]+=REAL[k0_].ent||0;}
   const cab=X.filas.map(f=>'<th>'+fd(f.ini)+'<div style="font-weight:400;font-size:10.5px;color:'+(f.est==='cerrada'?'#5b606b':f.est==='curso'?'#1d4ed8':'#94a3b8')+'">'+(f.est==='cerrada'?'cerrada':f.est==='curso'?'en curso':'falta')+'</div></th>').join('');
   const cp=p=>p==null?'#94a3b8':p>=0.95?'#15803d':p>=0.8?'#b45309':'#b91c1c';const pc=p=>p==null?'—':Math.round(p*100)+' %';
   const fila=(lbl,fn,st)=>'<tr'+(st?' style="'+st+'"':'')+'><td class="l">'+lbl+'</td>'+X.filas.map(fn).map(x=>'<td>'+x+'</td>').join('')+'</tr>';
@@ -67388,20 +67426,23 @@ function _pmpAprobadoCard(R){
       +(ult&&ult.causa==='entrega'?' Ojo con la última: se cortó lo planificado pero no salió; puede ser pronóstico que no se vendió o mercadería terminada sin despachar.':'');}
   return '<div class="card vel-c"><div class="vel-ct">📌 Plan aprobado contra lo real <span class="dk-mut" style="font-weight:400;font-size:12.5px">— aprobado el '+fd(localDate(new Date(P.aprobado_el)))+(P.nota?' · «'+escapeHtml(P.nota)+'»':'')+(pal?' · '+pal:'')+'</span>'
     +(pl.length>1?'<span style="margin-left:auto"><select onchange="pmpVerPlan(this.value)" style="background:#fff;color:#0f1115;border:1px solid #d8dbe2;border-radius:8px;padding:4px 8px;font-size:12.5px">'+pl.map((x,i)=>'<option value="'+x.id+'"'+(x.id===P.id?' selected':'')+'>'+(i===0?'Vigente · ':'')+'aprobado el '+fd(localDate(new Date(x.aprobado_el)))+(x.nota?' · '+escapeHtml(String(x.nota).slice(0,30)):'')+'</option>').join('')+'</select></span>':'')+'</div>'
+    +(_pmpPlanEdad(P)>7&&P===pl[0]?'<div style="background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.55"><b style="color:#c2410c">⏰ El plan vigente tiene '+_pmpPlanEdad(P)+' días.</b> Un plan se aprueba de nuevo <b>cada lunes</b>: el de hace un mes ya no dice qué hay que hacer esta semana y la comparación pierde sentido. Mirá «El plan de hoy dice», ajustá las acciones y aprobalo.'+form+'</div>':'')
     +'<div style="font-size:13px;line-height:1.6;margin-bottom:8px">'+lect+'</div>'
     +'<div class="cen-wrap"><table class="cen-m"><thead><tr><th class="l">Semana del</th>'+cab+'</tr></thead><tbody>'
     +fila('<b>Entregar</b> · plan',f=>'<b>'+t(f.plan.cortado)+'</b>','background:#fafbfc')
     +fila('&nbsp;&nbsp;entregado',f=>rv(f,f.real.ent))
-    +fila('&nbsp;&nbsp;cumplimiento',f=>f.est==='futura'?'<span style="color:#cbd5e1">—</span>':'<b style="color:'+(f.est==='curso'?'#1d4ed8':cp(f.pct))+'">'+pc(f.pct)+(f.est==='curso'?' va':'')+'</b>')
+    +fila('&nbsp;&nbsp;cumplimiento',f=>f.est==='futura'||f.noAplica?'<span style="color:#cbd5e1">—</span>':'<b style="color:'+(f.est==='curso'?'#1d4ed8':cp(f.pct))+'">'+pc(f.pct)+(f.est==='curso'?' va':'')+'</b>')
     +fila('<b>Cortar</b> · plan',f=>t(f.plan.cortado),'background:#fafbfc')+fila('&nbsp;&nbsp;cortado',f=>rv(f,f.real.cor))
     +fila('<b>Extruir</b> · plan',f=>t(f.plan.ext),'background:#fafbfc')+fila('&nbsp;&nbsp;extruido',f=>rv(f,f.real.ext))
     +fila('<b>Venta</b> · plan',f=>M$(f.plan.venta||0),'background:#fafbfc')+fila('&nbsp;&nbsp;vendido',f=>f.est==='futura'?'<span style="color:#cbd5e1">—</span>':M$(f.real.venta))
-    +fila('Qué pasó',f=>f.est!=='cerrada'?'<span style="color:#cbd5e1">—</span>':f.causa?'<span style="color:'+(f.causa==='de_mas'?'#15803d':'#b91c1c')+';font-weight:600">'+CA[f.causa]+'</span>':'<span style="color:#15803d;font-weight:600">✓ cumplido</span>')
+    +fila('Qué pasó',f=>f.est!=='cerrada'?'<span style="color:#cbd5e1">—</span>':f.noAplica?'<span style="color:#94a3b8">no aplica · sin plan esa semana</span>':f.causa?'<span style="color:'+(f.causa==='de_mas'?'#15803d':'#b91c1c')+';font-weight:600">'+CA[f.causa]+'</span>':'<span style="color:#15803d;font-weight:600">✓ cumplido</span>')
     +fila('El plan de hoy dice',f=>{const v=hoyPlan[f.ini];if(v==null||f.est==='cerrada')return '<span style="color:#cbd5e1">—</span>';const d=v-f.plan.cortado;return t(v)+(f.est==='futura'&&Math.abs(d)>200?'<div style="font-size:10.5px;color:'+(d<0?'#b91c1c':'#15803d')+'">'+(d>0?'+':'−')+t(Math.abs(d))+' contra lo aprobado</div>':'');})
     +'</tbody></table></div>'
-    +'<div class="dk-mut" style="font-size:12px;margin-top:8px;line-height:1.5">Entregado = remitos de la semana · cortado = órdenes de corte terminadas esa semana · extruido = bobinas pesadas. La primera semana cuenta desde el día en que se aprobó. «El plan de hoy dice» es lo que el plan recalculado prevé ahora para esa semana: si se aleja de lo aprobado, conviene aprobar un plan nuevo.</div>'
-    +'<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:#2563eb">Aprobar el plan de hoy como plan nuevo</summary>'+form+'</details></div>';
+    +'<div class="dk-mut" style="font-size:12px;margin-top:8px;line-height:1.5">Entregado = remitos de la semana · cortado = kilos de bobina cargados a las cortadoras esa semana (la misma medida que el gráfico; antes de '+(PMP.d&&PMP.d.corBob?fd(PMP.d.corBob.desde):'—')+' se usan las órdenes de corte terminadas) · extruido = bobinas pesadas. La primera semana cuenta desde el día en que se aprobó. «El plan de hoy dice» es lo que el plan recalculado prevé ahora para esa semana: si se aleja de lo aprobado, conviene aprobar un plan nuevo.</div>'
+    +(_pmpPlanEdad(P)>7&&P===pl[0]?'':'<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:#2563eb">Aprobar el plan de hoy como plan nuevo</summary>'+form+'</details>')+'</div>';
 }
+// 16b: días desde que se aprobó el plan
+function _pmpPlanEdad(P){try{return Math.floor((Date.now()-new Date(P.aprobado_el).getTime())/86400000);}catch(e){return 0;}}
 // ---- 14d: PLAN DE ACCIÓN — acciones concretas, con fecha y costo, y planes alternativos (A / B / C) ----
 // German 14/11: «¿las palancas tienen el detalle de un planificador? Es decir: voy a hacer tal cosa, no llego, lo voy
 // a tratar de hacer de tal manera. Estrategia y táctica». Cuatro números sueltos (horas, %) no son un plan. Un
@@ -67869,6 +67910,7 @@ function renderPlanMedio(){
   const B=R.B;const t=(v,d)=>v==null||!isFinite(v)?'—':(v/1000).toLocaleString('es-AR',{minimumFractionDigits:d==null?1:d,maximumFractionDigits:d==null?1:d})+' t';
   const k0=(v)=>v==null||!isFinite(v)?'—':Math.round(v).toLocaleString('es-AR');const M$=v=>(v<0?'−':'')+'$ '+(Math.abs(v)>=1e6?(Math.abs(v)/1e6).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' M':Math.round(Math.abs(v)/1000).toLocaleString('es-AR')+' mil');
   const semL=b=>b.i===0?'Esta semana':String(b.ini.getDate()).padStart(2,'0')+'/'+String(b.ini.getMonth()+1).padStart(2,'0');
+  const semH=b=>b.i===0?'Esta semana<div style="font-size:10.5px;font-weight:400;color:#8a909c">desde hoy</div>':semL(b);   // 16b: encabezado de las tablas
   const capC=B.slice(1).reduce((s,b)=>s+b.capC,0)/(B.length-1),capE=B.slice(1).reduce((s,b)=>s+b.capE,0)/(B.length-1);const demS=R.F*(1+(R.demPctM||0)/100);
   const parejo=Math.abs(capC-capE)<=0.05*Math.max(capC,capE,1);const cuelloG=parejo?'corte y extrusión':capC<capE?'corte':'extrusión';const capMin=Math.min(capC,capE);const bklF=B[B.length-1].bkl;const maxB=Math.max(...B.map(b=>b.bkl));
   const semAtr=capMin>0?maxB/capMin:null;const resT=B.reduce((s,b)=>s+b.res,0);const cub=demS>0?capMin/demS:null;
@@ -67877,15 +67919,20 @@ function renderPlanMedio(){
   const selDem='<div class="card vel-c" style="padding:12px 16px"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><b style="font-size:13.5px">Planificar para</b>'
     +'<div style="display:inline-flex;border:1px solid #d8dbe2;border-radius:9px;overflow:hidden"><button onclick="pmpBaseDem(\'pron\')" style="border:0;padding:7px 14px;font-size:13px;cursor:pointer;background:'+(bd!=='meta'?'#2563eb;color:#fff;font-weight:600':'#fff;color:#0f1115')+'">Lo que viene · pedidos + pronóstico</button><button onclick="pmpBaseDem(\'meta\')" style="border:0;border-left:1px solid #d8dbe2;padding:7px 14px;font-size:13px;cursor:pointer;background:'+(bd==='meta'?'#2563eb;color:#fff;font-weight:600':'#fff;color:#0f1115')+'">Lo que me propuse · la meta del mes</button></div>'
     +'<span class="dk-mut" style="font-size:12.5px;flex:1;min-width:260px;line-height:1.45">'+(bd==='meta'?(R.conMeta?'El plan carga la planta con lo que falta para la meta, repartido en las semanas que le quedan al mes (después de los meses con meta sigue el pronóstico). Responde: <b>¿qué tengo que hacer en planta para cumplir lo que me propuse?</b>':'<b style="color:#b45309">No hay metas fijadas</b> para este mes ni el que viene: se usa el pronóstico. Fijalas en Resultado del mes.'):'El plan carga la planta con los pedidos cargados y lo que el pronóstico espera que entre. Responde: <b>¿qué va a pasar si no cambio nada?</b>'+(hayMeta?' La meta se compara abajo.':''))+'</span></div></div>';
+  let Rf=null;if(_pmpAccProp(R.acc).length){try{Rf=_pmpCalc(_pmpAccFirmes(R.acc));}catch(e){console.warn('pmp firme',e);}}   // 16b: lo comprometido
+  const banProp=_pmpPropBanner(R,Rf);
   let Rb_=null;if(R.hayAcc){try{Rb_=_pmpCalc([],true);}catch(e){}}   // 15g: la planta sin el plan, para mostrar «con plan / sin plan»
   const vista=_pmpEscCargar().vista==='largo'?'largo':'sem';
   const selV='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 2px 10px"><b style="font-size:13.5px">Horizonte</b><div style="display:inline-flex;border:1px solid #d8dbe2;border-radius:9px;overflow:hidden"><button onclick="pmpVista(\'sem\')" style="border:0;padding:7px 14px;font-size:13px;cursor:pointer;background:'+(vista==='sem'?'#2563eb;color:#fff;font-weight:600':'#fff;color:#0f1115')+'">8 semanas · táctica</button><button onclick="pmpVista(\'largo\')" style="border:0;border-left:1px solid #d8dbe2;padding:7px 14px;font-size:13px;cursor:pointer;background:'+(vista==='largo'?'#2563eb;color:#fff;font-weight:600':'#fff;color:#0f1115')+'">6 meses · estructura</button></div><span class="dk-mut" style="font-size:12.5px">'+(vista==='sem'?'Semana por semana: horas extra, feriados, sábados, qué se aprueba y se mide.':'Mes por mes: si hace falta más gente, otra máquina u otro turno.')+'</span></div>';
   const tab=(t=>['res','com','pro','eco','fin'].includes(t)?t:'res')(_pmpEscCargar().tab);const SEC={res:'',com:'',pro:'',eco:'',fin:''};
   if(vista==='largo'&&tab==='pro'){let hl=_pmpTabs(tab,R)+selDem+selV;try{hl+=_pmpLargoCard();}catch(e){console.warn('pmp largo',e);hl+='<div class="alert-err">No se pudo armar la vista larga: '+escapeHtml(e.message||String(e))+'</div>';}
-    try{hl+=_pmpAccionCard(R);}catch(e){console.warn(e);}body.innerHTML=hl;return;}
+    try{hl+=_pmpAccionCard(R);}catch(e){console.warn(e);}body.innerHTML=hl.replace(selV,banProp+selV);return;}
   // 15j: UNA ÁREA POR SOLAPA (German: «no sé si está bien que se mezclen todos los temas»). El plan es uno solo —mismo
   // escenario, mismos números—, pero cada área mira lo suyo: Resumen (dirección), Comercial, Producción, Economía, Finanzas.
-  let h=_dkKpis([
+  const R0=R;let h='';{const R=Rf||R0;const B=R.B;   // 16b: arriba, la fábrica con lo comprometido
+  const capC=B.slice(1).reduce((s,b)=>s+b.capC,0)/(B.length-1),capE=B.slice(1).reduce((s,b)=>s+b.capE,0)/(B.length-1);const demS=R.F*(1+(R.demPctM||0)/100);
+  const capMin=Math.min(capC,capE);const bklF=B[B.length-1].bkl;const maxB=Math.max(...B.map(b=>b.bkl));const semAtr=capMin>0?maxB/capMin:null;const resT=B.reduce((s,b)=>s+b.res,0);
+  h=_dkKpis([
     {l:R.conMeta?'Demanda para la meta':'Demanda esperada',v:t(R.conMeta?B.slice(1,5).reduce((a,b)=>a+b.dem,0)/4:demS)+' por semana',s:(R.conMeta?'próximas 4 semanas · el pronóstico da '+t(demS):(R.FC&&R.FC.P&&R.FC.P.mejor.e4!=null?'± '+Math.round(R.FC.P.mejor.e4*100)+' % a 4 semanas':'pronóstico'))+(R.demPctM?' '+(R.demPctM>0?'+':'')+Math.round(R.demPctM)+' %':'')+' · cartera firme '+t(B.reduce((s,b)=>s+b.firme,0))},
     {l:'Capacidad de corte',v:t(capC)+' por semana',cls:capC<demS?'dk-red':'dk-okv',s:k0(B[1].hC)+' h de máquina con cortador × '+k0(R.rC)+' kg/h demostrados'},
     {l:'Capacidad de extrusión',v:t(capE)+' por semana',cls:capE<demS?'dk-red':'dk-okv',s:k0(B[1].hE)+' h de plan × '+k0(R.rE)+' kg/h demostrados'+((R.extNuevas||[]).length?' · incluye '+R.extNuevas.map(m=>escapeHtml(m.nom)+' recién arrancada (≈ '+k0(m.r)+' kg/h estimados)').join(', '):'')},
@@ -67894,9 +67941,10 @@ function renderPlanMedio(){
       const X_=_pmpFaltaSector(W);if(tot&&X_.fC>50&&X_.fE>50)return {l:'Qué frena',v:nC>=nE?'Corte, y extrusión detrás':'Extrusión, y corte detrás',cls:'dk-red',s:'para cubrir la demanda faltan '+t(X_.fC)+' de corte y '+t(X_.fE)+' de extrusión por semana'};
       return {l:'Qué frena',v,cls:!tot?'dk-okv':'dk-red',s:!tot?'se entrega todo lo que se pide':[nC?'corte '+nC+' sem':'',nE?'extrusión '+nE+' sem':'',nA?'los dos '+nA+' sem':''].filter(Boolean).join(' · ')+' de '+W.length};})(),
     {l:'Atraso que se junta',v:maxB<50?'ninguno':t(maxB),cls:maxB<50?'dk-okv':semAtr>1?'dk-red':'dk-warn',s:maxB<50?'la planta absorbe la demanda':'≈ '+(semAtr||0).toLocaleString('es-AR',{maximumFractionDigits:1})+' semanas de trabajo · al final del horizonte '+t(bklF)},
-    {l:'Resultado operativo, '+PMP.N+' semanas',v:M$(resT),cls:resT<0?'dk-red':'dk-okv',s:'margen − '+(R.eKg>0?'energía − ':'')+'estructura'+(R.hayAcc?' − costo de las acciones · Plan '+_pmpEscCargar().sel:'')}]);
+    {l:'Resultado operativo, '+PMP.N+' semanas',v:M$(resT),cls:resT<0?'dk-red':'dk-okv',s:'margen − '+(R.eKg>0?'energía − ':'')+'estructura'+(R.hayAcc?' − costo de las acciones'+(Rf?' en marcha':' · Plan '+_pmpEscCargar().sel):'')+(Rf?' · con las propuestas: '+M$(R0.B.reduce((s,b)=>s+b.res,0)):'')}]);
   try{h+=_pmpMetaCard(R);}catch(e){console.warn('pmp metas',e);}
   try{h+=_pmpAreasCard(R);}catch(e){console.warn('pmp areas',e);}
+  }
   try{h+=_pmpAprobadoCard(R);}catch(e){console.warn('pmp aprobado',e);}
   SEC.res=h;h=selV;
   h+='<div class="card vel-c"><div class="vel-ct">Lo que hay que hacer, lo que puedo extruir y lo que puedo cortar <span class="dk-mut" style="font-weight:400;font-size:12.5px">— toneladas por semana'+(Rb_?' · con el Plan '+_pmpEscCargar().sel+' (lo que agrega va en tono claro)':' · sin acciones')+' · lo que no entra se arrastra a la semana siguiente</span></div>'+_pmpChart(B,Rb_?Rb_.B:null,R.wip0)
@@ -67917,7 +67965,7 @@ function renderPlanMedio(){
   // tabla del plan
   const fila=(lbl,f,st)=>'<tr'+(st?' style="'+st+'"':'')+'><td class="l">'+lbl+'</td>'+B.map(f).map(x=>'<td>'+x+'</td>').join('')+'</tr>';
   const cc=v=>v==null?'#94a3b8':v>1?'#b91c1c':v>.85?'#b45309':'#15803d';
-  h+='<div class="card vel-c"><div class="vel-ct">El plan, semana por semana <span class="dk-mut" style="font-weight:400;font-size:12.5px">— toneladas</span></div><div class="cen-wrap"><table class="cen-m"><thead><tr><th class="l"></th>'+B.map(b=>'<th>'+semL(b)+'</th>').join('')+'</tr></thead><tbody>'
+  h+='<div class="card vel-c"><div class="vel-ct">El plan, semana por semana <span class="dk-mut" style="font-weight:400;font-size:12.5px">— toneladas</span></div><div class="cen-wrap"><table class="cen-m"><thead><tr><th class="l"></th>'+B.map(b=>'<th>'+semH(b)+'</th>').join('')+'</tr></thead><tbody>'
     +fila('<b>Demanda</b>',b=>'<b>'+t(b.dem)+'</b>')
     +fila('&nbsp;&nbsp;pedidos firmes',b=>t(b.firme))+fila(R.conMeta?'&nbsp;&nbsp;falta vender para la meta':'&nbsp;&nbsp;pronóstico',b=>t(b.pron))
     +fila('Arrastre que viene',b=>b.arr>50?'<span style="color:#b45309">'+t(b.arr)+'</span>':'—')
@@ -67937,7 +67985,7 @@ function renderPlanMedio(){
   SEC.pro+=h;h='';
   try{h+=_pmpCajaCard(R);}catch(e){console.warn('pmp caja',e);h+='<div class="alert-err">No se pudo armar la caja del plan: '+escapeHtml(e.message||String(e))+'</div>';}
   SEC.fin=h;h='';
-  h+='<div class="card vel-c"><div class="vel-ct">El resultado del plan, semana por semana <span class="dk-mut" style="font-weight:400;font-size:12.5px">— lo que deja lo que el plan entrega'+(R.hayAcc?' · con el Plan '+_pmpEscCargar().sel:'')+'</span></div><div class="cen-wrap"><table class="cen-m"><thead><tr><th class="l"></th>'+B.map(b=>'<th>'+semL(b)+'</th>').join('')+'<th style="border-left:1px solid #e7e9ee">Total</th></tr></thead><tbody>'
+  h+='<div class="card vel-c"><div class="vel-ct">El resultado del plan, semana por semana <span class="dk-mut" style="font-weight:400;font-size:12.5px">— lo que deja lo que el plan entrega'+(R.hayAcc?' · con el Plan '+_pmpEscCargar().sel:'')+'</span></div><div class="cen-wrap"><table class="cen-m"><thead><tr><th class="l"></th>'+B.map(b=>'<th>'+semH(b)+'</th>').join('')+'<th style="border-left:1px solid #e7e9ee">Total</th></tr></thead><tbody>'
     +(()=>{const tot=(fn)=>'<td style="border-left:1px solid #e7e9ee;font-weight:600">'+fn()+'</td>';const fe=(lbl,f2,ft,st)=>'<tr'+(st?' style="'+st+'"':'')+'><td class="l">'+lbl+'</td>'+B.map(f2).map(x=>'<td>'+x+'</td>').join('')+tot(ft)+'</tr>';const S_=k=>B.reduce((a,b)=>a+(b[k]||0),0);
       return fe('Se entrega',b=>t(b.cortado),()=>t(S_('cortado')))+fe('Venta',b=>M$(b.venta),()=>M$(S_('venta')))+fe('Margen sobre materia prima',b=>M$(b.margen),()=>M$(S_('margen')))+(R.eKg>0?fe('Energía',b=>M$(-b.energia),()=>M$(-S_('energia'))):'')+fe('Estructura',b=>M$(-b.fijo),()=>M$(-S_('fijo')))+(B.some(b=>b.costoExtra>0)?fe('Costo de las acciones',b=>b.costoExtra>0?M$(-b.costoExtra):'—',()=>M$(-S_('costoExtra'))):'')
         +fe('<b>Resultado operativo</b>',b=>'<b style="color:'+(b.res<0?'#b91c1c':'#15803d')+'">'+M$(b.res)+'</b>',()=>'<b>'+M$(S_('res'))+'</b>','background:#fafbfc');})()
@@ -67977,7 +68025,7 @@ function renderPlanMedio(){
   SEC.com+=h;h='';
   h+='<div class="dk-mut" style="font-size:12px;line-height:1.55">Cómo se arma: demanda = pedidos firmes en su semana de entrega + pronóstico (el método que menos erró en las últimas semanas; lo firme consume el pronóstico). Capacidad = horas disponibles × ritmo demostrado. El balance extruye lo que hace falta, corta lo que da el corte y arrastra el resto. Venta y margen por kilo son los reales de los últimos 28 días ('+M$(R.vkg*1000)+' y '+M$(R.mkg*1000)+' por tonelada); la estructura es el promedio de los tres últimos meses cerrados ('+M$(R.fijoSem)+' por semana). El resultado operativo = margen sobre materia prima − energía (kWh por kilo medido × precio del kWh) − estructura − costo de las acciones; es antes de cuotas de deuda, tarjeta, retiros y diferencias de inventario: ésos están en Resultado del mes. Es un plan agregado: no reemplaza al Programa, que ordena las órdenes una por una.</div>';
   SEC.pro+=h;
-  body.innerHTML=_pmpTabs(tab,R)+selDem+SEC[tab];
+  body.innerHTML=_pmpTabs(tab,R)+selDem+banProp+SEC[tab];
 }
 // ============================================================
 //  💵 PROYECCIÓN DE CAJA — 13 SEMANAS (16a)
