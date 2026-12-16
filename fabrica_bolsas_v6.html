@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16h</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16i</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8323,7 +8323,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-16h';   // 16h: Velocidades reales · CORTE · PRODUCCIÓN POR DÍA: kg o bolsas por cortadora y total (barras apiladas), % de uso (h cortando ÷ h de turno del Plan de recursos) y tabla día por día con g/bolsa; el ritmo y las pistas pasan a un bloque aparte.
+const APP_BUILD='2026-12-16i';   // 16i: la página se congelaba («no responde»): duración de órdenes y recursos activos se calculaban recorriendo todas las bobinas una y otra vez; ahora se indexan una vez (mismo resultado, 20× más rápido)
+// antes 16h:   // 16h: Velocidades reales · CORTE · PRODUCCIÓN POR DÍA: kg o bolsas por cortadora y total (barras apiladas), % de uso (h cortando ÷ h de turno del Plan de recursos) y tabla día por día con g/bolsa; el ritmo y las pistas pasan a un bloque aparte.
 // antes 16g:   // 16g: Velocidades reales · corte: pistas por cortadora y KG CORTADOS por día (golpes con film × peso real por bolsa); las funciones vel_corte_* leen el resumen diario (corte_vel_dia).
 // antes 16f:   // 16f: consultas a la base con turno (máx. 6 juntas) y reintento si el servidor corta por tiempo; aviso si igual falta algo
 // antes '2026-12-16e';   // 16e: panel abre solo «¿en qué pista la pusiste?» si una bobina escaneada lleva > 5 min sin pista (y la repregunta cada 2 min); la vista del sensor toma el inicio real por la cortina cuando la pista se eligió tarde. Antes 16d: bolsas por bobina del sensor = sólo minutos con film de su pista; se corta en la quietud ≥2 min (cortina caída), sigue si es la misma re-enhebrada (vista v_corte_bobina_sensor); en vivo suma desde el último minuto con film.
@@ -9433,9 +9434,13 @@ let _planDiaCache=null;
 function _planTipoGuardado(){if(!cfg.plan_semana_tipo)return null;try{const o=JSON.parse(cfg.plan_semana_tipo);return o&&typeof o==='object'?o:null;}catch(e){return null;}}
 function _planRecActivos(ti){
   if(ti==='corte'){try{return _planEmpleadosCorte().map(id=>'p:'+id);}catch(e){return [];}}
-  const d0=new Date(localDate()+'T00:00:00');d0.setDate(d0.getDate()-28);const f0=localDate(d0);
-  const act=new Set((C.bobinas_prod||[]).filter(b=>!b.anulada&&String(b.fecha_produccion||'')>=f0).map(b=>'e:'+b.extrusora_id));
-  return act.size?[...act]:(C.extrusoras||[]).map(e=>'e:'+e.id);
+  // 16i: se calcula una vez por carga de datos y día (antes recorría las 9.600 bobinas en cada día de cada cálculo de horas)
+  const B=C.bobinas_prod||[],hoyS=localDate(),M=_planRecActivos._m;
+  if(M&&M.ref===B&&M.n===B.length&&M.hoy===hoyS&&M.ext===C.extrusoras)return M.v.slice();
+  const d0=new Date(hoyS+'T00:00:00');d0.setDate(d0.getDate()-28);const f0=localDate(d0);
+  const act=new Set(B.filter(b=>!b.anulada&&String(b.fecha_produccion||'')>=f0).map(b=>'e:'+b.extrusora_id));
+  const v=act.size?[...act]:(C.extrusoras||[]).map(e=>'e:'+e.id);
+  _planRecActivos._m={ref:B,n:B.length,hoy:hoyS,ext:C.extrusoras,v};return v.slice();
 }
 function _planIdx(){
   if(_planDiaCache&&_planDiaCache.ref===C.plan_rec)return _planDiaCache.idx;
@@ -56868,6 +56873,20 @@ function _planBtnsImprimir(tipo,id){
 //    (o a ahora). Horas laborales (sin noches ni días sin jornada).
 function _durTxt(h){if(h==null||!isFinite(h))return '—';const m=Math.round(h*60);if(m<60)return m+' min';const hh=Math.floor(m/60),mm=m%60;return hh+' h'+(mm?' '+String(mm).padStart(2,'0'):'');}
 function _durTsBob(b){const hr=String(b.hora_produccion||'00:00');return new Date(String(b.fecha_produccion).slice(0,10)+'T'+(hr.length<=5?hr+':00':hr)).getTime();}
+// 16i: índice de bobinas para _ordDuracion. Antes, por CADA orden se recorrían y ordenaban todas las bobinas producidas
+// (9.600) y por cada máquina otra vez todas: la lista de órdenes congelaba la página 3 s en una PC rápida (en la de la
+// oficina, más: «la página no responde»). Se arma una vez por carga de datos; el resultado es el mismo.
+let _DUR_IDX={ref:null,n:-1,orden:null,maq:null};
+function _durIdx(){
+  const B=C.bobinas_prod||[];
+  if(_DUR_IDX.ref===B&&_DUR_IDX.n===B.length)return _DUR_IDX;
+  const orden=new Map(),maq=new Map();
+  B.forEach(b=>{if(b.anulada||!b.fecha_produccion)return;const t=_durTsBob(b);
+    if(!orden.has(b.orden_id))orden.set(b.orden_id,[]);orden.get(b.orden_id).push({b,t});
+    if(isFinite(t)){if(!maq.has(b.extrusora_id))maq.set(b.extrusora_id,[]);maq.get(b.extrusora_id).push({t,o:b.orden_id});}});
+  maq.forEach(l=>l.sort((a,b)=>a.t-b.t));
+  _DUR_IDX={ref:B,n:B.length,orden,maq};return _DUR_IDX;
+}
 function _ordDuracion(tipo,o,sched){
   if(!o)return null;
   const out={estHs:null,fuente:'ficha',ini:null,fin:null,faltaHs:null,realIni:null,realFin:null,realHs:null,sigue:false};
@@ -56878,7 +56897,8 @@ function _ordDuracion(tipo,o,sched){
     const medida=typeof _capOn==='function'&&_capOn()&&CAP.listo;
     let cap=0;(o.orden_extrusoras||[]).forEach(x=>{const k=(medida?_capKgH(x.extrusora_id,o.bobina_id):null);if(k){cap+=k;out.fuente='medida';}else cap+=parseFloat(x.extrusoras?.kg_por_hora)||0;});
     out.estHs=cap>0&&o.kg_totales?o.kg_totales/cap:null;
-    const bs=(C.bobinas_prod||[]).filter(b=>b.orden_id===o.id&&!b.anulada&&b.fecha_produccion).map(_durTsBob).filter(isFinite).sort((a,b)=>a-b);
+    const IX=_durIdx(),misIx=IX.orden.get(o.id)||[];
+    const bs=misIx.map(x=>x.t).filter(isFinite).sort((a,b)=>a-b);
     if(bs.length){
       const gaps=[];for(let i=1;i<bs.length;i++){const g=bs[i]-bs[i-1];if(g>0&&g<4*3600000)gaps.push(g);}
       gaps.sort((a,b)=>a-b);const gap=gaps.length?gaps[Math.floor(gaps.length/2)]:30*60000;
@@ -56888,11 +56908,11 @@ function _ordDuracion(tipo,o,sched){
       // tiempo de MÁQUINA de esta OE: cada bobina suma el intervalo desde la bobina anterior de SU extrusora
       // (de cualquier orden), tope 2 h; así no cuenta lo que la máquina hizo con otras órdenes en el medio.
       // Varias máquinas: horas-máquina ÷ máquinas (comparable con la estimada, que suma sus kg/h).
-      const mias=(C.bobinas_prod||[]).filter(b=>b.orden_id===o.id&&!b.anulada&&b.fecha_produccion);
+      const mias=misIx.map(x=>x.b);
       const maqs=[...new Set(mias.map(b=>b.extrusora_id))];
       let hm=0;
       maqs.forEach(mq=>{
-        const todas=(C.bobinas_prod||[]).filter(b=>b.extrusora_id===mq&&!b.anulada&&b.fecha_produccion).map(b=>({t:_durTsBob(b),mia:b.orden_id===o.id})).filter(x=>isFinite(x.t)).sort((a,b)=>a.t-b.t);
+        const todas=(IX.maq.get(mq)||[]).map(x=>({t:x.t,mia:x.o===o.id}));
         todas.forEach((x,i)=>{if(!x.mia)return;const prev=i>0?todas[i-1].t:null;hm+=prev!=null?Math.min(x.t-prev,2*3600000,gap*3):Math.min(gap,2*3600000);});
       });
       if(out.sigue&&bs.length){const ult=bs[bs.length-1];const dt=Math.min(ahora-ult,2*3600000);if(dt>0)hm+=dt*Math.max(1,maqs.length);}
