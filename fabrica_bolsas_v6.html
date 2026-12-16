@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-11d</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8299,7 +8299,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-11d';   // 11d: 📥 recepción de MP sin orden de compra: toma el último $/kg pagado (de ese proveedor, si no de cualquiera) leído de la base; nunca entra a $0 (bug null>=0).
+const APP_BUILD='2026-12-16a';   // 11d: 📥 recepción de MP sin orden de compra: toma el último $/kg pagado (de ese proveedor, si no de cualquiera) leído de la base; nunca entra a $0 (bug null>=0).
 // prev:   // 11c: 📦 ficha Entregas (G1) · OEE: operario en cada parada y filtro «solo sin motivo»   // 11b: pistas — ⛔ rojo + pitido si una pista corta >150 bolsas (o 15 %) más que su bobina (falta escanear la que pusieron); «se terminó/se rompió» con >150 m de resto obliga a PESAR el resto y lo anota en la OC y en la bobina.
 // (anterior) 11a:   // 11a: paradas — al alargar una fila hasta el fin real, no pasar el comienzo de la siguiente de la misma máquina (no más paradas encimadas).
 // antes 10k:   // 10k: ficha Producción — 🔧 máquina por máquina (kilos, kg/día, horas paradas por causa, pinchaduras cada 1.000 kg; cortadoras con sus causas) · Rutina de planificación: en vivo cada día y fichas cada lunes.
@@ -66631,6 +66631,11 @@ async function _pmpCargar(forzar){
     try{await Promise.all([typeof _oeeCargar==='function'?_oeeCargar():null,typeof _oeeCorteCargar==='function'?_oeeCorteCargar():null]);}catch(e){}
     const _bAll=(r.data||[]).filter(b=>!b.anulada&&parseFloat(b.kg_reales)>0).map(b=>({bob:b.bobina_tipo_id,ext:b.extrusora_id,kg:parseFloat(b.kg_reales),f:String(b.fecha_produccion||'').slice(0,10)}));const _d28=localDate(d0);
     PMP.d={t28:d0.getTime(),bob:_bAll.filter(b=>b.f>=_d28),bobAll:_bAll};PMP.key=key;
+    // 16a: LO YA HECHO ESTA SEMANA (German: «me dice que puedo hacer 3 t, pero a partir de hoy, ¿y lo que ya hice?»).
+    // Cortado = kg de las bobinas cargadas a las cortadoras desde el lunes (cada bobina una vez). Si falla, el plan sale igual.
+    try{const lun=lunesDeHoy();const rc=await sb.from('orden_corte_bobinas').select('bobina_producida_id,bobinas_producidas(kg_reales)').gte('fecha_asignacion',lun.toISOString());
+      const vis=new Set();let kgC=0;((rc&&!rc.error&&rc.data)||[]).forEach(x=>{if(vis.has(x.bobina_producida_id))return;vis.add(x.bobina_producida_id);kgC+=parseFloat(x.bobinas_producidas&&x.bobinas_producidas.kg_reales)||0;});
+      PMP.d.hecho={cor:kgC,nBob:vis.size,lun:localDate(lun)};}catch(e){PMP.d.hecho=null;}
   }catch(e){PMP.err=e.message||String(e);}
   finally{PMP.cargando=false;}
   if(document.getElementById('page-plan-medio')?.classList.contains('active'))renderPlanMedio();
@@ -67762,6 +67767,14 @@ function _pmpExplicaSemana(b,wIni,base){
   if(base&&Math.abs(b.cortado-base.cortado)>50)s+=' <span style="color:#1d4ed8">Con el plan se entregan '+t(b.cortado)+'; sin el plan serían '+t(base.cortado)+'.</span>';
   return {tit,txt:s};
 }
+// 16a: lo hecho en la semana en curso: cortado (bobinas cargadas al corte), extruido y entregado (remitos), desde el lunes.
+function _pmpHecho(){
+  const D=PMP.d;if(!D)return null;const lunS=localDate(lunesDeHoy()),hoyS=localDate();
+  const ext=(D.bobAll||[]).reduce((a,b)=>a+(b.f>=lunS&&b.f<=hoyS?b.kg:0),0);
+  let ent=0;(C.remitos||[]).forEach(r=>{if(r.estado==='anulado'||!r.fecha)return;const f=String(r.fecha).slice(0,10);if(f<lunS||f>hoyS)return;
+    (r.remito_lineas||[]).forEach(l=>{const prod=l.productos||(C.productos||[]).find(p=>p.id===l.producto_id);ent+=parseFloat(l.kg_reales)>0?parseFloat(l.kg_reales):(parseFloat(l.cantidad_paquetes)||0)*_pmpKgPaq(prod);});});
+  const h=D.hecho;return {cor:h?h.cor:null,nBob:h?h.nBob:0,ext,ent,lun:lunS};
+}
 function _pmpChart(B,Bb,wip0){
   // 15g: German — «el porcentaje ¿es corte o extrusión? no está claro; debería verse lo que puedo cortar y lo que puedo
   // extruir, con plan o sin plan». Tres barras por semana, con su número: lo que HAY QUE HACER, lo que PUEDO EXTRUIR
@@ -67769,20 +67782,24 @@ function _pmpChart(B,Bb,wip0){
   // Debajo de cada semana: cuánto se entrega y qué frena. Sin porcentajes.
   const W=1000,H=374,pl=54,pr=14,pt=26,pb=88;const n=B.length;const t=v=>(v/1000).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
   const wIni=i=>i===0?(wip0||0):B[i-1].wip;const bE=i=>Bb?Math.min(B[i].capE,Bb[i].capE):B[i].capE,bC=i=>Bb?Math.min(B[i].capC,Bb[i].capC):B[i].capC;
-  const mx=Math.max(1,...B.map((b,i)=>Math.max(b.aCortar,b.capC,b.capE+wIni(i))))*1.1;const gw=(W-pl-pr)/n,bw=Math.min(30,gw*0.24),gap=4;
+  // 16a: lo ya hecho desde el lunes va abajo, en oscuro: en la 1ª barra lo ENTREGADO (la demanda pendiente ya lo descuenta:
+  // se mide contra remitos) y en la 3ª lo CORTADO. La 2ª no se apila: las bobinas extruidas esta semana ya están en el stock rayado.
+  const HH=_pmpHecho();const hC=HH&&HH.cor>0?HH.cor:0,hEn=HH&&HH.ent>0?HH.ent:0;
+  const mx=Math.max(1,...B.map((b,i)=>Math.max(b.aCortar+(i===0?hEn:0),b.capC+(i===0?hC:0),b.capE+wIni(i))))*1.1;const gw=(W-pl-pr)/n,bw=Math.min(30,gw*0.24),gap=4;
   const Y=v=>pt+(mx-v)*(H-pt-pb)/mx;let g='';for(let k=0;k<=4;k++){const v=mx*k/4;g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#eef0f3"/><text x="'+(pl-8)+'" y="'+(Y(v)+3.5).toFixed(1)+'" font-size="10.5" fill="#8a909c" text-anchor="end">'+t(v)+' t</text>';}
   const seg=(x,y0,v,col,tit,extra)=>v<=0.5?'':'<rect x="'+x.toFixed(1)+'" y="'+Y(y0+v).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(0,Y(y0)-Y(y0+v)-2).toFixed(1)+'" rx="3" fill="'+col+'"'+(extra||'')+'><title>'+tit+': '+t(v)+' t</title></rect>';
   const num=(x,v,col)=>v<=0.5?'':'<text x="'+(x+bw/2).toFixed(1)+'" y="'+(Y(v)-5).toFixed(1)+'" font-size="10.5" font-weight="600" fill="'+col+'" text-anchor="middle">'+t(v)+'</text>';
   let bars='<defs><pattern id="pmp-hat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#d9f2e3"/><line x1="0" y1="0" x2="0" y2="6" stroke="#1baf5b" stroke-width="2"/></pattern></defs>';
   B.forEach((b,i)=>{const x0=pl+i*gw+(gw-3*bw-2*gap)/2,x1=x0+bw+gap,x2=x1+bw+gap;const lbl=i===0?'Esta semana':'Semana del '+String(b.ini.getDate()).padStart(2,'0')+'/'+String(b.ini.getMonth()+1).padStart(2,'0');const w0=wIni(i),e0=bE(i),c0=bC(i);
     if(i%2===1)bars+='<rect x="'+(pl+i*gw).toFixed(1)+'" y="'+pt+'" width="'+gw.toFixed(1)+'" height="'+(H-pt-pb)+'" fill="#fafbfc"/>';
-    bars+=seg(x0,0,b.arr,'#eb6834',lbl+' · arrastre de semanas anteriores')+seg(x0,b.arr,b.firme,'#2a78d6',lbl+' · pedidos firmes')+seg(x0,b.arr+b.firme,b.pron,'#a9c9ee',lbl+' · pronóstico')+num(x0,b.aCortar,'#0f1115')
+    const h0=i===0?hC:0,e0h=i===0?hEn:0;
+    bars+=seg(x0,0,e0h,'#1e293b',lbl+' · ya entregado desde el lunes')+seg(x0,e0h,b.arr,'#eb6834',lbl+' · arrastre de semanas anteriores')+seg(x0,e0h+b.arr,b.firme,'#2a78d6',lbl+' · pedidos firmes')+seg(x0,e0h+b.arr+b.firme,b.pron,'#a9c9ee',lbl+' · pronóstico')+num(x0,e0h+b.aCortar,'#0f1115')
       +seg(x1,0,w0,'url(#pmp-hat)',lbl+' · bobinas en stock al empezar la semana')+seg(x1,w0,e0,'#1baf5b',lbl+' · puedo extruir')+seg(x1,w0+e0,b.capE-e0,'#8fd9ae',lbl+' · extrusión que agrega el plan')+num(x1,w0+b.capE,'#15803d')
-      +seg(x2,0,c0,'#5b606b',lbl+' · puedo cortar')+seg(x2,c0,b.capC-c0,'#b3b8c2',lbl+' · corte que agrega el plan')+num(x2,b.capC,'#3b3f48');
+      +seg(x2,0,h0,'#1e293b',lbl+' · ya cortado desde el lunes')+seg(x2,h0,c0,'#5b606b',lbl+' · puedo cortar desde hoy')+seg(x2,h0+c0,b.capC-c0,'#b3b8c2',lbl+' · corte que agrega el plan')+num(x2,h0+b.capC,'#3b3f48');
     const fre=b.fr<=0.02&&b.capC<50?['sin horas','#94a3b8']:!b.cuello?['se hace todo','#15803d']:b.cuello==='corte'?['frena el corte','#b91c1c']:b.cuello==='ambos'?['frenan los dos','#b91c1c']:['frena extrusión','#b91c1c'];
     const xc=(pl+i*gw+gw/2).toFixed(1);
     bars+='<text x="'+xc+'" y="'+(H-pb+16)+'" font-size="11.5" font-weight="600" fill="#0f1115" text-anchor="middle">'+(i===0?'esta semana':String(b.ini.getDate()).padStart(2,'0')+'/'+String(b.ini.getMonth()+1).padStart(2,'0'))+'</text>'
-      +'<text x="'+xc+'" y="'+(H-pb+31)+'" font-size="10.5" fill="#5b606b" text-anchor="middle">se entrega '+t(b.cortado)+' t</text>'
+      +'<text x="'+xc+'" y="'+(H-pb+31)+'" font-size="10.5" fill="#5b606b" text-anchor="middle">se entrega '+t(b.cortado+(i===0?hEn:0))+' t</text>'
       +'<text x="'+xc+'" y="'+(H-pb+45)+'" font-size="10.5" font-weight="600" fill="'+fre[1]+'" text-anchor="middle">'+fre[0]+'</text>'
       +(b.bkl>50?'<text x="'+xc+'" y="'+(H-pb+59)+'" font-size="10.5" fill="#b45309" text-anchor="middle">queda '+t(b.bkl)+' t</text>':'')
       +(b.mpFalta&&b.mpFalta.length?'<text x="'+xc+'" y="'+(H-pb+73)+'" font-size="10.5" font-weight="600" fill="#7c2d12" text-anchor="middle">⚠ falta material<title>'+b.mpFalta.map(m=>m.nom+': '+Math.round(m.kg)+' kg').join(' · ')+'</title></text>':'');});
@@ -67790,7 +67807,7 @@ function _pmpChart(B,Bb,wip0){
   return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="Por semana: lo que hay que hacer, lo que se puede extruir y lo que se puede cortar">'+g+bars+'</svg>'
     +'<div style="display:flex;gap:10px 22px;flex-wrap:wrap;font-size:12px;margin-top:6px" class="dk-mut"><span><b style="color:#0f1115">1ª barra · hay que hacer:</b></span>'+sw('#eb6834','arrastre')+sw('#2a78d6','pedidos firmes')+sw('#a9c9ee',(PMP.ult&&PMP.ult.conMeta?'falta vender para la meta':'pronóstico'))
     +'<span><b style="color:#0f1115">2ª · puedo extruir:</b></span>'+sw('#d9f2e3','bobinas en stock',';border:1px solid #1baf5b')+sw('#1baf5b','extrusión')
-    +'<span><b style="color:#0f1115">3ª · puedo cortar:</b></span>'+sw('#5b606b','corte')+(Bb?'<span><b style="color:#0f1115">tono claro arriba:</b> lo que agrega el plan</span>':'')+'</div>'
+    +'<span><b style="color:#0f1115">3ª · puedo cortar:</b></span>'+sw('#5b606b','corte')+(hC||hEn?'<span><b style="color:#0f1115">esta semana, abajo:</b></span>'+sw('#1e293b','ya hecho desde el lunes (1ª entregado · 3ª cortado)'):'')+(Bb?'<span><b style="color:#0f1115">tono claro arriba:</b> lo que agrega el plan</span>':'')+'</div>'
     +'<div class="dk-mut" style="font-size:12px;margin-top:6px;line-height:1.5">Se entrega lo que alcance en las tres: no más de lo que hay que hacer, ni de lo que se puede cortar, ni de las bobinas que hay (stock + lo extruido). La barra más baja de las tres es la que frena esa semana. Las barras suponen que la materia prima está: donde dice <b>⚠ falta material</b>, el stock más lo que llega por orden de compra no alcanza para extruir esa semana.</div>';
 }
 function renderPlanMedio(){
@@ -67841,7 +67858,9 @@ function renderPlanMedio(){
     +'<div><b>4. Lo que no se hace no se pierde: se arrastra.</b> Aparece en naranja en la semana siguiente. Si el arrastre crece de semana en semana, falta capacidad; si baja, se está recuperando.</div>'
     +'<div><b>5. «Frenan los dos»</b> = el corte al tope y sin bobinas de más. Ahí hay que sumar en los dos sectores a la vez.</div>'
     +'<div><b>6. Tono claro</b> = lo que agrega el plan de acción. Si agregás corte y la barra de extrusión queda más baja, el freno se muda ahí.</div></div>'
-    +'<table class="cen-m"><tbody>'+B.map((b,i)=>{const x=_pmpExplicaSemana(b,i===0?R.wip0:B[i-1].wip,Rb_?Rb_.B[i]:null);const col=x.tit==='se hace todo'?'#15803d':x.tit==='sin horas'?'#94a3b8':'#b91c1c';
+    +'<table class="cen-m"><tbody>'+B.map((b,i)=>{const x=_pmpExplicaSemana(b,i===0?R.wip0:B[i-1].wip,Rb_?Rb_.B[i]:null);
+      if(i===0){const H=_pmpHecho(),tt=v=>(v/1000).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';   // 16a
+        if(H)x.txt='<b>Hecho desde el lunes:</b> '+(H.cor!=null?'cortado ≈ <b>'+tt(H.cor)+'</b> ('+H.nBob+' bobinas cargadas a las cortadoras), ':'')+'extruido <b>'+tt(H.ext)+'</b>, entregado <b>'+tt(H.ent)+'</b>. <b>De acá en adelante, lo que falta desde hoy:</b> '+x.txt;}const col=x.tit==='se hace todo'?'#15803d':x.tit==='sin horas'?'#94a3b8':'#b91c1c';
       return '<tr><td class="l" style="white-space:nowrap;vertical-align:top;padding:8px 9px"><b>'+(i===0?'Esta semana':String(b.ini.getDate()).padStart(2,'0')+'/'+String(b.ini.getMonth()+1).padStart(2,'0'))+'</b><div style="font-size:11.5px;font-weight:600;color:'+col+'">'+x.tit+'</div></td><td class="l" style="white-space:normal;font-size:12.5px;line-height:1.55;padding:8px 9px">'+x.txt+'</td></tr>';}).join('')+'</tbody></table></details></div>';
   // 14d: plan de acción (reemplaza a las palancas sueltas)
   try{h+=_pmpAccionCard(R);}catch(e){console.warn('pmp acciones',e);h+='<div class="alert-err">No se pudo armar el plan de acción: '+escapeHtml(e.message||String(e))+'</div>';}
