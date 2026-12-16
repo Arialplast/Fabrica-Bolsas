@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16g</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16h</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8323,7 +8323,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-16g';   // 16g: Velocidades reales · corte: pistas por cortadora y KG CORTADOS por día (golpes con film × peso real por bolsa); las funciones vel_corte_* leen el resumen diario (corte_vel_dia).
+const APP_BUILD='2026-12-16h';   // 16h: Velocidades reales · CORTE · PRODUCCIÓN POR DÍA: kg o bolsas por cortadora y total (barras apiladas), % de uso (h cortando ÷ h de turno del Plan de recursos) y tabla día por día con g/bolsa; el ritmo y las pistas pasan a un bloque aparte.
+// antes 16g:   // 16g: Velocidades reales · corte: pistas por cortadora y KG CORTADOS por día (golpes con film × peso real por bolsa); las funciones vel_corte_* leen el resumen diario (corte_vel_dia).
 // antes 16f:   // 16f: consultas a la base con turno (máx. 6 juntas) y reintento si el servidor corta por tiempo; aviso si igual falta algo
 // antes '2026-12-16e';   // 16e: panel abre solo «¿en qué pista la pusiste?» si una bobina escaneada lleva > 5 min sin pista (y la repregunta cada 2 min); la vista del sensor toma el inicio real por la cortina cuando la pista se eligió tarde. Antes 16d: bolsas por bobina del sensor = sólo minutos con film de su pista; se corta en la quietud ≥2 min (cortina caída), sigue si es la misma re-enhebrada (vista v_corte_bobina_sensor); en vivo suma desde el último minuto con film.
 // antes 16c:   // 16c: Plan de 8 semanas — arriba lo comprometido (propuestas aparte; aprobar las compromete), cortado = bobinas cargadas, semana en curso hecho+falta, semana sin plan no aplica, aviso de plan viejo
@@ -78903,7 +78904,7 @@ function _planPintar(){
 //    Σ golpes × pistas cuya cortina se movió en el minuto, y pistas que golpearon sin film.
 //    Lo resume la base (funciones de solo lectura vel_corte_*, sql/2026-11-03_velocidades_corte.sql).
 // Pantalla de solo lectura: no graba nada.
-const VEL={dias:28,ext:null,datos:null,cargando:false,err:null};
+const VEL={dias:28,ext:null,datos:null,cargando:false,err:null,corteVer:'kg'};
 const VEL_MIN_N=5;
 const VEL_TOL_GM=0.05;   // 02o: «en peso» = g/m real dentro de ±5 % de la ficha (el mismo umbral de liviana/pesada de Extrusión en vivo)
 // 02o: velocidad de línea aconsejada para una máquina y una bobina (null si no hay 3 bobinas en peso)
@@ -78938,12 +78939,13 @@ async function _velCargar(){
   const grupos=await _plcGrupos();
   const cfgP=await _plcCfg();
   const gIds=grupos.map(g=>g.grupo);
-  const [rc,rb,rcd,rpd,rpv]=await Promise.all([
+  const [rc,rb,rcd,rpd,rpv,rpl]=await Promise.all([
     _traerQ(()=>sb.from('plc_cierres').select('id,grupo,n_cierre,cerrado_en,odo_bruto,film_cierre,prod_cierre,seg_prod,descartado').in('grupo',gIds.length?gIds:[-1]).gte('cerrado_en',desdeC).order('grupo').order('n_cierre')),
     _traerQ(()=>sb.from('bobinas_producidas').select('id,numero_bobina,extrusora_id,bobina_tipo_id,kg_reales,tara_tubo_kg,peso_origen,plc_cierre_id,anulada,fecha_produccion,orden_id').not('plc_cierre_id','is',null).gte('fecha_produccion',localDate(new Date(desdeMs-86400000))).order('id')),
     sb.rpc('vel_corte_dias',{p_desde:desde}),
     sb.rpc('vel_corte_pistas_dias',{p_desde:desde}),
-    sb.rpc('vel_corte_pistas_vacias',{p_desde:new Date(Date.now()-Math.min(dias,7)*86400000).toISOString()})
+    sb.rpc('vel_corte_pistas_vacias',{p_desde:new Date(Date.now()-Math.min(dias,7)*86400000).toISOString()}),
+    Promise.resolve(sb.from('plan_recursos').select('fecha,recurso,turno,nota').gte('fecha',localDate(new Date(desdeMs-40*86400000)))).catch(e=>({error:e}))   // 16h: turnos de las cortadoras (uso)
   ]);
   if(rc.error)throw rc.error;
   if(rb.error)throw rb.error;
@@ -79026,6 +79028,9 @@ async function _velCargar(){
   if(rcd.error){corte.err=rcd.error.message||String(rcd.error);}else corte.dias=rcd.data||[];
   if(!rpd.error)corte.pistas=rpd.data||[];
   if(!rpv.error)corte.vacias=rpv.data||[];
+  // 16h: horas de turno de cada cortadora por día (Plan de recursos) → % de uso
+  corte.turnos=_velTurnosCorte(localDate(new Date(desdeMs)),localDate(),rpl&&!rpl.error?rpl.data:[]);
+  if(!rpd.error&&rpd.data&&rpd.data.length===0)corte.pistas=[];
   return{maqs,corte,desdeMs,ts:Date.now()};
 }
 
@@ -79173,31 +79178,119 @@ function _velPistasMaq(P){
     return{maq:m,desde:F.map(r=>r.dia).sort()[0],g:num('golpes'),b:num('bolsas'),mins:num('minutos'),kg:conKg?num('kg'):null,gp:[1,2,3,4].map(k=>num('g'+k))};});
 }
 function _velMaqNom(id){const m=(typeof C!=='undefined'&&C.maq_corte||[]).find(x=>x.id===id);return m&&m.nombre?m.nombre:'Cortadora '+id;}
+// ===== 16h ✂ CORTE · PRODUCCIÓN POR DÍA (German 16/12: «quisiera ver corte × día en bolsas y kg, por máquina y
+// totales, para ver la evolución, cruzado con el % de uso de la máquina») =====
+// Uso = horas cortando (minutos con golpes del PLC) ÷ horas de turno de esa cortadora según el 🗓 Plan de recursos
+// (la misma regla del plan: la cortadora nº k trabaja las horas con k o más personas de corte en turno; días vividos
+// = fichajes). Hoy: el turno sólo hasta ahora.
+function _velTurnosCorte(desdeFs,hastaFs,filasPlan){
+  try{
+    const cortes=_planRecursos().filter(r=>r.a==='c');if(!cortes.length)return null;
+    const corteIdx={};cortes.forEach((r,i)=>corteIdx[r.k]=i+1);
+    const filas={};_planNorm(filasPlan||[]).forEach(f=>{filas[f.recurso+'|'+String(f.fecha)]=f;});
+    const d0=new Date(desdeFs+'T00:00:00');d0.setDate(d0.getDate()-1);
+    const ctx={hoy:localDate(),filas,corteIdx,iv:_planPresencias(localDate(d0),hastaFs)};
+    const out={};const ahoraH=(Date.now()-new Date(localDate()+'T00:00:00').getTime())/3600000;
+    for(let dt=new Date(desdeFs+'T00:00:00');localDate(dt)<=hastaFs;dt.setDate(dt.getDate()+1)){
+      const fs=localDate(dt),dia={fs,d:dt.getDate(),dow:dt.getDay()};
+      cortes.forEach(r=>{let tr=_planResolver(r,dia,ctx).tr||[];
+        if(fs===ctx.hoy)tr=tr.map(t=>[t[0],Math.min(t[1],ahoraH)]).filter(t=>t[1]>t[0]);
+        out[r.id+'|'+fs]=_planHoras(tr);});
+    }
+    return out;
+  }catch(e){console.warn('turnos de corte',e);return null;}
+}
+// pura: filas por día (todas las cortadoras con sensor) + totales. P = vel_corte_pistas_dias, T = {maq|fs: h de turno}
+function _velCorteDias(P,T){
+  const ms=[...new Set((P||[]).map(r=>r.maquina))].sort((a,b)=>a-b);
+  const dias=[...new Set((P||[]).map(r=>r.dia))].sort();
+  const cel=(m,d)=>{const r=(P||[]).find(x=>x.dia===d&&x.maquina===m);
+    const hc=r?(+r.minutos||0)/60:0,ht=T?(T[m+'|'+d]??null):null;
+    return{kg:r&&r.kg!=null?+r.kg:null,b:r?(+r.bolsas||0):0,hc,ht,uso:ht>0?hc/ht:null,golpes:r?(+r.golpes||0):0};};
+  const suma=cs=>{const kgs=cs.filter(c=>c.kg!=null);const hc=cs.reduce((a,c)=>a+c.hc,0);const conT=cs.filter(c=>c.ht!=null);const ht=conT.reduce((a,c)=>a+c.ht,0);
+    return{kg:kgs.length?kgs.reduce((a,c)=>a+c.kg,0):null,b:cs.reduce((a,c)=>a+c.b,0),hc,ht:conT.length?ht:null,uso:conT.length&&ht>0?conT.reduce((a,c)=>a+c.hc,0)/ht:null,golpes:cs.reduce((a,c)=>a+c.golpes,0)};};
+  const filas=dias.map(d=>{const por={};ms.forEach(m=>{por[m]=cel(m,d);});return Object.assign({dia:d,por},suma(ms.map(m=>por[m])));});
+  const totMaq={};ms.forEach(m=>{totMaq[m]=suma(filas.map(f=>f.por[m]));});
+  return{ms,filas,totMaq,tot:suma(ms.map(m=>totMaq[m]))};
+}
+function _velUsoCls(u){return u==null?'':u<0.5?' style="color:#b91c1c;font-weight:700"':u<0.7?' style="color:#b45309;font-weight:600"':'';}
+function velCorteVer(v){VEL.corteVer=v;_velPintar();}
 function _velCorte(D,corteMaq){
-  const c=D.corte;
-  let h='<div class="card dk-card vel-c"><div class="vel-ct">Corte · golpes por minuto en marcha</div>';
-  if(c.err){return h+'<div class="dk-note">No se pudo leer el resumen de corte: '+escapeHtml(c.err)+' (¿falta correr sql/2026-11-03_velocidades_corte.sql?)</div></div>';}
-  if(!corteMaq.length)return h+'<div class="dv-ok">Sin golpes en la ventana.</div></div>';
+  const c=D.corte;const P=c.pistas||[];
+  const ver=VEL.corteVer==='bolsas'?'bolsas':'kg';
+  const F=_velCorteDias(P,c.turnos||null);
+  const cols=['#2f5bea','#93a8f4','#6d4ad8'];
+  const nom=m=>_velMaqNom(m);
+  const val=x=>ver==='kg'?x.kg:x.b;
+  const fmtV=x=>{const v=val(x);return v==null?'—':_velF(v);};
+  const uso=u=>u==null?'—':_velF(u*100)+' %';
+  let h='<div class="card dk-card vel-c"><div class="vel-ct">Corte · producción por día'
+    +'<div class="dk-chips" style="margin-left:auto"><button type="button" class="dk-chip'+(ver==='kg'?' on':'')+'" onclick="velCorteVer(\'kg\')">Kg</button><button type="button" class="dk-chip'+(ver==='bolsas'?' on':'')+'" onclick="velCorteVer(\'bolsas\')">Bolsas</button></div></div>';
+  if(c.err&&!P.length)return h+'<div class="dk-note">No se pudo leer el resumen de corte: '+escapeHtml(c.err)+'</div></div>';
+  if(!F.filas.length)return h+'<div class="dv-ok">Sin cortes medidos en la ventana.</div></div>';
+  // KPIs: una por cortadora + total
+  const kpi=(t,x,col)=>'<div class="vel-mini"><div class="dk-kl">'+(col?'<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:'+col+';margin-right:6px"></i>':'')+escapeHtml(t)+'</div>'
+    +'<div class="dv-big">'+fmtV(x)+' <span class="vel-u">'+(ver==='kg'?'kg':'bolsas')+'</span></div>'
+    +'<div class="dk-sub">'+(ver==='kg'?_velF(x.b)+' bolsas':(x.kg!=null?_velF(x.kg)+' kg':'—'))+' · '+_velF(x.hc,1)+' h cortando'+(x.ht!=null?' de '+_velF(x.ht,1)+' h de turno':'')+'</div>'
+    +'<div class="dk-sub">Uso <b'+_velUsoCls(x.uso)+'>'+uso(x.uso)+'</b>'+(x.kg!=null&&x.hc>0?' · '+_velF(x.kg/x.hc,1)+' kg/h en marcha':'')+(x.hc>0?' · '+_velF(x.b/x.hc)+' bolsas/h':'')+'</div></div>';
+  h+='<div style="display:grid;grid-template-columns:repeat('+(F.ms.length+1)+',minmax(0,1fr));gap:14px">'
+    +F.ms.map((m,j)=>kpi(nom(m),F.totMaq[m],cols[j%3])).join('')+kpi('Total cortadoras',F.tot,null)+'</div>';
+  // Gráfico: barras apiladas por cortadora + línea de uso total (eje derecho)
+  const dias=F.filas.map(f=>f.dia);
+  const W=1080,H=250,L=56,R=48,T=18,B=32,gw=(W-L-R)/Math.max(1,dias.length);
+  const tops=F.filas.map(f=>F.ms.reduce((a,m)=>a+(val(f.por[m])||0),0));
+  const yMax=Math.max(1,...tops)*1.12;
+  const step=(()=>{const r=yMax/5,p=Math.pow(10,Math.floor(Math.log10(r))),q=r/p;return (q<=1?1:q<=2?2:q<=5?5:10)*p;})();
+  const Y=v=>T+(H-T-B)*(1-v/yMax),YU=u=>T+(H-T-B)*(1-Math.min(u,1.2)/1.2);
+  let sv='<svg viewBox="0 0 '+W+' '+H+'" class="vel-svg" role="img" aria-label="Corte por día">';
+  for(let v=0;v<=yMax;v+=step)sv+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v).toFixed(1)+'" y2="'+Y(v).toFixed(1)+'" stroke="#eef0f3"/><text x="'+(L-6)+'" y="'+(Y(v)+4).toFixed(1)+'" text-anchor="end" class="vel-ax">'+_velF(v)+'</text>';
+  [0,0.5,1].forEach(u=>{sv+='<text x="'+(W-R+6)+'" y="'+(YU(u)+4).toFixed(1)+'" class="vel-ax">'+(u*100)+'%</text>';});
+  sv+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+YU(1).toFixed(1)+'" y2="'+YU(1).toFixed(1)+'" stroke="#cbd5e1" stroke-dasharray="3 4"/>';
+  const bw=Math.min(34,gw*0.62);const pts=[];
+  F.filas.forEach((f,i)=>{let acc=0;const x0=L+gw*i+gw/2-bw/2;
+    F.ms.forEach((m,j)=>{const v=val(f.por[m])||0;if(v<=0)return;const y1=Y(acc+v),y0=Y(acc);
+      sv+='<rect x="'+x0.toFixed(1)+'" y="'+y1.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+(y0-y1).toFixed(1)+'" fill="'+cols[j%3]+'"><title>'+escapeHtml(nom(m)+' · '+_dkFecha(f.dia)+'\n'+fmtV(f.por[m])+(ver==='kg'?' kg':' bolsas')+' · uso '+uso(f.por[m].uso)+' ('+_velF(f.por[m].hc,1)+' de '+(f.por[m].ht!=null?_velF(f.por[m].ht,1):'—')+' h)')+'</title></rect>';acc+=v;});
+    if(f.uso!=null)pts.push([L+gw*i+gw/2,YU(f.uso),f]);
+    if(dias.length<=31&&(i%Math.ceil(dias.length/16)===0))sv+='<text x="'+(L+gw*i+gw/2).toFixed(1)+'" y="'+(H-10)+'" text-anchor="middle" class="vel-ax">'+String(f.dia).slice(8,10)+'/'+String(f.dia).slice(5,7)+'</text>';});
+  if(pts.length>1)sv+='<polyline fill="none" stroke="#0f172a" stroke-width="1.6" points="'+pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')+'"/>';
+  pts.forEach(p=>{sv+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3.5" fill="'+(p[2].uso<0.5?'#b91c1c':'#0f172a')+'"><title>'+escapeHtml(_dkFecha(p[2].dia)+' · uso total '+uso(p[2].uso))+'</title></circle>';});
+  sv+='</svg>';
+  h+='<div class="dv-leg" style="margin-top:12px">'+F.ms.map((m,j)=>'<span><i style="background:'+cols[j%3]+'"></i>'+escapeHtml(nom(m))+'</span>').join('')+'<span><i style="background:#0f172a;height:2px"></i>Uso de las cortadoras (eje derecho)</span></div>'+sv;
+  // Tabla por día (más nuevo arriba) + totales
+  const thM=F.ms.map(m=>'<th style="text-align:right" colspan="3">'+escapeHtml(nom(m))+'</th>').join('');
+  const sub=F.ms.map(()=>'<th style="text-align:right">Kg</th><th style="text-align:right">Bolsas</th><th style="text-align:right">Uso</th>').join('');
+  const fila=(lbl,x,por,b)=>'<tr'+(b?' style="font-weight:700;border-top:2px solid var(--border)"':'')+'><td>'+lbl+'</td>'
+    +F.ms.map(m=>{const q=por[m];return '<td style="text-align:right">'+(q.kg!=null?_velF(q.kg):'—')+'</td><td style="text-align:right">'+_velF(q.b)+'</td><td style="text-align:right"'+_velUsoCls(q.uso)+' title="'+_velF(q.hc,1)+' h cortando de '+(q.ht!=null?_velF(q.ht,1):'—')+' h de turno">'+uso(q.uso)+'</td>';}).join('')
+    +'<td style="text-align:right"><b>'+(x.kg!=null?_velF(x.kg):'—')+'</b></td><td style="text-align:right"><b>'+_velF(x.b)+'</b></td><td style="text-align:right"'+_velUsoCls(x.uso)+'>'+uso(x.uso)+'</td><td style="text-align:right">'+(x.kg!=null&&x.b>0?_velF(x.kg/x.b*1000,1):'—')+'</td></tr>';
+  h+='<div style="overflow-x:auto;margin-top:10px"><table class="dk-tbl vel-tbl"><thead><tr><th></th>'+thM+'<th style="text-align:right" colspan="4">Total</th></tr>'
+    +'<tr><th>Día</th>'+sub+'<th style="text-align:right">Kg</th><th style="text-align:right">Bolsas</th><th style="text-align:right">Uso</th><th style="text-align:right" title="gramos por bolsa promedio del día: explica muchas bolsas con pocos kg">g/bolsa</th></tr></thead><tbody>'
+    +F.filas.slice().reverse().map(f=>fila(_dkFecha(f.dia),f,f.por,false)).join('')
+    +fila('Total '+F.filas.length+' días',F.tot,F.totMaq,true)
+    +'</tbody></table></div>'
+    +'<div class="vel-note">Kg = golpes de cada pista con film × peso real por bolsa de la bobina puesta (kg netos ÷ metros × largo de la bolsa). Uso = horas cortando ÷ horas de turno de esa cortadora en el 🗓 Plan de recursos (la cortadora nº k trabaja cuando hay k o más personas de corte; días ya vividos = fichajes). Rojo: menos de 50 %. g/bolsa: muchas bolsas con pocos kg es bolsa chica, no más trabajo.</div></div>';
+  // Ritmo y pistas (detalle técnico)
+  h+='<div class="card dk-card vel-c"><div class="vel-ct">Corte · ritmo de la cuchilla y pistas</div>';
+  if(c.err){h+='<div class="dk-note">No se pudo leer el resumen de tandas: '+escapeHtml(c.err)+'</div>';}
+  else if(corteMaq.length){
   // barras por día
-  const dias=[...new Set((c.dias||[]).map(r=>r.dia))].sort();
-  const W=1080,H=220,L=40,R=16,T=16,B=30,gw=(W-L-R)/Math.max(1,dias.length);
-  const val=r=>(+r.seg_marcha>0)?(+r.golpes_con_hora)/(+r.seg_marcha/60):null;
-  const yMax=Math.max(50,...(c.dias||[]).map(val).filter(x=>x>0))*1.1;
-  const Y=v=>T+(H-T-B)*(1-v/yMax);
-  const cols=['#2f5bea','#a9b9f5','#6d4ad8'];
-  let s='<svg viewBox="0 0 '+W+' '+H+'" class="vel-svg" role="img" aria-label="Golpes por minuto por día">';
-  for(let v=0;v<=yMax;v+=10)s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#eef0f3"/><text x="'+(L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end" class="vel-ax">'+v+'</text>';
-  const bw=Math.min(14,gw/(corteMaq.length+1));
-  dias.forEach((d,i)=>{
-    corteMaq.forEach((x,j)=>{const r=(c.dias||[]).find(q=>q.dia===d&&q.maquina===x.mc.id);const v=r?val(r):null;if(!v)return;
-      const xx=L+gw*i+gw/2-(corteMaq.length*bw)/2+j*bw;
-      s+='<rect x="'+xx.toFixed(1)+'" y="'+Y(v).toFixed(1)+'" width="'+(bw-1)+'" height="'+(H-B-Y(v)).toFixed(1)+'" fill="'+cols[j%3]+'"><title>'+escapeHtml((x.mc.nombre||'')+' · '+_dkFecha(d)+'\n'+_velF(v,1)+' golpes/min · '+_velF(+r.golpes)+' golpes · '+_velF(+r.seg_marcha/3600,1)+' h en marcha')+'</title></rect>';});
-    if(dias.length<=31&&(i%Math.ceil(dias.length/16)===0))s+='<text x="'+(L+gw*i+gw/2)+'" y="'+(H-10)+'" text-anchor="middle" class="vel-ax">'+String(d).slice(8,10)+'/'+String(d).slice(5,7)+'</text>';
-  });
-  s+='</svg>';
-  h+='<div class="dv-leg">'+corteMaq.map((x,j)=>'<span><i style="background:'+cols[j%3]+'"></i>'+escapeHtml(x.mc.nombre||'')+' · '+_velF(x.gpm,1)+' golpes/min</span>').join('')+'</div>'+s;
-  // 16g: pistas (PLC2) POR CORTADORA + kg cortados (golpes con film × peso real por bolsa de la bobina puesta en esa pista)
-  const P=c.pistas||[];
+    const dias=[...new Set((c.dias||[]).map(r=>r.dia))].sort();
+    const W=1080,H=220,L=40,R=16,T=16,B=30,gw=(W-L-R)/Math.max(1,dias.length);
+    const val=r=>(+r.seg_marcha>0)?(+r.golpes_con_hora)/(+r.seg_marcha/60):null;
+    const yMax=Math.max(50,...(c.dias||[]).map(val).filter(x=>x>0))*1.1;
+    const Y=v=>T+(H-T-B)*(1-v/yMax);
+    const cols=['#2f5bea','#a9b9f5','#6d4ad8'];
+    let s='<svg viewBox="0 0 '+W+' '+H+'" class="vel-svg" role="img" aria-label="Golpes por minuto por día">';
+    for(let v=0;v<=yMax;v+=10)s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#eef0f3"/><text x="'+(L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end" class="vel-ax">'+v+'</text>';
+    const bw=Math.min(14,gw/(corteMaq.length+1));
+    dias.forEach((d,i)=>{
+      corteMaq.forEach((x,j)=>{const r=(c.dias||[]).find(q=>q.dia===d&&q.maquina===x.mc.id);const v=r?val(r):null;if(!v)return;
+        const xx=L+gw*i+gw/2-(corteMaq.length*bw)/2+j*bw;
+        s+='<rect x="'+xx.toFixed(1)+'" y="'+Y(v).toFixed(1)+'" width="'+(bw-1)+'" height="'+(H-B-Y(v)).toFixed(1)+'" fill="'+cols[j%3]+'"><title>'+escapeHtml((x.mc.nombre||'')+' · '+_dkFecha(d)+'\n'+_velF(v,1)+' golpes/min · '+_velF(+r.golpes)+' golpes · '+_velF(+r.seg_marcha/3600,1)+' h en marcha')+'</title></rect>';});
+      if(dias.length<=31&&(i%Math.ceil(dias.length/16)===0))s+='<text x="'+(L+gw*i+gw/2)+'" y="'+(H-10)+'" text-anchor="middle" class="vel-ax">'+String(d).slice(8,10)+'/'+String(d).slice(5,7)+'</text>';
+    });
+    s+='</svg>';
+    h+='<div class="dv-leg">'+corteMaq.map((x,j)=>'<span><i style="background:'+cols[j%3]+'"></i>'+escapeHtml(x.mc.nombre||'')+' · '+_velF(x.gpm,1)+' golpes/min</span>').join('')+'</div>'+s;
+  }
   if(P.length){
     const ev=[];(c.vacias||[]).forEach(r=>{const t=new Date(r.ts).getTime();const u=ev[ev.length-1];
       if(u&&u.maq===r.maquina&&u.pista===r.pista&&t-u.t1<=150000){u.t1=t;u.golpes+=(+r.golpes||0);u.gap=Math.max(u.gap,+r.gap||0);}
@@ -79205,22 +79298,11 @@ function _velCorte(D,corteMaq){
     ev.sort((a,b)=>b.t1-a.t1);
     const hm=t=>new Date(t).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
     const R=_velPistasMaq(P);
-    R.forEach(M=>{
-      h+='<div class="vel-st" style="margin-top:18px">'+escapeHtml(_velMaqNom(M.maq))+' · cortinas por pista (PLC2) <span class="dk-mut" style="font-weight:400">desde '+_dkFecha(M.desde)+'</span></div>'
-        +'<div class="vel-g3">'
-        +'<div class="vel-mini"><div class="dk-kl">Bolsas medidas</div><div class="dv-big">'+_velF(M.b)+'</div><div class="dk-sub">'+_velF(M.g)+' golpes · '+_velF(M.g>0?M.b/M.g:null,2)+' pistas activas promedio · '+_velF(M.mins>0?M.b/(M.mins/60):null)+' bolsas/h en marcha</div></div>'
-        +'<div class="vel-mini"><div class="dk-kl">Kg cortados</div><div class="dv-big">'+(M.kg!=null?_velF(M.kg):'—')+'</div><div class="dk-sub">'+(M.kg!=null?_velF(M.mins>0?M.kg/(M.mins/60):null,1)+' kg/h en marcha · '+_velF(M.mins/60,1)+' h con golpes':'(falta el resumen nuevo)')+'</div></div>'
-        +'<div class="vel-mini"><div class="dk-kl">Golpes con film por pista</div>'+M.gp.map((x,k)=>'<div class="dv-dr" style="grid-template-columns:52px 1fr 70px"><span>Pista '+(k+1)+'</span><div class="dv-share"><span style="width:'+(M.g>0?x/M.g*100:0).toFixed(1)+'%"></span></div><b>'+(M.g>0?_velF(x/M.g*100):'—')+'%</b></div>').join('')
-        +'</div>';
-    });
-    if(R.some(M=>M.kg!=null)){
-      const dias2=[...new Set(P.map(r=>r.dia))].sort().reverse().slice(0,14);
-      h+='<div class="vel-st" style="margin-top:14px">Kg cortados por día <span class="dk-mut" style="font-weight:400">· últimos '+dias2.length+' días con corte</span></div>'
-        +'<table class="dk-tbl vel-tbl"><thead><tr><th>Día</th>'+R.map(M=>'<th style="text-align:right">'+escapeHtml(_velMaqNom(M.maq))+'</th>').join('')+'<th style="text-align:right">Total kg</th><th style="text-align:right">Bolsas</th></tr></thead><tbody>'
-        +dias2.map(d=>{const fs=P.filter(r=>r.dia===d);const kgT=fs.reduce((a,r)=>a+(+r.kg||0),0),bT=fs.reduce((a,r)=>a+(+r.bolsas||0),0);
-          return '<tr><td>'+_dkFecha(d)+'</td>'+R.map(M=>{const r=fs.find(x=>x.maquina===M.maq);return '<td style="text-align:right">'+(r&&r.kg!=null?_velF(+r.kg):'—')+'</td>';}).join('')+'<td style="text-align:right"><b>'+_velF(kgT)+'</b></td><td style="text-align:right">'+_velF(bT)+'</td></tr>';}).join('')
-        +'</tbody></table><div class="vel-note">Kg = golpes de cada pista con film × peso real por bolsa de la bobina que estaba puesta (kg netos de la bobina ÷ sus metros × largo de la bolsa).</div>';
-    }
+    h+='<div style="display:grid;grid-template-columns:repeat('+R.length+',minmax(0,1fr));gap:14px;margin-top:16px">'
+      +R.map(M=>'<div class="vel-mini"><div class="dk-kl">'+escapeHtml(_velMaqNom(M.maq))+' · golpes con film por pista <span class="dk-mut">desde '+_dkFecha(M.desde)+'</span></div>'
+        +M.gp.map((x,k)=>'<div class="dv-dr" style="grid-template-columns:52px 1fr 52px"><span>Pista '+(k+1)+'</span><div class="dv-share"><span style="width:'+(M.g>0?x/M.g*100:0).toFixed(1)+'%"></span></div><b>'+(M.g>0?_velF(x/M.g*100):'—')+'%</b></div>').join('')
+        +'<div class="dk-sub" style="margin-top:6px">'+_velF(M.g)+' golpes · '+_velF(M.g>0?M.b/M.g:null,2)+' pistas activas promedio</div></div>').join('')
+      +'</div>';
     h+='<div class="vel-st" style="margin-top:14px">Pistas que siguieron golpeando sin film <span class="dk-mut" style="font-weight:400">· últimos '+Math.min(VEL.dias,7)+' días</span></div>'
       +(ev.length?'<table class="dk-tbl vel-tbl"><thead><tr><th>Cuándo</th><th>Pista</th><th style="text-align:right">Golpes sin bolsa</th><th style="text-align:right">Duración</th></tr></thead><tbody>'
         +ev.slice(0,12).map(e=>'<tr><td>'+hm(e.t0)+' a '+new Date(e.t1).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+'</td><td>Pista '+e.pista+'</td><td style="text-align:right"><b>'+_velF(e.golpes)+'</b></td><td style="text-align:right">'+Math.max(1,Math.round((e.t1-e.t0)/60000))+' min</td></tr>').join('')

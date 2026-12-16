@@ -9,5 +9,5 @@ t(R.length===2&&R[0].maq===1&&R[1].maq===2,'una por cortadora (antes se sumaban 
 t(R[0].b===30000&&Math.abs(R[0].kg-760.5)<1e-9&&R[0].mins===500&&R[0].desde==='2026-12-15','C1: bolsas, kg y minutos');
 t(R[1].gp.join()==='15000,15000,15000,15000','golpes por pista');
 t(_velPistasMaq([{maquina:1,dia:'2026-12-15',golpes:1,bolsas:1,minutos:1}])[0].kg===null,'sin columna kg (función vieja): null, no 0');
-t(/Kg cortados por día/.test(src),'tabla por día');
+t(/Corte · producción por día/.test(src),'sección producción por día (16h)');
 console.log(ok+' ok, '+bad+' fallas');process.exit(bad?1:0);
