@@ -107,6 +107,7 @@ language sql stable set search_path to 'public' as $$
          count(*)
   from corte_tandas t
   where t.inicio >= t0 and t.inicio < t1
+    and t.fin >= t0 - interval '2 days'   -- usa el índice por fin (una tanda dura minutos)
   group by 1, 2
 $$;
 
@@ -217,6 +218,7 @@ $$;
 grant execute on function public.vel_corte_pistas_dias(timestamptz) to anon, authenticated;
 
 -- carga inicial (hecha el 16/12): select vel_corte_resumen_refrescar(2, '2026-11-02');  → 44 días, comparados contra las funciones viejas: 0 diferencias.
--- pg_cron (todas las noches 00:20 hora AR = 03:20 UTC):
+-- pg_cron (todas las noches 00:20 hora AR = 03:20 UTC) — APLICADO 16/12:
 -- create extension if not exists pg_cron;
 -- select cron.schedule('vel_corte_resumen', '20 3 * * *', $$select public.vel_corte_resumen_refrescar(2)$$);
+-- Tiempos como anon (16/12): vel_corte_pistas_dias 28 d 0,10–0,24 s (antes 7,3 s) · vel_corte_pistas_vacias 7 d 0,14 s · vel_corte_dias 28 d 0,04 s.
