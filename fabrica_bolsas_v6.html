@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16e</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16f</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -7936,6 +7936,30 @@ function _gsEnvolverBuilder(b){
   }catch(e){}
   return b;
 }
+// 16f: CORTES DEL SERVIDOR. Al abrir o recargar, el sistema pedía ~90 consultas a la vez; con los paneles de planta y la PC
+// subiendo datos cada pocos segundos, la base se saturaba y cortaba por tiempo (código 57014, límite 3 s): la consulta
+// volvía con error y la pantalla salía con datos de menos SIN AVISAR. Ahora: (1) a la base van como mucho 16 consultas
+// juntas (antes ~90 de golpe; con 6 la carga tardaba el doble por la distancia al servidor, medido); (2) si una se corta por
+// tiempo se repite hasta 2 veces (un corte por tiempo no grabó nada, así que repetir es seguro); (3) si igual falla, avisa.
+const _SBF={max:16,activos:0,cola:[],reint:0,fallas:0,ultAviso:0};
+function _sbfTomar(){return new Promise(r=>{if(_SBF.activos<_SBF.max){_SBF.activos++;r();}else _SBF.cola.push(r);});}
+function _sbfSoltar(){const n=_SBF.cola.shift();if(n)n();else _SBF.activos=Math.max(0,_SBF.activos-1);}
+async function _sbFetch(input,init){
+  const url=typeof input==='string'?input:((input&&input.url)||String(input||''));
+  if(!/\/rest\/v1\//.test(url))return fetch(input,init);
+  for(let i=0;;i++){
+    await _sbfTomar();let r;
+    try{r=await fetch(input,init);}finally{_sbfSoltar();}
+    if(r.status!==500&&r.status!==503&&r.status!==504)return r;
+    let corte=r.status!==500;if(!corte){try{const j=await r.clone().json();corte=!!(j&&j.code==='57014');}catch(e){}}
+    if(!corte)return r;
+    if(i>=2){_SBF.fallas++;const ah=Date.now();
+      if(ah-_SBF.ultAviso>60000&&typeof toast==='function'){_SBF.ultAviso=ah;try{toast('⚠ El servidor está lento: algunos datos no cargaron. Tocá 🔄 para recargar.','red');}catch(e){}}
+      try{console.warn('[servidor] corte por tiempo después de 3 intentos:',url.split('?')[0]);}catch(e){}
+      return r;}
+    _SBF.reint++;await new Promise(z=>setTimeout(z,700*(i+1)+Math.random()*500));
+  }
+}
 function _gsInstalar(cli){
   if(!cli||cli.__gs)return cli;
   try{
@@ -7984,7 +8008,7 @@ async function conectar(){
   const err=document.getElementById('setup-err');
   if(!url||!key){err.style.display='block';err.textContent='Completá los dos campos.';return;}
   try{
-    sb=_gsInstalar(supabase.createClient(url,key)); // 07b: cartel de guardado
+    sb=_gsInstalar(supabase.createClient(url,key,{global:{fetch:_sbFetch}}));   // 16f: fetch con turno y reintento // 07b: cartel de guardado
     const{error}=await sb.from('bobinas').select('id').limit(1);
     if(error)throw error;
     localStorage.setItem('sb_url',url);localStorage.setItem('sb_key',key);
@@ -8299,7 +8323,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-16e';   // 16e: panel abre solo «¿en qué pista la pusiste?» si una bobina escaneada lleva > 5 min sin pista (y la repregunta cada 2 min); la vista del sensor toma el inicio real por la cortina cuando la pista se eligió tarde. Antes 16d: bolsas por bobina del sensor = sólo minutos con film de su pista; se corta en la quietud ≥2 min (cortina caída), sigue si es la misma re-enhebrada (vista v_corte_bobina_sensor); en vivo suma desde el último minuto con film.
+const APP_BUILD='2026-12-16f';   // 16f: consultas a la base con turno (máx. 6 juntas) y reintento si el servidor corta por tiempo; aviso si igual falta algo
+// antes '2026-12-16e';   // 16e: panel abre solo «¿en qué pista la pusiste?» si una bobina escaneada lleva > 5 min sin pista (y la repregunta cada 2 min); la vista del sensor toma el inicio real por la cortina cuando la pista se eligió tarde. Antes 16d: bolsas por bobina del sensor = sólo minutos con film de su pista; se corta en la quietud ≥2 min (cortina caída), sigue si es la misma re-enhebrada (vista v_corte_bobina_sensor); en vivo suma desde el último minuto con film.
 // antes 16c:   // 16c: Plan de 8 semanas — arriba lo comprometido (propuestas aparte; aprobar las compromete), cortado = bobinas cargadas, semana en curso hecho+falta, semana sin plan no aplica, aviso de plan viejo
 // antes 16b:   // 16b: ✂ Corte en vivo usa pistas escaneadas + bolsas del sensor por pista (sin «?» con la OC abierta) · panel: alarma «PISTA N CORTÓ MÁS QUE SU BOBINA» (BOBINA_PASADA del sensor, +5 %).
 // antes 16a:   // 11d: 📥 recepción de MP sin orden de compra: toma el último $/kg pagado (de ese proveedor, si no de cualquiera) leído de la base; nunca entra a $0 (bug null>=0).
@@ -81027,8 +81052,12 @@ async function generarOrdenesCorte(){
   // Cliente actual (para paq/bolsón especial)
   const cliId=parseInt(document.getElementById('np-cli')?.value)||parseInt(document.getElementById('v2-cli')?.value)||0;
   // Obtener contador actual para sugerir números
-  const{data:cntOC}=await sb.from('contadores').select('valor').eq('nombre','numero_orden_corte').maybeSingle();
-  const lastNum=(cntOC?.valor||0);
+  // 16f: se lee como mucho cada 30 s. Esta función corre con cada tecla del pedido nuevo (totales → órdenes sugeridas):
+  // el 16/12 hizo 2.000 lecturas en 12 minutos y frenó la base para todos. Es sólo una sugerencia: el número
+  // definitivo se confirma al guardar (_nroSiguiente), así que un valor de hace unos segundos no cambia nada.
+  const _ahC=Date.now();
+  if(!globalThis._cntOCcache||_ahC-globalThis._cntOCcache.t>30000){const{data:cntOC}=await sb.from('contadores').select('valor').eq('nombre','numero_orden_corte').maybeSingle();globalThis._cntOCcache={t:_ahC,v:(cntOC?.valor||0)};}
+  const lastNum=globalThis._cntOCcache.v;
   lineasValidas.forEach((l,idx)=>{
     let oExist=_pedOrdenes.find(o=>o.linea_id===l.id);
     const prod=C.productos.find(p=>p.id===l.producto_id);
