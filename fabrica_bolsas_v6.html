@@ -2649,7 +2649,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17j</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17k</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8356,7 +8356,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17j';   // 17j: 🔧 puesto de cada cortador en el rol semanal · en el panel de corte se anotan en su máquina (me anoto / me cambio / también acá) · el OEE del día separa «sin nadie en la máquina» de «anotado sin cortar» y muestra cada persona · motivo «Baño / necesidad personal» (cuenta como parada)
+const APP_BUILD='2026-12-17k';   // 17k: la anotación en la máquina se cierra con lo primero: se va · ficha la salida · fin de su turno del rol si la máquina no cortó en 30 min (si siguió cortando se estira) · relevo · tope 16 h; el OEE muestra cómo se cerró cada una
+// antes const APP_BUILD='2026-12-17j';   // 17j: 🔧 puesto de cada cortador en el rol semanal · en el panel de corte se anotan en su máquina (me anoto / me cambio / también acá) · el OEE del día separa «sin nadie en la máquina» de «anotado sin cortar» y muestra cada persona · motivo «Baño / necesidad personal» (cuenta como parada)
 // antes const APP_BUILD='2026-12-17i';   // 17i: 📊 OEE de corte — tocás un día y se abre: línea de tiempo por cortadora (cortando / paradas / sin usar / sin cortador), cada turno del rol con sus personas, y las paradas del día para cargarles el motivo
 // antes '2026-12-17h';   // 17h: calidad de bolsa (Ezequiel Muñoz) — 🎨 cubrimiento del colorante negro en Fórmulas (µ × %, mínimo 30, % sugerido y costo); ⛔ bobina en RECHAZO pide confirmar al cargarla en corte; 🎈 pinchaduras por bobina (sensor del rodillo) por extrusora, bobina y cliente en la ficha Producción, con alarma > 2.
 // antes const APP_BUILD='2026-12-17g';   // 17g: tablero de corte — meta de OEE = lo ya logrado en los mejores días (no 85 % de manual), cada mejora cortada donde frena extrusión o la demanda, y en t y $ de contribución por semana
@@ -66146,7 +66147,7 @@ const OEEC_MAQS=[1,2],OEEC_REF_DIAS=14;
 // ===== 17j: PUESTO POR PERSONA (plan, en el rol semanal) y PRESENCIA EN LA MÁQUINA (real, se anotan en el panel de corte) =====
 // corte_puestos: semana (lunes) · empleado · puesto ('m:1' · 'm:1,2' · 'empaque'). corte_presencia: quién estuvo en qué cortadora
 // desde/hasta. Una presencia abierta vale como mucho CP_MAX_H horas (si se olvidan de salir, no infla nada).
-const CP_MAX_H=12;let _CP={ok:false,prom:null,t:0};
+const CP_MAX_H=16;let _CP={ok:false,prom:null,t:0};
 function _cpCargar(forzar){
   if(_CP.prom)return forzar?_CP.prom.then(()=>_cpCargar(true)):_CP.prom;
   if(!forzar&&_CP.ok&&Date.now()-_CP.t<60000)return Promise.resolve();
@@ -66157,9 +66158,33 @@ function _cpCargar(forzar){
     .catch(()=>{}).finally(()=>{_CP.prom=null;});
   return _CP.prom;
 }
-function _cpIntervalos(ahora){const now=ahora||Date.now(),mx=CP_MAX_H*3600000;
-  return (C.corte_presencia||[]).map(p=>{const a=new Date(p.desde).getTime();let z=p.hasta?new Date(p.hasta).getTime():Math.min(now,a+mx);if(z-a>mx)z=a+mx;
-    return {id:p.id,emp:p.empleado_id,m:p.maquina_id,a,z,abierta:!p.hasta&&now-a<mx};}).filter(x=>x.z>x.a);}
+// 17k: cuándo termina una anotación (gana lo primero): se va / se cambia (hasta) · ficha la salida · fin de su turno del rol
+// si la máquina no cortó en los CP_GRACIA_MIN siguientes (si siguió cortando, con él o con otro, se estira hasta el último corte) ·
+// otro se anota en esa máquina con su turno ya terminado (relevo) · tope CP_MAX_H (16 h). Se calcula al leer: un fichaje cargado tarde corrige solo.
+// runs (opcional): {maq:[{a,z}]} cortes reales por máquina (OEE). vivo (panel): Set de máquinas con OC en proceso ahora (cuentan como cortando).
+const CP_GRACIA_MIN=30;
+const CP_CIERRE={se_fue:'se fue',ficho:'fichó la salida',fin_turno:'fin de turno',corto_extra:'siguió cortando',relevo:'relevo',tope:'tope 16 h',abierta:'sigue'};
+let _cpIntMemo=null;
+function _cpIntervalos(ahora,runs,vivo){const now=ahora||Date.now(),mx=CP_MAX_H*3600000,gr=CP_GRACIA_MIN*60000;
+  if(!runs&&!ahora&&!vivo){const k=Math.floor(Date.now()/30000);if(_cpIntMemo&&_cpIntMemo.p===C.corte_presencia&&_cpIntMemo.f===C.fichajes&&_cpIntMemo.k===k)return _cpIntMemo.v;
+    const v=_cpIntervalos(Date.now(),null);_cpIntMemo={p:C.corte_presencia,f:C.fichajes,k,v};return v;}
+  const L=(C.corte_presencia||[]).map(p=>({id:p.id,emp:p.empleado_id,m:p.maquina_id,a:new Date(p.desde).getTime(),h:p.hasta?new Date(p.hasta).getTime():null})).filter(x=>isFinite(x.a));
+  if(!L.length)return [];
+  let per=[];try{const a0=Math.min(...L.map(x=>x.a));per=_oeeCortePersonas(a0-86400000,Math.min(now,Math.max(...L.map(x=>x.a)))+86400000).filter(x=>!x[3]);}catch(e){per=[];}
+  const sal={};(C.fichajes||[]).forEach(f=>{if(f.tipo!=='salida'||!f.fecha||!f.hora)return;const t=new Date(String(f.fecha)+'T'+String(f.hora).slice(0,8)).getTime();if(isFinite(t))(sal[f.empleado_id]=sal[f.empleado_id]||[]).push(t);});
+  return L.map(x=>{const c=[];   // candidatos [t, motivo]
+    if(x.h!=null)c.push([x.h,'se_fue']);
+    const fs=(sal[x.emp]||[]).filter(t=>t>x.a&&t-x.a<16*3600000).sort((a,b)=>a-b);if(fs.length)c.push([fs[0],'ficho']);
+    // fin de su turno: la ventana del rol que contiene la entrada (o empieza hasta 60 min después); sin turno = fuera del rol
+    const w=per.filter(r=>r[2]===x.emp&&r[0]-3600000<=x.a&&x.a<r[1]).sort((a,b)=>a[0]-b[0])[0];const E=w?Math.max(w[1],x.a):x.a;
+    let last=E,ext=false;const rr=((runs&&runs[x.m])||[]).slice().sort((a,b)=>a.a-b.a);
+    for(const r of rr){if(r.z<=last)continue;if(r.a>last+gr)break;last=r.z;ext=true;}
+    if(now>last+gr&&!(vivo&&vivo.has(x.m)))c.push([last,ext?'corto_extra':'fin_turno']);   // panel: si la máquina tiene una OC en proceso, sigue abierta
+    const rel=L.filter(y=>y.m===x.m&&y.emp!==x.emp&&y.a>x.a&&y.a>=E).sort((a,b)=>a.a-b.a)[0];if(rel)c.push([rel.a,'relevo']);
+    c.push([x.a+mx,'tope']);
+    c.sort((a,b)=>a[0]-b[0]);const k=c[0];const abierta=k[0]>=now;
+    return {id:x.id,emp:x.emp,m:x.m,a:x.a,z:abierta?now:Math.max(x.a,k[0]),abierta,cierre:abierta?'abierta':k[1]};}).filter(x=>x.z>x.a||x.abierta);
+}
 function _cpPuesto(empId,fs){const s0=_lunesDeStr(fs);const r=(C.corte_puestos||[]).find(x=>x.empleado_id===empId&&String(x.semana)===s0);return r?r.puesto:null;}
 function _cpPuestoMaqs(p){return p&&/^m:/.test(p)?p.slice(2).split(',').map(Number).filter(Boolean):[];}
 function _cpMaqNom(id){const m=(C.maq_corte||[]).find(x=>x.id===id);return m?m.nombre:('#'+id);}
@@ -66175,7 +66200,7 @@ async function cpAnotar(maqId,modo){
   const emp=window._pcorteEmpleadoId;
   if(!emp){if(modo!=='auto'){_pcorteFeedback('Primero elegí tu nombre arriba.','var(--red)','error');document.getElementById('pcorte-op-sel')?.focus();}return;}
   await _cpCargar(true);
-  const ab=_cpIntervalos().filter(x=>x.abierta&&x.emp===emp);
+  const ab=_cpIntervalosVivo().filter(x=>x.abierta&&x.emp===emp);
   if(modo==='auto'&&ab.some(x=>x.m===maqId))return;
   try{
     const now=new Date().toISOString();
@@ -66187,10 +66212,14 @@ async function cpAnotar(maqId,modo){
   }catch(e){_pcorteFeedback('No se pudo anotar: '+(e.message||e),'var(--red)','error');}
   try{_pintarPanelCorte();}catch(e){}
 }
+function _cpIntervalosVivo(){const k=Math.floor(Date.now()/30000);const V=new Set((C.maq_corte||[]).filter(m=>(C.ord_corte||[]).some(o=>{try{return _pcorteEnMaq(o,m);}catch(e){return false;}})).map(m=>m.id));
+  const key=[...V].join(',');if(_cpVivoMemo&&_cpVivoMemo.p===C.corte_presencia&&_cpVivoMemo.f===C.fichajes&&_cpVivoMemo.k===k&&_cpVivoMemo.key===key)return _cpVivoMemo.v;
+  const v=_cpIntervalos(null,null,V);_cpVivoMemo={p:C.corte_presencia,f:C.fichajes,k,key,v};return v;}
+let _cpVivoMemo=null;
 function _cpCardHTML(maqId){
   if(!_CP.ok){_cpCargar().then(()=>{if(_CP.ok&&document.body.classList.contains('pcorte-on'))_pintarPanelCorte();});return '';}
   if(Date.now()-_CP.t>60000)_cpCargar();   // se refresca sola; la próxima pintada ya la muestra
-  const emp=window._pcorteEmpleadoId;const I=_cpIntervalos();const ac=I.filter(x=>x.abierta&&x.m===maqId);const yo=!!emp&&ac.some(x=>x.emp===emp);
+  const emp=window._pcorteEmpleadoId;const I=_cpIntervalosVivo();const ac=I.filter(x=>x.abierta&&x.m===maqId);const yo=!!emp&&ac.some(x=>x.emp===emp);
   const nom=id=>escapeHtml(_empNombre(id)||('#'+id));const hh=t=>new Date(t).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
   let rol=[];try{rol=_cpRolDice(maqId);}catch(e){}
   const quien=ac.length?'👤 '+ac.map(x=>nom(x.emp)+' <span style="font-weight:400;color:var(--text3)">desde '+hh(x.a)+'</span>').join(' · ')
@@ -66204,9 +66233,9 @@ function _cpCardHTML(maqId){
 // Pura: minutos del día k por persona (anotada / cortando / fuera del rol) y matriz de presencia por máquina
 function _cpPresDia(R,k,ES,L,m0){
   const M=OEEC_MAQS,base=R.t0+k*86400000,fin=base+L*60000;
-  const I=_cpIntervalos(Math.min(Date.now(),fin)).filter(x=>M.includes(x.m)&&x.z>base&&x.a<fin);
+  const I=_cpIntervalos(Math.min(Date.now(),fin),R.RUNS).filter(x=>M.includes(x.m)&&x.z>base&&x.a<fin);
   const PR={};M.forEach(m=>{PR[m]=new Uint8Array(L);});const PE={};
-  I.forEach(x=>{const A=Math.max(0,Math.floor((x.a-base)/60000)),Z=Math.min(L,Math.ceil((x.z-base)/60000));const pe=PE[x.emp]=PE[x.emp]||{m:new Map()};
+  I.forEach(x=>{const A=Math.max(0,Math.floor((x.a-base)/60000)),Z=Math.min(L,Math.ceil((x.z-base)/60000));const pe=PE[x.emp]=PE[x.emp]||{m:new Map(),cie:{}};if(x.z<=fin)pe.cie[x.cierre]=(pe.cie[x.cierre]||0)+1;
     for(let i=A;i<Z;i++){PR[x.m][i]=1;if(!pe.m.has(i))pe.m.set(i,[]);pe.m.get(i).push(x.m);}});
   return {hay:I.length>0,PR,PE};
 }
@@ -66534,9 +66563,9 @@ function _cgDiaDetalle(R,fs){
   // 17j: por persona (sale de quién se anotó en cada máquina)
   let filasPe='';if(P){const fueraR=(emp,i)=>{const t=base+i*60000;return !per.some(x=>x[2]===emp&&!x[3]&&x[0]<=t&&t<x[1]);};
     filasPe=Object.keys(P.PE).map(id=>{const pe=P.PE[id];let an=0,cu=0,fr=0;pe.m.forEach((ms,i)=>{an++;if(ms.some(m=>ES[m][i]==='cut'||ES[m][i]==='cutF'))cu++;if(fueraR(+id,i))fr++;});
-      const ms=[...new Set([].concat(...pe.m.values()))].map(_cpMaqNom).join(', ');return {id:+id,an,cu,fr,ms};}).sort((a,b)=>b.an-a.an)
+      const ms=[...new Set([].concat(...pe.m.values()))].map(_cpMaqNom).join(', ');return {id:+id,an,cu,fr,ms,cie:pe.cie};}).sort((a,b)=>b.an-a.an)
       .map(o=>{const e=(C.empleados||[]).find(q=>q.id===o.id);const d=o.an>0?o.cu/o.an:null;
-        return '<tr><td class="l"><b>'+escapeHtml(e?(e.apellido_nombre||e.nombre):'#'+o.id)+'</b> <span class="dk-mut">'+escapeHtml(o.ms)+'</span></td><td>'+h1(o.an)+'</td><td>'+h1(o.cu)+'</td><td><b class="'+(d==null?'':d>=.6?'cg-okt':d>=.4?'cg-wt':'cg-badt')+'">'+pc(d)+'</b></td><td>'+(o.fr>=10?'<b style="color:#b45309">'+h1(o.fr)+'</b>':'—')+'</td></tr>';}).join('');}
+        return '<tr><td class="l"><b>'+escapeHtml(e?(e.apellido_nombre||e.nombre):'#'+o.id)+'</b> <span class="dk-mut">'+escapeHtml(o.ms)+'</span></td><td>'+h1(o.an)+'</td><td>'+h1(o.cu)+'</td><td><b class="'+(d==null?'':d>=.6?'cg-okt':d>=.4?'cg-wt':'cg-badt')+'">'+pc(d)+'</b></td><td>'+(o.fr>=10?'<b style="color:#b45309">'+h1(o.fr)+'</b>':'—')+'</td><td class="l">'+Object.keys(o.cie||{}).map(q=>'<span'+(q==='fin_turno'||q==='tope'?' style="color:#b45309" title="no fichó la salida ni tocó «Me voy»"':'')+'>'+escapeHtml(CP_CIERRE[q]||q)+(o.cie[q]>1?' ×'+o.cie[q]:'')+'</span>').join(' · ')+'</td></tr>';}).join('');}
   // paradas del día (con su motivo, se cargan acá mismo)
   _cgParC=R.PAR;const d0=new Date(fs+'T00:00:00').getTime();const PD=(R.PAR||[]).map((p,i)=>({p,i})).filter(o=>{const t=new Date(o.p.desde).getTime();return t>=d0&&t<d0+86400000;}).sort((a,b)=>new Date(a.p.desde)-new Date(b.p.desde));
   const filasP=PD.map(({p,i})=>'<tr><td class="l"><b>'+escapeHtml(p.nom)+'</b></td><td>'+hhmm(new Date(p.desde).getTime())+'</td><td>'+hhmm(new Date(p.hasta).getTime())+'</td><td><b>'+Math.round(p.min)+' min</b></td><td class="l">'+(p.scans?p.scans+' bobina'+(p.scans===1?'':'s'):'—')+'</td>'
@@ -66547,7 +66576,7 @@ function _cgDiaDetalle(R,fs){
     +(lec?'<div style="font-size:13px;margin:6px 0">'+lec+'</div>':'')
     +sv+ley
     +'<div class="cgd-sub">Por turno del rol</div>'+(filasT?'<div style="overflow-x:auto"><table class="cg-tbl"><thead><tr><th class="l">Turno y personas</th><th>Con cortador</th><th>Cortando</th><th>Disponibilidad</th><th>Paradas con motivo</th><th>Sin motivo</th><th>Sin usar</th></tr></thead><tbody>'+filasT+'</tbody></table></div><div class="dk-mut" style="font-size:11.5px;margin-top:4px">Si dos turnos se pisan (por ejemplo 13 a 15 h), esas horas aparecen en los dos.</div>':'<div class="dk-mut" style="font-size:12.5px">No hubo cortadores en el rol ese día.</div>')
-    +(filasPe?'<div class="cgd-sub">Por persona · según en qué máquina se anotaron en el panel de corte</div><div style="overflow-x:auto"><table class="cg-tbl"><thead><tr><th class="l">Persona y máquinas</th><th>Anotada</th><th>Cortando</th><th>Aprovechamiento</th><th title="anotada fuera de su turno en el rol">Fuera del rol</th></tr></thead><tbody>'+filasPe+'</tbody></table></div>'
+    +(filasPe?'<div class="cgd-sub">Por persona · según en qué máquina se anotaron en el panel de corte</div><div style="overflow-x:auto"><table class="cg-tbl"><thead><tr><th class="l">Persona y máquinas</th><th>Anotada</th><th>Cortando</th><th>Aprovechamiento</th><th title="anotada fuera de su turno en el rol">Fuera del rol</th><th class="l" title="cómo terminó cada anotación: lo primero entre irse, fichar la salida, fin de turno sin cortes, relevo">Cómo se cerró</th></tr></thead><tbody>'+filasPe+'</tbody></table></div>'
       :'<div class="dk-mut" style="font-size:12px;margin-top:6px">Cuando los cortadores se anoten en su máquina desde el panel de corte, acá aparece cada persona y «sin usar» se separa en <b>anotado sin cortar</b> y <b>sin nadie en la máquina</b>.</div>')
     +'<div class="cgd-sub">Paradas de 5 minutos a 3 horas · el motivo se carga acá (pide clave)</div>'+(filasP?'<div style="overflow-x:auto;max-height:360px"><table class="cg-tbl"><thead><tr><th class="l">Máquina</th><th>Paró</th><th>Arrancó</th><th>Duración</th><th class="l">Bobinas escaneadas</th><th class="l">Motivo</th></tr></thead><tbody>'+filasP+'</tbody></table></div>':'<div class="dk-mut" style="font-size:12.5px">Sin paradas registradas ese día.</div>')
     +'</div>';
