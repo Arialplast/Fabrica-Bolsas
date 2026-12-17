@@ -2644,7 +2644,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17f</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17g</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8350,7 +8350,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17f';   // 17f: Tablero de gestión de corte (capacidad → carga del plan → OEE → TEEP, qué rinde más, día por día con lectura) arriba en 📊 OEE y en Velocidades reales.
+const APP_BUILD='2026-12-17g';   // 17g: tablero de corte — meta de OEE = lo ya logrado en los mejores días (no 85 % de manual), cada mejora cortada donde frena extrusión o la demanda, y en t y $ de contribución por semana
+// antes '2026-12-17f';   // 17f: Tablero de gestión de corte (capacidad → carga del plan → OEE → TEEP, qué rinde más, día por día con lectura) arriba en 📊 OEE y en Velocidades reales.
 // const APP_BUILD='2026-12-17e';   // 17e: 📊 OEE de corte suma el TEEP (OEE sobre las 24 h): franja «Día completo», cascada desde el calendario, OEE + TEEP por día y TEEP por cortadora.
 // const APP_BUILD='2026-12-17d';   // 17d: Velocidades reales · corte en dos bloques sin mezclar: (1) producción por día con USO DE LAS 24 H por cortadora; (2) OEE POR DÍA (disponibilidad × rendimiento × calidad) sobre el turno planificado, mismo cálculo que 📊 OEE.
 // antes 17c:   // 17c: Velocidades reales usa la DISPONIBILIDAD del 📊 OEE de corte (una sola cuenta) en vez de un «uso» propio; se saca el árbol de pérdidas duplicado (está en el OEE).
@@ -66306,6 +66307,35 @@ function _cgDias(R){
     const oee=a!=null&&p!=null?a*Math.min(1,p)*q:null;const U=d.cal>0?d.disp/d.cal:null;
     return {fs:d.fs,calH:d.cal/60,dispH:d.disp/60,cutH:d.cut/60,U,oee,teep:U!=null&&oee!=null?U*oee:(d.cal>0&&!(d.disp>30)?0:null),lec:_cgLectura(d.disp,U,oee)};});
 }
+// 17g: (1) META de OEE = lo que ya lograron en sus mejores días (80 % de los días con turno ≥ 8 h), entre 55 y 85 %:
+// el 85 % «de manual» es de plantas automáticas; prometer +80 % de bolsas con cambios de bobina a mano engaña.
+function _cgMeta(DD){
+  const v=DD.filter(d=>d.dispH>=8&&d.oee!=null).map(d=>d.oee).sort((a,b)=>a-b);
+  if(v.length<3)return {m:.65,txt:'meta de referencia 65 % (todavía hay pocos días con datos)'};
+  const p=v[Math.min(v.length-1,Math.floor(.8*(v.length-1)))];const m=Math.max(.55,Math.min(.85,p));
+  return {m,txt:'lo que ya lograron en sus mejores días'+(p>m?': '+Math.round(p*100)+' %, tope 85 %':p<m?': '+Math.round(p*100)+' %, piso 55 %':'')};
+}
+// (2) HASTA DÓNDE SIRVE: más corte vale sólo hasta que frena extrusión o se acaban los pedidos (Plan de 8 semanas,
+// con lo comprometido). (3) EN PLATA: contribución por kg del plan (margen − energía ÷ kg entregados).
+function _cgPlanCtx(){
+  const P=(typeof PMP!=='undefined')&&(PMP.ultFirme||PMP.ult);if(!P||!P.B||P.B.length<2)return null;
+  const B=P.B.slice(1);const av=f=>B.reduce((a,b)=>a+(f(b)||0),0)/B.length;
+  const capC=av(b=>b.capC),capE=av(b=>b.capE),dem=(P.F||0)*(1+(P.demPctM||0)/100);
+  const kg=B.reduce((a,b)=>a+(b.cortado||0),0),mg=B.reduce((a,b)=>a+((b.margen||0)-(b.energia||0)),0);
+  if(!(capC>0))return null;
+  const lim=Math.min(capE>0?capE:Infinity,dem>0?dem:Infinity);
+  return {capC,capE,dem,techo:isFinite(lim)?lim/capC:null,cuello:capE<dem?'extrusión':'la demanda',mgKg:kg>0?mg/kg:null};
+}
+function _cgPalanca(txt,p,X){
+  const t=v=>(v/1000).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';
+  const M$=v=>'$ '+(v>=1e6?(v/1e6).toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1})+' M':Math.round(v/1000).toLocaleString('es-AR')+' mil');
+  let h=txt+' → <b>+'+Math.round(p*100)+' % de bolsas</b>';
+  if(X&&X.techo!=null){const util=Math.max(0,Math.min(p,X.techo-1));
+    if(util<=0.005)return h+'. <span style="color:#b45309"><b>Hoy no suma:</b> corte ya hace lo que da '+X.cuello+' ('+t(Math.min(X.capE||1e12,X.dem||1e12))+' por semana); primero hay que destrabar '+X.cuello+'.</span>';
+    if(util<p-0.005)h+=', <span style="color:#b45309">pero sirve sólo hasta <b>+'+Math.round(util*100)+' %</b>: ahí frena '+X.cuello+'</span>';
+    const kg=X.capC*util;h+=' = <b>+'+t(kg)+' por semana</b>'+(X.mgKg>0?' · ≈ <b>'+M$(kg*X.mgKg)+' de contribución por semana</b>':'');}
+  return h+'.';
+}
 function _corteGestion(R,opt){
   opt=opt||{};if(!R)return '<div class="dk-note">Sin datos del PLC de corte.</div>';
   const nM=OEEC_MAQS.length;const pc=v=>v==null||!isFinite(v)?'—':Math.round(v*100)+' %';
@@ -66321,10 +66351,11 @@ function _corteGestion(R,opt){
     +box(4,'TEEP · resultado',pc(R.teep),'de toda la capacidad, salió producto bueno','= carga × OEE','cg-res')
     +'</div>';
   // qué conviene hacer: palancas con su efecto en producción (la producción es proporcional al TEEP)
-  const lev=[];
-  if(R.oee!=null&&R.oee<.85)lev.push('Llevar el OEE de '+pc(R.oee)+' a 85 % (nivel de planta de primer nivel) → <b>+'+Math.round((.85/R.oee-1)*100)+' % de bolsas</b>, con la misma gente y los mismos turnos.');
-  if(R.U!=null&&R.U<.98&&R.oee!=null)lev.push('Tener cortador las 24 h en las '+nM+' máquinas (carga 100 %) con el OEE de hoy → <b>+'+Math.round((1/R.U-1)*100)+' % de bolsas</b>, sin comprar máquinas.');
-  h+='<div class="cg-diag '+L.c+'"><div class="cg-dt"><span class="cg-tag '+L.c+'">'+L.t+'</span> '+L.d+'</div>'+(lev.length?'<div class="cg-lev"><b>Qué rinde más:</b><ul>'+lev.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>':'')+'</div>';
+  const lev=[];const MT=_cgMeta(DD),X=_cgPlanCtx();
+  if(R.oee!=null&&R.oee<MT.m-0.01)lev.push(_cgPalanca('Llevar el OEE de '+pc(R.oee)+' a <b>'+pc(MT.m)+'</b> ('+MT.txt+'), con la misma gente y los mismos turnos',MT.m/R.oee-1,X));
+  if(R.U!=null&&R.U<.98&&R.oee!=null)lev.push(_cgPalanca('Tener cortador las 24 h en las '+nM+' máquinas (carga 100 %) con el OEE de hoy, sin comprar máquinas',1/R.U-1,X));
+  const notaX=X?'':'<div class="dk-mut" style="font-size:12px;margin-top:4px">Para ver hasta dónde sirve cada mejora (cuándo frena extrusión o se acaban los pedidos) y cuánta plata es, abrí una vez el <a href="#" onclick="go(\'plan-medio\');return false">Plan de 8 semanas</a>.</div>';
+  h+='<div class="cg-diag '+L.c+'"><div class="cg-dt"><span class="cg-tag '+L.c+'">'+L.t+'</span> '+L.d+'</div>'+(lev.length?'<div class="cg-lev"><b>Qué rinde más:</b><ul>'+lev.map(x=>'<li>'+x+'</li>').join('')+'</ul>'+notaX+'</div>':'')+'</div>';
   // día por día
   const fila=(lbl,d,tot)=>'<tr'+(tot?' class="cg-tot"':'')+'><td class="l">'+lbl+'</td><td>'+h1(d.calH)+'</td><td>'+h1(d.dispH)+'</td><td><b>'+pc(d.U)+'</b></td><td>'+h1(d.cutH)+'</td><td><b class="'+(d.oee==null?'':d.oee>=.6?'cg-okt':d.oee>=.4?'cg-wt':'cg-badt')+'">'+pc(d.oee)+'</b></td><td><b>'+pc(d.teep)+'</b></td><td class="l">'+(d.lec?'<span class="cg-tag '+d.lec.c+'" title="'+escapeHtml(d.lec.d)+'">'+d.lec.t+'</span>':'')+'</td></tr>';
   const tot={calH:R.cal/60,dispH:R.disp/60,cutH:R.cut/60,U:R.U,oee:R.oee,teep:R.teep,lec:L};
@@ -68073,6 +68104,7 @@ function renderPlanMedio(){
     +'<span class="dk-mut" style="font-size:12.5px;flex:1;min-width:260px;line-height:1.45">'+(bd==='meta'?(R.conMeta?'El plan carga la planta con lo que falta para la meta, repartido en las semanas que le quedan al mes (después de los meses con meta sigue el pronóstico). Responde: <b>¿qué tengo que hacer en planta para cumplir lo que me propuse?</b>':'<b style="color:#b45309">No hay metas fijadas</b> para este mes ni el que viene: se usa el pronóstico. Fijalas en Resultado del mes.'):'El plan carga la planta con los pedidos cargados y lo que el pronóstico espera que entre. Responde: <b>¿qué va a pasar si no cambio nada?</b>'+(hayMeta?' La meta se compara abajo.':''))+'</span></div></div>';
   let Rf=null;if(_pmpAccProp(R.acc).length){try{Rf=_pmpCalc(_pmpAccFirmes(R.acc));}catch(e){console.warn('pmp firme',e);}}   // 16b: lo comprometido
   const banProp=_pmpPropBanner(R,Rf);
+  PMP.ultFirme=Rf||R;   // 17g: lo comprometido, para el tablero de corte (hasta dónde sirve mejorar corte y cuánta plata es)
   let Rb_=null;if(R.hayAcc){try{Rb_=_pmpCalc([],true);}catch(e){}}   // 15g: la planta sin el plan, para mostrar «con plan / sin plan»
   const vista=_pmpEscCargar().vista==='largo'?'largo':'sem';
   const selV='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 2px 10px"><b style="font-size:13.5px">Horizonte</b><div style="display:inline-flex;border:1px solid #d8dbe2;border-radius:9px;overflow:hidden"><button onclick="pmpVista(\'sem\')" style="border:0;padding:7px 14px;font-size:13px;cursor:pointer;background:'+(vista==='sem'?'#2563eb;color:#fff;font-weight:600':'#fff;color:#0f1115')+'">8 semanas · táctica</button><button onclick="pmpVista(\'largo\')" style="border:0;border-left:1px solid #d8dbe2;padding:7px 14px;font-size:13px;cursor:pointer;background:'+(vista==='largo'?'#2563eb;color:#fff;font-weight:600':'#fff;color:#0f1115')+'">6 meses · estructura</button></div><span class="dk-mut" style="font-size:12.5px">'+(vista==='sem'?'Semana por semana: horas extra, feriados, sábados, qué se aprueba y se mide.':'Mes por mes: si hace falta más gente, otra máquina u otro turno.')+'</span></div>';

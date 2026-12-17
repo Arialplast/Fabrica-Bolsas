@@ -22,7 +22,8 @@ t('tablero de gestión arriba y detalle del OEE debajo',h.indexOf('Tablero de ge
 t('cadena capacidad → carga → OEE → TEEP',/Capacidad[\s\S]*Carga del plan[\s\S]*OEE · cómo se trabaja[\s\S]*TEEP · resultado/.test(h));
 t('lectura: OEE 66 % y carga 25 % → Bien · sobra máquina',h.includes('Bien · sobra máquina'));
 t('palanca turnos: +300 % de bolsas',h.includes('+300 % de bolsas'));
-t('palanca OEE a 85 %: +28 % de bolsas',h.includes('+28 % de bolsas'));
+t('17g: OEE 66 % ya supera la meta demostrada (65 % con pocos días): no promete «a 85 %»',!h.includes('a <b>85 %')&&!h.includes('+28 % de bolsas'));
+t('17g: sin Plan abierto invita a abrirlo para ver hasta dónde sirve',h.includes('Plan de 8 semanas'));
 t('tabla día por día con total',h.includes('Total 2 días')&&(h.match(/<tr>/g)||[]).length>=2);
 t('TEEP total = '+pc(U*A*P*Q),h.includes('<div class="cg-v">'+pc(U*A*P*Q)+'</div>'));
 t('cascada arranca en el calendario (96 h)',/del calendario \(24 h × 2 cortadoras\)[\s\S]*?<b>96 h<\/b>/.test(h));
