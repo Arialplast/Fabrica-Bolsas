@@ -5,7 +5,7 @@ const blk=n=>{const i=src.indexOf('function '+n+'(');if(i<0)throw new Error('fal
 const cst=n=>{const i=src.indexOf('const '+n+'=');return src.slice(i,src.indexOf(';\n',i)+1).replace('const '+n+'=','global.'+n+'=');};
 eval(cst('MEZCLA_NEGRO'));eval(cst('PF_PINCH'));
 global.localDate=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-['_mzLataPct','_mzLatas','_mzInfo','_cubTipoColNegro','_mzDeBobina','_cubPrecio','_cubSugerido','_cubFilas','_bobRechazoTxt','_pfPinchResumen','_mzPlan'].forEach(n=>eval('global.'+n+'='+blk(n).replace(/^function \w+/,'function')));
+['_mzLataPct','_mzLatas','_mzInfo','_cubTipoColNegro','_mzDeBobina','_cubPrecio','_cubSugerido','_cubFilas','_bobRechazoTxt','_pfPinchResumen','_mzPlan','_mzStock','_mzFalta','_mzAvisos'].forEach(n=>eval('global.'+n+'='+blk(n).replace(/^function \w+/,'function')));
 
 // --- mezclas por latas (lata 280 g en pastón de 100 kg = 0,28 %) ---
 A(Math.abs(_mzLataPct()-0.28)<1e-9,'una lata = 0,28 %');
@@ -85,4 +85,24 @@ A(P.mas2.length===1&&P.mas2[0].numero_bobina==='BOB-999','aviso: sólo más de 2
 A(_pfPinchResumen([]).n===0,'sin datos');
 A(/_mzPanelHtml\(\)/.test(blk('_eePintar'))&&/_mzChipOE\(oe\)/.test(src),'la estación pinta el cuadro y la mezcla de la orden');
 A(/_pfPinchHtml\(X\)/.test(src)&&/plc_pinchaduras_bobinas/.test(blk('_pfProdCargar')),'la ficha lee la función y pinta la tarjeta');
+
+// --- 17m: tandas, tachos y lo que falta ---
+const T=(m,k,h,tipo)=>({mezcla:m,kg:k,tipo:tipo||'tanda',creado_en:new Date(2026,11,17,h).toISOString()});
+const Bx=(tipo,k,h)=>({bobina_tipo_id:tipo,kg:k,created_at:new Date(2026,11,17,h,30).toISOString()});
+const keyDe=id=>({1:'M6',2:'M7',3:null})[id];
+let S=_mzStock([T('M6',500,6),T('M6',500,12)],[Bx(1,200,5),Bx(1,300,7),Bx(1,250,13),Bx(2,90,8),Bx(3,999,9)],keyDe);
+A(S.M6&&S.M6.kg===450&&S.M6.prep===1000&&S.M6.ext===550,'M6: 1000 preparados − 550 extruidos desde la primera tanda (la de antes no cuenta) = 450 ('+JSON.stringify(S.M6)+')');
+A(!S.M7,'M7 sin tandas: no hay cuenta todavía');
+S=_mzStock([T('M6',500,6),T('M6',120,10,'conteo'),T('M6',500,12)],[Bx(1,300,7),Bx(1,250,13)],keyDe);
+A(S.M6.kg===370&&S.M6.conteo,'conteo pisa: 120 contados + 500 − 250 = 370');
+S=_mzStock([T('M7',300,6)],[Bx(2,250,7),Bx(2,200,9)],keyDe);
+A(S.M7.kg===-150,'se extruyó más de lo preparado: −150');
+A(_mzAvisos('M7',S.M7,500,0)[0][0]==='bad','aviso rojo si falta más de 50 kg en la cuenta');
+A(_mzAvisos('M6',{kg:1500},400,300)[0][0]==='warn','aviso si sobra mucho sin programa');
+A(_mzAvisos('M6',{kg:200},400,300).length===0,'sin aviso cuando está normal');
+A(_mzAvisos('M4',null,300,0)[0][0]==='info'&&_mzAvisos('M4',null,0,0).length===0,'sin tandas: sólo informa si hay programa');
+let F=_mzFalta(1200,1100,350);A(F.hoy===850&&F.man===1100,'falta hoy 850; mañana todo');
+F=_mzFalta(400,600,700);A(F.hoy===0&&F.man===300,'sobran 300 de hoy: mañana falta 300');
+F=_mzFalta(400,0,-150);A(F.hoy===400,'cuenta negativa cuenta como 0');
+A(/_mzCargar\(\)/.test(blk('renderEstacionExt')),'la estación lee las tandas en su ciclo');
 console.log(f?('FALLÓ '+f):'OK calidad_17h');process.exit(f?1:0);
