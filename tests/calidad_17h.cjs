@@ -5,7 +5,7 @@ const blk=n=>{const i=src.indexOf('function '+n+'(');if(i<0)throw new Error('fal
 const cst=n=>{const i=src.indexOf('const '+n+'=');return src.slice(i,src.indexOf(';\n',i)+1).replace('const '+n+'=','global.'+n+'=');};
 eval(cst('MEZCLA_NEGRO'));eval(cst('PF_PINCH'));
 global.localDate=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-['_mzLataPct','_mzLatas','_mzInfo','_cubTipoColNegro','_mzDeBobina','_cubPrecio','_cubSugerido','_cubFilas','_bobRechazoTxt','_pfPinchResumen','_mzPlan','_mzStock','_mzFalta','_mzAvisos','_mzBalance'].forEach(n=>eval('global.'+n+'='+blk(n).replace(/^function \w+/,'function')));
+['_mzLataPct','_mzLatas','_mzLatasDePct','_mzLatasEfectivas','_mzInfo','_cubTipoColNegro','_mzDeBobina','_cubPrecio','_cubSugerido','_cubFilas','_bobRechazoTxt','_pfPinchResumen','_mzPlan','_mzStock','_mzFalta','_mzAvisos','_mzBalance'].forEach(n=>eval('global.'+n+'='+blk(n).replace(/^function \w+/,'function')));
 
 // --- mezclas por latas (lata 280 g en pastón de 100 kg = 0,28 %) ---
 A(Math.abs(_mzLataPct()-0.28)<1e-9,'una lata = 0,28 %');
@@ -116,4 +116,11 @@ A(P1.ini===220&&P1.prep===300&&P1.ext===350&&P1.fin===100&&P1.dif===70,'2º: 220
 A(Bal.M6.actual.teorico===100&&Bal.M6.actual.ini===100,'ahora: desde el último conteo');
 A(!Bal.M7,'sin tandas de M7: no aparece');
 A(!/eeMzConteo\(\)/.test(blk('_mzPanelHtml')),'la estación ya no tiene el botón de conteo');
+
+// --- 17p: la fórmula manda si es de más latas ---
+A(_mzLatasDePct(1.68)===6&&_mzLatasDePct(1.2)===null,'1,68 % es M6; 1,2 % no es mezcla');
+s=_cubSugerido(27,1.68);A(s.mz.key==='M6'&&!s.cambia,'178 (27 µ) con 1,68 %: queda M6 y no se cambia');
+s=_cubSugerido(27,1.2);A(s.mz.key==='M4'&&s.cambia,'27 µ con 1,2 %: M4 por espesor');
+s=_cubSugerido(18,1.12);A(s.mz.key==='M6','18 µ con 1,12 % (menos latas): sigue M6, nunca menos');
+A(_mzDeBobina({id:11,espesor:27},[{bobina_id:11,tipo_mp_id:2,porcentaje:1.68}],tipos).key==='M6','la estación ve la 178 en M6');
 console.log(f?('FALLÓ '+f):'OK calidad_17h');process.exit(f?1:0);

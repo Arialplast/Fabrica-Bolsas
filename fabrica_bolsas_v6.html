@@ -2727,7 +2727,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17o</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17p</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8435,7 +8435,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17o';   // 17o: el sensor de film lee siempre (German): la pérdida repartida es «🎈 pinchaduras cortas», no «Fotocélula: revisar apuntado»; no se le pregunta al operario si hubo globo + pinchazos; alarma «se pincha seguido» con qué revisar.
+const APP_BUILD='2026-12-17p';   // 17p: la mezcla de una bobina puede ser de MÁS latas que la de su espesor si la fórmula lo dice (German: las 3 medidas de Ezequiel en M6, la 178 de 27 µ incluida); en la fórmula, botones M4/M6/M7 (sólo las que llegan).
+// antes const APP_BUILD='2026-12-17o';   // 17o: el sensor de film lee siempre (German): la pérdida repartida es «🎈 pinchaduras cortas», no «Fotocélula: revisar apuntado»; no se le pregunta al operario si hubo globo + pinchazos; alarma «se pincha seguido» con qué revisar.
 // antes const APP_BUILD='2026-12-17n';   // 17n: 🧪 balance de mezclas (control de kilos) en Fórmulas de mezcla — había + preparado − salió en bobinas − quedó = sin explicar, por período entre conteos; el conteo de tachos lo carga la oficina con clave (sale de la estación).
 // antes const APP_BUILD='2026-12-17m';   // 17m: 🧪 mezclas — tarjetas grandes por mezcla en la estación (falta preparar hoy en kg/pastones/latas, en tachos, hoy y mañana), «✓ Preparé una tanda» (una vez por tanda), «📏 Conté los tachos», últimas tandas con «me equivoqué», avisos si se extruyó más de lo preparado o sobra; tabla mezclas_preparadas.
 // antes const APP_BUILD='2026-12-17l';   // 17l: 🧪 mezclas de colorante negro por latas (M4 1,12 % ≥27 µ · M6 1,68 % 18-26 µ · M7 1,96 % <18 µ; lata 280 g en pastón de 100 kg): cuadro «Mezclas para preparar» hoy/mañana en la estación de extrusión (del programa de Planificar), mezcla de la orden en cada máquina, Fórmulas con mezcla por bobina y botón para pasar las fórmulas.
@@ -95568,10 +95569,16 @@ function _mzLatas(esp){
 function _mzInfo(latas){if(!latas)return null;return{latas,key:'M'+latas,pct:Math.round(latas*_mzLataPct()*100)/100,color:MEZCLA_NEGRO.colores[latas]||'#94a3b8'};}
 function _cubTipoColNegro(tipos){return (tipos||[]).find(t=>/colorante\s*negro/i.test(t.nombre||''))||null;}
 // Mezcla de un tipo de bobina: sólo las que llevan colorante negro en la fórmula.
+// 17p: German 17/12 «a las 3 medidas de Ezequiel les pondría M6» (la 90x120 es de 27 µ → por espesor M4). La mezcla de una
+// bobina es la que pide su espesor, SALVO que su fórmula tenga el % exacto de una mezcla de MÁS latas: ahí manda la fórmula
+// (más negro siempre se puede; menos que lo que pide el espesor, no).
+function _mzLatasDePct(pct){pct=parseFloat(pct)||0;const lp=_mzLataPct();const l=MEZCLA_NEGRO.latas.find(x=>Math.abs(x*lp-pct)<0.006);return l||null;}
+function _mzLatasEfectivas(esp,pct){const e=_mzLatas(esp);if(e==null)return null;const f=_mzLatasDePct(pct);return f&&f>e?f:e;}
 function _mzDeBobina(b,formulas,tipos){
   if(!b)return null;const col=_cubTipoColNegro(tipos);if(!col)return null;
-  if(!(formulas||[]).some(x=>x.bobina_id===b.id&&x.tipo_mp_id===col.id&&parseFloat(x.porcentaje)>0))return null;
-  return _mzInfo(_mzLatas(b.espesor));
+  const c=(formulas||[]).find(x=>x.bobina_id===b.id&&x.tipo_mp_id===col.id&&parseFloat(x.porcentaje)>0);
+  if(!c)return null;
+  return _mzInfo(_mzLatasEfectivas(b.espesor,c.porcentaje));
 }
 function _cubPrecio(tipoId,lotes){
   const l=(lotes||[]).filter(x=>x.tipo_mp_id===tipoId&&parseFloat(x.precio_kg)>0)
@@ -95581,7 +95588,7 @@ function _cubPrecio(tipoId,lotes){
 // Pura: cobertura de hoy y la de su mezcla.
 function _cubSugerido(esp,pct){
   esp=parseFloat(esp)||0;pct=parseFloat(pct)||0;if(!(esp>0))return null;
-  const mz=_mzInfo(_mzLatas(esp));
+  const mz=_mzInfo(_mzLatasEfectivas(esp,pct));
   return{ind:Math.round(esp*pct*10)/10,falta:esp*pct<MEZCLA_NEGRO.objetivo-0.05,mz,sug:mz.pct,indMz:Math.round(esp*mz.pct*10)/10,cambia:Math.abs(mz.pct-pct)>0.005};
 }
 // Pura: una fila por bobina negra.
@@ -95684,9 +95691,12 @@ function _cubLineaFormula(){
   const s=_cubSugerido(bob.espesor,pct);
   if(!s){el.innerHTML='<div style="font-size:12px;color:var(--amber)">Esta bobina no tiene espesor cargado: no se puede calcular la cobertura ni su mezcla.</div>';return;}
   const nf=v=>v.toLocaleString('es-AR',{maximumFractionDigits:2});
-  el.innerHTML='<div style="font-size:12.5px;padding:8px 10px;border-radius:var(--r);background:var(--bg3);line-height:1.6">🎨 Cobertura: '+nf(parseFloat(bob.espesor))+' µ × '+nf(pct)+' % = <b style="color:'+(s.falta?'var(--red)':'var(--green)')+'">'+nf(s.ind)+'</b> (mínimo '+MEZCLA_NEGRO.objetivo+')'
-    +' · 🧪 su mezcla es <b style="padding:1px 7px;border-radius:99px;color:#111;background:'+s.mz.color+'">'+s.mz.key+'</b> ('+s.mz.latas+' latas = '+nf(s.mz.pct)+' %)'
-    +(s.cambia?' <button class="btn btn-sm" style="margin-left:6px" onclick="_cubUsarSugerido('+s.sug+')">Usar '+s.mz.key+'</button> <span style="color:var(--text3)">(mueve la materia prima base lo mismo; después tocá Guardar)</span>':' ✓')+'</div>';
+  const minL=_mzLatas(bob.espesor);
+  const bts=MEZCLA_NEGRO.latas.filter(l=>l>=minL).map(l=>{const m=_mzInfo(l);const on=Math.abs(pct-m.pct)<0.006;
+    return '<button class="btn btn-sm" style="margin-left:4px;'+(on?'background:'+m.color+';color:#111;font-weight:800':'')+'" onclick="_cubUsarSugerido('+m.pct+')" title="'+l+' latas = '+nf(m.pct)+' %">'+m.key+(l===minL?' (por espesor)':'')+'</button>';}).join('');
+  el.innerHTML='<div style="font-size:12.5px;padding:8px 10px;border-radius:var(--r);background:var(--bg3);line-height:1.7">🎨 Cobertura: '+nf(parseFloat(bob.espesor))+' µ × '+nf(pct)+' % = <b style="color:'+(s.falta?'var(--red)':'var(--green)')+'">'+nf(s.ind)+'</b> (mínimo '+MEZCLA_NEGRO.objetivo+')'
+    +' · 🧪 mezcla <b style="padding:1px 7px;border-radius:99px;color:#111;background:'+s.mz.color+'">'+s.mz.key+'</b>'+(s.cambia?' <span style="color:var(--amber)">(la fórmula no está en una mezcla)</span>':' ✓')
+    +'<br>Poner en: '+bts+' <span style="color:var(--text3)">(mueve la materia prima base lo mismo; después tocá Guardar. Se puede elegir una mezcla de más latas que la del espesor, nunca de menos.)</span></div>';
 }
 function _cubUsarSugerido(sug){
   const col=_cubTipoColNegro(C.tipos_mp);if(!col)return;
