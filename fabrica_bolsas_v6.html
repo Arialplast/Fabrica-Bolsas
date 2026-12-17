@@ -2729,7 +2729,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17q</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17r</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8437,7 +8437,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17q';   // 17q: 🧪 mezclas — aviso «⏳ Esperando materia prima: X kg en N órdenes · falta … · llega dd/mm» (órdenes que «Respetar MP» corre fuera de hoy/mañana).
+const APP_BUILD='2026-12-17r';   // 17r: Planificar con «Respetar MP» — una OE que va a esperar la compra ya no retiene la materia prima que hay: pasa a las que pueden arrancar (Solbayres no se queda con el antihumedad de las chicas).
+// antes const APP_BUILD='2026-12-17q';   // 17q: 🧪 mezclas — aviso «⏳ Esperando materia prima: X kg en N órdenes · falta … · llega dd/mm» (órdenes que «Respetar MP» corre fuera de hoy/mañana).
 // antes const APP_BUILD='2026-12-17p';   // 17p: la mezcla de una bobina puede ser de MÁS latas que la de su espesor si la fórmula lo dice (German: las 3 medidas de Ezequiel en M6, la 178 de 27 µ incluida); en la fórmula, botones M4/M6/M7 (sólo las que llegan).
 // antes const APP_BUILD='2026-12-17o';   // 17o: el sensor de film lee siempre (German): la pérdida repartida es «🎈 pinchaduras cortas», no «Fotocélula: revisar apuntado»; no se le pregunta al operario si hubo globo + pinchazos; alarma «se pincha seguido» con qué revisar.
 // antes const APP_BUILD='2026-12-17n';   // 17n: 🧪 balance de mezclas (control de kilos) en Fórmulas de mezcla — había + preparado − salió en bobinas − quedó = sin explicar, por período entre conteos; el conteo de tachos lo carga la oficina con clave (sale de la estación).
@@ -14738,7 +14739,8 @@ function _capPintarBarra(){
 // que la capacidad medida: APAGADO el motor da exactamente lo de siempre (fechas como si la MP estuviera).
 // PRENDIDO (como un APS/MRP con material finito):
 //  · la MP de los lotes (kg disponibles) se asigna OE por OE en el orden de la cola — fórmula de la bobina
-//    × kg que le faltan; la de mayor prioridad se queda con lo que hay (asignación firme);
+//    × kg que le faltan; la de mayor prioridad se queda con lo que hay SI LE ALCANZA PARA ARRANCAR (17r: la que
+//    igual va a esperar la compra no retiene nada; lo que hay pasa a las siguientes que sí pueden hacerse);
 //  · una OE sin el kit completo no arranca antes de que llegue la compra de lo que le falta: fecha cargada
 //    para esa MP o, si no hay, hoy + plazo de reposición (queda marcada «estimada»);
 //  · la máquina no queda parada esperando: entra la siguiente OE con material si termina antes de que llegue
@@ -14767,9 +14769,18 @@ function _mpAsignar(activas,stock0,hoyStr,llegadas0){
     const kg=Math.max(0,(o.kg_totales||0)-kgP);
     const req=kg>0?_prgMPRequiere(o.bobina_id,kg):{};
     const ks=Object.keys(req).filter(k=>req[k]>0);
-    const falta={};let pct=1;
-    ks.forEach(k=>{const hay=Math.max(0,stock[k]||0),use=Math.min(hay,req[k]);stock[k]=hay-use;
+    const falta={},usa={};let pct=1;
+    ks.forEach(k=>{const hay=Math.max(0,stock[k]||0),use=Math.min(hay,req[k]);stock[k]=hay-use;usa[k]=use;
       if(req[k]-use>0.5){falta[k]=req[k]-use;}pct=Math.min(pct,use/req[k]);});
+    // 17r — LA QUE ESPERA NO RESERVA (German 17/12: «¿cómo se va a quedar Solbayres con el antihumedad si empieza mucho más
+    // tarde que las otras? no tiene lógica»). Antes, una OE sin el kit completo se quedaba con lo que había (26 kg de
+    // antihumedad para Solbayres, que necesita ~45) y las de atrás, que podían hacerse, también esperaban: máquinas paradas
+    // con material en planta. Como en los APS: una OE que va a esperar la compra NO retiene MP; lo que hay queda para las
+    // que pueden arrancar ya, y ella espera su compra por TODO lo que le falta de esa MP (faltaHoy = lo que le faltaba con
+    // lo que había, para leer). La liberada con faltante (04s) sí se queda con lo que hay: es decisión del planificador.
+    const espera=Object.keys(falta).length>0&&!o.mp_liberada_el;
+    const faltaHoy=Object.assign({},falta);
+    if(espera){ks.forEach(k=>{stock[k]=(stock[k]||0)+usa[k];});Object.keys(falta).forEach(k=>{falta[k]=req[k];});}
     let llega=null,estimado=false;const cubre={},sinCompra={};
     Object.keys(falta).forEach(k=>{
       let f=falta[k],fk=null;
@@ -14781,7 +14792,7 @@ function _mpAsignar(activas,stock0,hoyStr,llegadas0){
     // 04s: LIBERADA CON FALTANTE (decisión del planificador): se queda con la MP que hay (asignada arriba en su
     // turno de la cola) y NO espera la compra; el resto se informa (llegaResto) y kgPosible = lo que alcanza.
     const lib=!!o.mp_liberada_el&&Object.keys(falta).length>0;
-    out[o.id]={kg,req,falta,pct:Object.keys(falta).length?pct:1,llega:lib?null:llega,llegaResto:lib?llega:null,liberada:lib,kgPosible:Object.keys(falta).length?kg*pct:kg,estimado,cubre,sinCompra,sinFormula:kg>0&&!ks.length};
+    out[o.id]={kg,req,falta,faltaHoy,pct:Object.keys(falta).length?pct:1,llega:lib?null:llega,llegaResto:lib?llega:null,liberada:lib,kgPosible:Object.keys(falta).length?kg*pct:kg,estimado,cubre,sinCompra,sinFormula:kg>0&&!ks.length};
   });
   return out;
 }

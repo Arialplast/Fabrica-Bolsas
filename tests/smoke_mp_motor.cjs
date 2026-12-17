@@ -17,7 +17,15 @@ const A=[{id:1,bobina_id:10,kg_totales:1000},{id:2,bobina_id:10,kg_totales:500},
 // sin compras
 let R=_mpAsignar(A,{1:1200,2:100,3:80},'2026-11-04',{});
 t(!R[1].llega&&R[1].pct===1,'la primera de la cola se queda con la MP');
-t(R[2].llega&&Math.round(R[2].falta[1])===150&&Math.round(R[2].falta[2])===50&&R[2].estimado,'la segunda espera lo que falta (estimada sin compra)');
+t(R[2].llega&&Math.round(R[2].faltaHoy[1])===150&&Math.round(R[2].faltaHoy[2])===50&&R[2].estimado,'la segunda espera (le faltaban 150/50 con lo que había; estimada sin compra)');
+t(Math.round(R[2].falta[1])===Math.round(R[2].req[1])&&Math.round(R[2].falta[2])===Math.round(R[2].req[2]),'17r: la que espera no retiene nada → espera la compra por todo lo de esa MP');
+// 17r: la grande de arriba que no completa el kit NO se queda con lo que hay; la chica de atrás arranca
+{const A4=[{id:1,bobina_id:10,kg_totales:5000},{id:2,bobina_id:10,kg_totales:100}];
+ const R4=_mpAsignar(A4,{1:6000,2:100},'2026-11-04',{});
+ t(R4[1].llega&&!R4[2].llega&&R4[2].pct===1,'17r: Solbayres espera y la chica de atrás usa el material que hay');
+ const A5=[{id:1,bobina_id:10,kg_totales:5000,mp_liberada_el:'x'},{id:2,bobina_id:10,kg_totales:100}];
+ const R5=_mpAsignar(A5,{1:6000,2:100},'2026-11-04',{});
+ t(!R5[1].llega&&R5[2].llega,'17r: liberada a propósito (04s) sí se queda con lo que hay');}
 t(!R[3].llega,'otra MP no se ve afectada');
 // con compras: MP1 llega el 10 (100 kg) y el 12 (500 kg); MP2 el 9 (80 kg)
 const d=s=>new Date(s+'T06:00:00');
