@@ -2729,7 +2729,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17r</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17s</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8437,7 +8437,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17r';   // 17r: Planificar con «Respetar MP» — una OE que va a esperar la compra ya no retiene la materia prima que hay: pasa a las que pueden arrancar (Solbayres no se queda con el antihumedad de las chicas).
+const APP_BUILD='2026-12-17s';   // 17s: 🧪 mezclas — el número grande es lo que se PREPARA en pastones enteros (2 pastones = 200 kg · 14 latas), no los kg que se usan (170).
+// antes const APP_BUILD='2026-12-17r';   // 17r: Planificar con «Respetar MP» — una OE que va a esperar la compra ya no retiene la materia prima que hay: pasa a las que pueden arrancar (Solbayres no se queda con el antihumedad de las chicas).
 // antes const APP_BUILD='2026-12-17q';   // 17q: 🧪 mezclas — aviso «⏳ Esperando materia prima: X kg en N órdenes · falta … · llega dd/mm» (órdenes que «Respetar MP» corre fuera de hoy/mañana).
 // antes const APP_BUILD='2026-12-17p';   // 17p: la mezcla de una bobina puede ser de MÁS latas que la de su espesor si la fórmula lo dice (German: las 3 medidas de Ezequiel en M6, la 178 de 27 µ incluida); en la fórmula, botones M4/M6/M7 (sólo las que llegan).
 // antes const APP_BUILD='2026-12-17o';   // 17o: el sensor de film lee siempre (German): la pérdida repartida es «🎈 pinchaduras cortas», no «Fotocélula: revisar apuntado»; no se le pregunta al operario si hubo globo + pinchazos; alarma «se pincha seguido» con qué revisar.
@@ -13136,7 +13137,8 @@ function _mzPanelHtml(){
     const f=_mzFalta(pH,pM,st?st.kg:0);return{k,mz,pH,pM,st,f,av:_mzAvisos(k,st,pH,pM)};})
     .filter(x=>x.pH>=1||x.pM>=1||(x.st&&Math.abs(x.st.kg)>=10));
   const hoyF=new Date();const dia=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][hoyF.getDay()]+' '+String(hoyF.getDate()).padStart(2,'0')+'/'+String(hoyF.getMonth()+1).padStart(2,'0');
-  const res=fila.map(x=>'<span class="r'+(x.f.hoy<1?' ok':'')+'"><span class="mz-chip" style="background:'+x.mz.color+'">'+x.k+'</span>'+(x.f.hoy<1?'<b>✓</b>':'falta <b>'+k10(x.f.hoy)+'</b> kg')+'</span>').join('');
+  const P_=MEZCLA_NEGRO.pastonKg,pasDe=kg=>Math.ceil(kg/P_-0.05);   // 17s: se prepara por pastones enteros
+  const res=fila.map(x=>'<span class="r'+(x.f.hoy<1?' ok':'')+'"><span class="mz-chip" style="background:'+x.mz.color+'">'+x.k+'</span>'+(x.f.hoy<1?'<b>✓</b>':'preparar <b>'+(pasDe(x.f.hoy)*P_).toLocaleString('es-AR')+'</b> kg')+'</span>').join('');
   let h='<div class="mz2"><div class="mz2-hd"><span class="t">🧪 MEZCLAS</span><span class="f">'+dia+'</span>'
     +(_mzAbierto()?'':'<span class="mz2-res">'+(res||'<span class="r">nada programado</span>')+'</span>')
     +'<span class="sp"></span><button class="mz2-btn" onclick="eeMezclasToggle()">'+(_mzAbierto()?'▲ Achicar':'▼ Ver mezclas')+'</button></div>';
@@ -13148,7 +13150,7 @@ function _mzPanelHtml(){
     const latasDots='<span class="latas" title="'+x.mz.latas+' latas de '+MEZCLA_NEGRO.lataG+' g">'+Array.from({length:x.mz.latas},()=>'<i></i>').join('')+'</span>';
     return '<div class="mz2-c" style="--mzc:'+x.mz.color+'"><div class="top"><span class="nm">'+x.k+'</span><span class="rc">'+x.mz.latas+' latas por pastón<small>de '+MEZCLA_NEGRO.pastonKg+' kg de material</small></span>'+latasDots+'</div>'
       +(x.f.hoy<1?'<div class="mid listo"><div class="k">Para hoy</div><div class="v">✓ LISTO</div><div class="s2">'+(x.pH>=1?'lo de hoy ya está en los tachos':'hoy no se extruye '+x.k)+'</div></div>'
-        :'<div class="mid"><div class="k">Falta preparar hoy</div><div class="v">'+k10(x.f.hoy)+'<small> kg</small></div><div class="s">= '+pas+' pastón'+(pas===1?'':'es')+' · '+(pas*x.mz.latas)+' latas</div></div>')
+        :'<div class="mid"><div class="k">Preparar hoy</div><div class="v">'+pas+'<small> '+(pas===1?'pastón':'pastones')+'</small></div><div class="s">= '+(pas*MEZCLA_NEGRO.pastonKg).toLocaleString('es-AR')+' kg de material · '+(pas*x.mz.latas)+' latas</div><div class="s2">hoy se usan '+k10(x.f.hoy)+' kg'+(pas*MEZCLA_NEGRO.pastonKg-x.f.hoy>=10?'; lo que sobra queda en el tacho para mañana':'')+'</div></div>')   // 17s: German «dice 170 kg pero tiene que preparar 2 pastones de 100»
       +'<div class="facts"><div><div class="k">En tachos</div><div class="v'+(x.st&&x.st.kg<-50?' neg':'')+'">'+(x.st?k10(x.st.kg):'—')+'</div></div>'
       +'<div><div class="k">Usa hoy</div><div class="v">'+k10(x.pH)+'</div></div>'
       +'<div><div class="k">'+(x.f.man>=1&&x.f.man<x.pM-1?'Falta mañana':'Usa mañana')+'</div><div class="v">'+k10(x.f.man>=1&&x.f.man<x.pM-1?x.f.man:x.pM)+'</div></div></div>'
