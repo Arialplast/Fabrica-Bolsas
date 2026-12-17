@@ -2729,7 +2729,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17s</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17t</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8437,7 +8437,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17s';   // 17s: 🧪 mezclas — el número grande es lo que se PREPARA en pastones enteros (2 pastones = 200 kg · 14 latas), no los kg que se usan (170).
+const APP_BUILD='2026-12-17t';   // 17t: 🧪 «Preparé una tanda» — kilos en pastones (1 a 7 × 100 kg, viene marcado lo que falta hoy) + otra cantidad; aparecen siempre los extrusores (esquema de Extrusión: Pavoni, Massi, Córdova), primero los fichados.
+// antes const APP_BUILD='2026-12-17s';   // 17s: 🧪 mezclas — el número grande es lo que se PREPARA en pastones enteros (2 pastones = 200 kg · 14 latas), no los kg que se usan (170).
 // antes const APP_BUILD='2026-12-17r';   // 17r: Planificar con «Respetar MP» — una OE que va a esperar la compra ya no retiene la materia prima que hay: pasa a las que pueden arrancar (Solbayres no se queda con el antihumedad de las chicas).
 // antes const APP_BUILD='2026-12-17q';   // 17q: 🧪 mezclas — aviso «⏳ Esperando materia prima: X kg en N órdenes · falta … · llega dd/mm» (órdenes que «Respetar MP» corre fuera de hoy/mañana).
 // antes const APP_BUILD='2026-12-17p';   // 17p: la mezcla de una bobina puede ser de MÁS latas que la de su espesor si la fórmula lo dice (German: las 3 medidas de Ezequiel en M6, la 178 de 27 µ incluida); en la fórmula, botones M4/M6/M7 (sólo las que llegan).
@@ -13155,7 +13156,7 @@ function _mzPanelHtml(){
       +'<div><div class="k">Usa hoy</div><div class="v">'+k10(x.pH)+'</div></div>'
       +'<div><div class="k">'+(x.f.man>=1&&x.f.man<x.pM-1?'Falta mañana':'Usa mañana')+'</div><div class="v">'+k10(x.f.man>=1&&x.f.man<x.pM-1?x.f.man:x.pM)+'</div></div></div>'
       +x.av.map(a=>'<div class="av '+a[0]+'">'+escapeHtml(a[1])+'</div>').join('')
-      +'<button class="go" onclick="eeMzTanda(\''+x.k+'\')">✓ Preparé una tanda de '+x.k+'</button></div>';}).join('')+'</div>';
+      +'<button class="go" onclick="eeMzTanda(\''+x.k+'\','+(x.f.hoy<1?0:pas)+')">✓ Preparé una tanda de '+x.k+'</button></div>';}).join('')+'</div>';
   try{h+=_mzEsperanHtml();}catch(e){}
   const otrosHoy=D[0].otros.reduce((a,f)=>a+f.kg,0),otrosMan=D[1].otros.reduce((a,f)=>a+f.kg,0);
   h+='<div class="mz2-ft"><button class="mz2-btn" onclick="eeMzDetalle()">'+(EST.mzDet?'▲ Ocultar':'▼ Ver')+' qué se extruye con cada mezcla</button>'
@@ -13223,27 +13224,45 @@ function _mzPresentes(){
   (C.fichajes||[]).filter(f=>f.fecha===hoy||(f.fecha===ay&&String(f.hora||'')>='17:00')).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)).forEach(f=>{last[f.empleado_id]=f;});
   return (C.empleados||[]).filter(e=>last[e.id]&&last[e.id].tipo==='entrada');
 }
+// 17t: German «tienen que aparecer los extrusores: Pavoni, Massi, Córdova» — los de esquema de turno de Extrusión, siempre,
+// estén fichados o no (primero los fichados). Si no hay esquema de extrusión cargado, los fichados.
+function _mzOperarios(){
+  const esq=new Set((C.esquemas_turno||[]).filter(x=>/extrus/i.test(x.nombre||'')).map(x=>x.id));
+  const pres=new Set(_mzPresentes().map(e=>e.id));
+  let L=(C.empleados||[]).filter(e=>e.activo!==false&&esq.has(e.esquema_turno_id));
+  if(!L.length)L=(C.empleados||[]).filter(e=>pres.has(e.id));
+  return L.map(e=>({e,aca:pres.has(e.id)})).sort((a,b)=>(b.aca-a.aca)||String(a.e.apellido_nombre).localeCompare(String(b.e.apellido_nombre)));
+}
 const MZT={};
-function eeMzTanda(key){
-  MZT.key=key;MZT.kg=parseFloat(_mzLsGet('ee_mz_kg','500'))||500;MZT.emp=parseInt(_mzLsGet('ee_mz_emp',''))||null;MZT.modo='tanda';_mzTandaPintar();
+// 17t: German «Massi preparó 100 kg y el sistema no lo permite»: los kilos se eligen en PASTONES (1 a 7 de 100 kg), que es
+// como se prepara; viene marcado lo que falta para hoy de esa mezcla. «Otra cantidad» para un pastón incompleto.
+function eeMzTanda(key,pasSug){
+  MZT.key=key;const P=MEZCLA_NEGRO.pastonKg;
+  MZT.kg=pasSug>0?pasSug*P:(parseFloat(_mzLsGet('ee_mz_kg',String(P)))||P);
+  MZT.emp=parseInt(_mzLsGet('ee_mz_emp',''))||null;MZT.modo='tanda';MZT.otra=false;_mzTandaPintar();
 }
 function eeMzConteo(){return pedirAdminYEjecutar(()=>_eeMzConteoAdmin());}
-function _eeMzConteoAdmin(){MZT.key=MZT.key||'M6';MZT.kg=0;MZT.emp=parseInt(_mzLsGet('ee_mz_emp',''))||null;MZT.modo='conteo';_mzTandaPintar();}
+function _eeMzConteoAdmin(){MZT.key=MZT.key||'M6';MZT.kg=0;MZT.emp=parseInt(_mzLsGet('ee_mz_emp',''))||null;MZT.modo='conteo';MZT.otra=true;_mzTandaPintar();}
 function _mzTandaPintar(){
-  const conteo=MZT.modo==='conteo';const mz=_mzInfo(parseInt(MZT.key.slice(1)));
-  const pres=_mzPresentes();const emps=pres.length?pres:(C.empleados||[]).filter(e=>e.activo!==false).slice(0,0);
-  if(MZT.emp&&!emps.some(e=>e.id===MZT.emp)){const e=(C.empleados||[]).find(x=>x.id===MZT.emp);if(e)emps.unshift(e);}
-  const nm=e=>String(e.apellido_nombre||e.nombre||'').split(/[ ,]+/).filter(Boolean).slice(0,2).join(' ');
+  const conteo=MZT.modo==='conteo';const mz=_mzInfo(parseInt(MZT.key.slice(1)));const P=MEZCLA_NEGRO.pastonKg;
+  const ops=_mzOperarios();
+  if(MZT.emp&&!ops.some(o=>o.e.id===MZT.emp)){const e=(C.empleados||[]).find(x=>x.id===MZT.emp);if(e)ops.push({e,aca:false});}
+  const nm=e=>{const p=String(e.apellido_nombre||e.nombre||'').split(/[ ,]+/).filter(Boolean);return p.slice(0,2).join(' ');};
+  const pasN=[1,2,3,4,5,6,7];const esPas=!MZT.otra&&MZT.kg%P===0&&MZT.kg/P>=1&&MZT.kg/P<=7;
   _eeModal('<div class="modal-title" style="font-size:22px">'+(conteo?'📏 Conté los tachos':'✓ Preparé una tanda')+'</div>'
     +'<div class="mz2-lbl">Mezcla</div><div class="mz2-pick">'+MEZCLA_NEGRO.latas.slice().sort((a,b)=>b-a).map(l=>{const m=_mzInfo(l);
       return '<button class="mzk" style="--mzc:'+m.color+'" aria-pressed="'+(m.key===MZT.key)+'" onclick="MZT.key=\''+m.key+'\';_mzTandaPintar()">'+m.key+'<br><span style="font-size:13px;font-weight:600">'+l+' latas</span></button>';}).join('')+'</div>'
-    +'<div class="mz2-lbl">'+(conteo?'Kilos que hay en los tachos de '+MZT.key:'Kilos preparados')+'</div><div class="mz2-pick">'
-      +(conteo?[0,100,200,300,500]:[300,400,500,600,700]).map(v=>'<button aria-pressed="'+(MZT.kg===v)+'" onclick="MZT.kg='+v+';_mzTandaPintar()">'+v+'</button>').join('')
-      +'<input type="number" inputmode="numeric" min="0" step="10" value="'+MZT.kg+'" onchange="MZT.kg=parseFloat(this.value)||0;_mzTandaPintar()" style="width:110px;min-height:56px;font-size:20px;font-weight:800;text-align:center;border-radius:12px;border:2px solid var(--border);background:var(--bg2);color:var(--text)"></div>'
-    +(!conteo?'<div style="font-size:15px;color:var(--text2);margin:-4px 0 8px">= '+Math.round(MZT.kg/MEZCLA_NEGRO.pastonKg*10)/10+' pastones · '+Math.round(MZT.kg/MEZCLA_NEGRO.pastonKg*mz.latas)+' latas de negro</div>':'')
-    +'<div class="mz2-lbl">¿Quién la preparó?</div><div class="mz2-pick">'+(emps.length?emps.slice(0,10).map(e=>'<button aria-pressed="'+(MZT.emp===e.id)+'" onclick="MZT.emp='+e.id+';_mzTandaPintar()" style="font-size:16px">'+escapeHtml(nm(e))+'</button>').join(''):'<span style="font-size:14px;color:var(--text2)">No hay nadie fichado ahora: se guarda sin nombre.</span>')+'</div>'
-    +'<button class="mz2-ok" style="background:'+mz.color+'" '+(MZT.kg>0||conteo?'':'disabled')+' onclick="eeMzGuardar()">'+(conteo?'Guardar: en tachos de '+MZT.key+' hay '+MZT.kg+' kg':'✓ Guardar tanda de '+MZT.kg+' kg de '+MZT.key)+'</button>'
+    +(conteo
+      ?'<div class="mz2-lbl">Kilos que hay en los tachos de '+MZT.key+'</div><div class="mz2-pick"><input type="number" inputmode="numeric" min="0" step="1" value="'+MZT.kg+'" oninput="MZT.kg=parseFloat(this.value)||0" style="width:140px;min-height:56px;font-size:20px;font-weight:800;text-align:center;border-radius:12px;border:2px solid var(--border);background:var(--bg2);color:var(--text)"></div>'
+      :'<div class="mz2-lbl">¿Cuántos pastones de '+P+' kg?</div><div class="mz2-pick">'
+        +pasN.map(n=>'<button aria-pressed="'+(esPas&&MZT.kg===n*P)+'" onclick="MZT.otra=false;MZT.kg='+(n*P)+';_mzTandaPintar()" style="min-width:70px">'+n+'<br><span style="font-size:12px;font-weight:600">'+(n*P)+' kg</span></button>').join('')
+        +'<button aria-pressed="'+(!esPas)+'" onclick="MZT.otra=true;_mzTandaPintar()" style="font-size:14px">Otra<br>cantidad</button></div>'
+        +(!esPas?'<div class="mz2-pick"><input id="mz-kg-otra" type="number" inputmode="numeric" min="1" step="1" value="'+(MZT.kg||'')+'" placeholder="kg" oninput="MZT.kg=parseFloat(this.value)||0;var b=document.getElementById(\'mz-ok\');if(b){b.disabled=!(MZT.kg>0);b.textContent=\'✓ Guardar tanda de \'+(MZT.kg||0)+\' kg de '+MZT.key+'\';}" style="width:140px;min-height:56px;font-size:20px;font-weight:800;text-align:center;border-radius:12px;border:2px solid var(--border);background:var(--bg2);color:var(--text)"><span style="align-self:center;font-size:15px;color:var(--text2)">kg</span></div>':'')
+        +'<div style="font-size:15px;color:var(--text2);margin:-4px 0 8px">'+(esPas?(MZT.kg/P)+' pastón'+(MZT.kg/P===1?'':'es')+' = '+MZT.kg+' kg · ':'')+Math.round(MZT.kg/P*mz.latas*10)/10+' latas de negro</div>')
+    +'<div class="mz2-lbl">¿Quién la preparó?</div><div class="mz2-pick">'+(ops.length?ops.map(o=>'<button aria-pressed="'+(MZT.emp===o.e.id)+'" onclick="MZT.emp='+o.e.id+';_mzTandaPintar()" style="font-size:16px">'+escapeHtml(nm(o.e))+(o.aca?'':'<br><span style="font-size:11.5px;font-weight:600;color:var(--text2)">no fichado</span>')+'</button>').join(''):'<span style="font-size:14px;color:var(--text2)">No hay operarios de extrusión cargados: se guarda sin nombre.</span>')+'</div>'
+    +'<button id="mz-ok" class="mz2-ok" style="background:'+mz.color+'" '+(MZT.kg>0||conteo?'':'disabled')+' onclick="eeMzGuardar()">'+(conteo?'Guardar conteo de '+MZT.key:'✓ Guardar tanda de '+MZT.kg+' kg de '+MZT.key)+'</button>'
     +'<button class="mz2-btn" style="width:100%;margin-top:8px" onclick="document.getElementById(\'ee-modal\').remove()">Cancelar</button>');
+  if(!esPas&&!conteo)setTimeout(()=>{const i=document.getElementById('mz-kg-otra');if(i)i.focus();},50);
 }
 async function eeMzGuardar(){
   const conteo=MZT.modo==='conteo';const kg=Math.round((parseFloat(MZT.kg)||0)*10)/10;
