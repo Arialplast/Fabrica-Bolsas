@@ -2644,7 +2644,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17g</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17h</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -7730,6 +7730,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
         <div class="fg"><select id="fm-bobina" onchange="renderFormulaBobina()"><option value="">— seleccionar —</option></select></div>
       </div>
       <div id="af-wrap" style="margin-bottom:1rem;"></div>
+      <div id="cub-wrap" style="margin-bottom:1rem;"></div>
       <div id="fm-wrap" style="display:none;">
         <div class="fp">
           <div class="fp-t" id="fm-titulo">Fórmula</div>
@@ -8350,7 +8351,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17g';   // 17g: tablero de corte — meta de OEE = lo ya logrado en los mejores días (no 85 % de manual), cada mejora cortada donde frena extrusión o la demanda, y en t y $ de contribución por semana
+const APP_BUILD='2026-12-17h';   // 17h: calidad de bolsa (Ezequiel Muñoz) — 🎨 cubrimiento del colorante negro en Fórmulas (µ × %, mínimo 30, % sugerido y costo); ⛔ bobina en RECHAZO pide confirmar al cargarla en corte; 🎈 pinchaduras por bobina (sensor del rodillo) por extrusora, bobina y cliente en la ficha Producción, con alarma > 2.
+// antes const APP_BUILD='2026-12-17g';   // 17g: tablero de corte — meta de OEE = lo ya logrado en los mejores días (no 85 % de manual), cada mejora cortada donde frena extrusión o la demanda, y en t y $ de contribución por semana
 // antes '2026-12-17f';   // 17f: Tablero de gestión de corte (capacidad → carga del plan → OEE → TEEP, qué rinde más, día por día con lectura) arriba en 📊 OEE y en Velocidades reales.
 // const APP_BUILD='2026-12-17e';   // 17e: 📊 OEE de corte suma el TEEP (OEE sobre las 24 h): franja «Día completo», cascada desde el calendario, OEE + TEEP por día y TEEP por cortadora.
 // const APP_BUILD='2026-12-17d';   // 17d: Velocidades reales · corte en dos bloques sin mezclar: (1) producción por día con USO DE LAS 24 H por cortadora; (2) OEE POR DÍA (disponibilidad × rendimiento × calidad) sobre el turno planificado, mismo cálculo que 📊 OEE.
@@ -18312,7 +18314,7 @@ async function _cvvMostrarBobinas(id){
   const oc=C.ord_corte.find(x=>x.id===id);const prod=oc&&(C.productos.find(p=>p.id===oc.producto_id)||oc.productos);
   const tipo=prod&&prod.bobina_id;
   if(!tipo){box.innerHTML='<div style="font-size:12px;color:var(--red)">El producto no tiene bobina definida: cargala desde el panel de corte.</div>';return;}
-  const{data,error}=await sb.from('bobinas_producidas').select('id,numero_bobina,metros_reales,kg_reales,fecha_produccion,orden_id,bobina_tipo_id,en_stock,anulada,extrusoras(nombre)')
+  const{data,error}=await sb.from('bobinas_producidas').select('id,numero_bobina,metros_reales,kg_reales,fecha_produccion,orden_id,bobina_tipo_id,en_stock,anulada,estado_calidad,error_pct,extrusoras(nombre)')
     .eq('bobina_tipo_id',tipo).eq('en_stock',true).eq('anulada',false).order('fecha_produccion',{ascending:false}).limit(60);
   if(error){box.innerHTML='<div style="font-size:12px;color:var(--red)">No se pudo buscar: '+escapeHtml(error.message)+'</div>';return;}
   const oe=oc.orden_extrusion_id;
@@ -18321,7 +18323,7 @@ async function _cvvMostrarBobinas(id){
   const fila=b=>{let duena='';try{const d=_bobDuenaViva(b,oc);if(d)duena=' <span style="color:var(--red);font-weight:700">⛔ es de '+escapeHtml(d.cliente||d.numero_orden)+'</span>';}catch(e){}
     return '<div class="cvv-bobf" data-n="'+escapeHtml(String(b.numero_bobina).toUpperCase())+'" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px">'
       +'<span><strong>'+escapeHtml(b.numero_bobina)+'</strong> · '+(parseFloat(b.metros_reales)||0).toLocaleString('es-AR')+' m · '+escapeHtml(b.extrusoras?b.extrusoras.nombre:'')+' · '+escapeHtml(String(b.fecha_produccion||''))
-      +(b.orden_id&&b.orden_id===oe?' <span style="color:var(--green);font-weight:700">de su OE</span>':'')+duena+'</span>'
+      +(b.orden_id&&b.orden_id===oe?' <span style="color:var(--green);font-weight:700">de su OE</span>':'')+duena+(_bobRechazoTxt(b)?' <span style="color:var(--red);font-weight:700">⛔ RECHAZO</span>':'')+'</span>'
       +'<button class="btn btn-sm btn-primary" onclick="_cvvCargarBobina('+id+','+b.id+')">Cargar a esta OC</button></div>';};
   box.innerHTML='<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Bobinas de este tipo en stock ('+l.length+')</div>'
     +'<input type="text" placeholder="Buscar número (ej 06894)" style="width:100%;margin-bottom:4px" oninput="const q=this.value.trim().toUpperCase();document.querySelectorAll(\'.cvv-bobf\').forEach(x=>x.style.display=!q||x.dataset.n.includes(q)?\'\':\'none\')">'
@@ -18332,6 +18334,7 @@ async function _cvvMostrarBobinas(id){
 async function _cvvCargarBobina(id,bobId){
   const R=(window._cvvCtx||{})[id],b=(window._cvvBobsLista||[]).find(x=>x.id===bobId),oc=C.ord_corte.find(x=>x.id===id);
   if(!R||!b||!oc)return;
+  {const _rz=_bobRechazoTxt(b);if(_rz&&!confirm(_rz))return;}
   if(!confirm('¿Cargar la bobina '+b.numero_bobina+' ('+(parseFloat(b.metros_reales)||0).toLocaleString('es-AR')+' m) a '+oc.numero_orden+'?\n\nSale del stock y queda como cortada en '+_cvvMaqNom(R.maqPpal)+'.'))return;
   const hora=R.fin?new Date(R.fin-60000):new Date();
   pedirAdminYEjecutar(async()=>{
@@ -20461,6 +20464,17 @@ function _bobAvisoDuena(b,oc){
     +'Si la cortás para '+oc.numero_orden+' ('+(oc.cliente||'—')+'), a '+(d.cliente||'esa orden')+' le van a faltar '+(parseFloat(b.metros_reales)||0).toLocaleString('es-AR')+' m.\n\n'
     +'¿Seguro que querés usar ESTA bobina?';
 }
+// 17h: bobina en RECHAZO (la balanza la dio fuera del límite de peso). BOB-03871 (−8,3 %) terminó en
+// bolsas de Ezequiel Muñoz. No se bloquea (la planta no se frena, regla de German): se avisa en rojo con
+// lo que pesó de menos/de más y el operario tiene que confirmar. '' = no es RECHAZO.
+function _bobRechazoTxt(b){
+  if(!b||String(b.estado_calidad||'').toUpperCase()!=='RECHAZO')return '';
+  const e=parseFloat(b.error_pct);
+  return '⛔ La bobina '+b.numero_bobina+' está RECHAZADA\n\n'
+    +'En la balanza salió '+(isFinite(e)?(e>0?'+':'')+e.toLocaleString('es-AR',{maximumFractionDigits:1})+' % ':'')
+    +'fuera del peso que tenía que tener'+(isFinite(e)?(e<0?': el film es más FINO que lo que pide el producto.':': el film es más grueso que lo que pide el producto.'):'.')+'\n\n'
+    +'Si la cortás, esas bolsas le llegan así al cliente.\n\n¿Cortarla igual?';
+}
 // Inserta asociaciones con 'origen'; si la columna todavía no existe en la base, reintenta sin ella.
 async function _ocbInsert(rows){
   let r=await sb.from('orden_corte_bobinas').insert(rows);
@@ -21552,6 +21566,8 @@ async function asociarBobinasOrdenCorte(){
     const otra=bobs.find(b=>(b.bobina_tipo_id??b.bobinas?.id)!==tipoRef);
     if(otra){msg.style.color='var(--red)';msg.textContent='Todas las bobinas seleccionadas deben ser del mismo tipo.';return;}
   }
+  // 17h: bobinas en RECHAZO → confirmar una por una
+  for(const b of bobs){const _rz=_bobRechazoTxt(b);if(_rz&&!confirm(_rz)){msg.style.color='var(--amber)';msg.textContent='No se asoció nada: la bobina '+b.numero_bobina+' está rechazada.';return;}}
   // Validar límite 115%
   const mtsUsados=_mtsRealesOC(oc);
   const mtsNuevos=bobs.reduce((s,b)=>s+(b.metros_reales||0),0);
@@ -23650,7 +23666,7 @@ function go(name){
   if(name==='plan-empresa')renderPlanEmpresa();   // 17a
   if(name==='mp-recepcion'){REC.hecho=null;REC.prov=null;REC.extra=[];renderRecepcionMP();}   // 04m
   if(name==='mp-inventario'){renderInvAlerta();renderInvHist();poblarInvOp();}
-  if(name==='mp-formulas'){poblarSelectsFormulas();renderFormulaBobina();auditFormulas();}
+  if(name==='mp-formulas'){poblarSelectsFormulas();renderFormulaBobina();auditFormulas();try{renderCubrimiento();}catch(e){console.warn('cubrimiento',e);}}
   if(name==='costos')renderCostos();
   if(name==='pedidos'){ventasTab('dashboard');}
   if(name==='detalle-pedido'){if(window._dpPedidoId)renderDetallePedidoPagina(window._dpPedidoId);}
@@ -69275,7 +69291,9 @@ async function _pfProdCargar(){
       sb.from('paradas_motivos').select('area,maquina_id,desde,hasta,minutos,motivo').gte('desde',new Date(Date.now()-84*86400000).toISOString()),
       _traerQ(()=>sb.from('corte_tandas').select('id,maquina,inicio,fin,sin_hora').gte('inicio',new Date(Date.now()-84*86400000).toISOString()).order('inicio').order('id')),
       sb.from('inventarios_mp').select('id,fecha,estado,inventario_detalle(lote_id,kg_sistema,kg_real_total,diferencia_kg)').gte('fecha',d60).neq('estado','anulado').order('fecha',{ascending:false})]);
-    PE._pfProd={k:hoy,t:Date.now(),bob:(rb.data||[]).filter(b=>!b.anulada),par:rp.data||[],tan:(rt.data||[]).filter(t=>!t.sin_hora&&t.inicio&&t.fin),inv:ri.data||[]};
+    // 17h: pinchaduras por bobina (sensor del rodillo, sql/plc_pinchaduras_bobinas_2026-12-17.sql). Si la función no está, la ficha sigue.
+    let pin=null,pinErr=null;try{const r=await sb.rpc('plc_pinchaduras_bobinas',{p_desde:localDate(new Date(Date.now()-28*86400000))});if(r.error)pinErr=r.error.message;else pin=r.data||[];}catch(e){pinErr=String(e&&e.message||e);}
+    PE._pfProd={k:hoy,t:Date.now(),bob:(rb.data||[]).filter(b=>!b.anulada),par:rp.data||[],tan:(rt.data||[]).filter(t=>!t.sin_hora&&t.inicio&&t.fin),inv:ri.data||[],pin,pinErr};
   }catch(e){console.warn('ficha producción',e);PE._pfProd={k:hoy,t:Date.now(),err:String(e&&e.message||e),bob:[],par:[],tan:[],inv:[]};}
   finally{PE._pfProdCarg=false;}
 }
@@ -69331,6 +69349,48 @@ function _pfMaquinasHtml(X){
    +'<div class="dk-mut" style="font-size:11.5px;margin-top:5px">Horas paradas sin contar dos veces las paradas encimadas. «Sin motivo» = paradas que nadie clasificó: sin motivo no se ataca la causa.</div></div>';
   return h;
 }
+// ===== 🎈 PINCHADURAS POR BOBINA (17h) =====
+// German 17/12: «una pinchadura dura 5-10 segundos o más, el sensor está en los rodillos de recolección
+// al final; si el cuentametros anda y el sensor de film no, es pinchadura». La cuenta la hace la base
+// (plc_pinchaduras_bobinas): cada racha de minutos con ≥ 5 % del minuto sin film = 1 pinchadura, en la
+// bobina que se estaba bobinando. Acá: por extrusora, por bobina × extrusora, por cliente y las bobinas
+// que pasan de PF_PINCH.aviso. Sólo EXT-01, EXT-03 y EXT-07 tienen sensor.
+const PF_PINCH={aviso:2,minBobCli:8};
+// Pura
+function _pfPinchResumen(rows){
+  const R=(rows||[]).filter(r=>r&&r.bobina_producida_id!=null);
+  const ag=(key)=>{const m={};R.forEach(r=>{key(r).forEach(k=>{if(!k)return;const o=m[k]=m[k]||{k,bob:0,pin:0,con:0,mas:0,kg:0};o.bob++;o.pin+=r.pinchaduras||0;o.con+=(r.pinchaduras||0)>0?1:0;o.mas+=(r.pinchaduras||0)>PF_PINCH.aviso?1:0;o.kg+=parseFloat(r.kg)||0;});});
+    return Object.values(m).map(o=>Object.assign(o,{porBob:o.bob?o.pin/o.bob:0,pctCon:o.bob?o.con/o.bob*100:0}));};
+  const tot=R.reduce((a,r)=>a+(r.pinchaduras||0),0);
+  return{n:R.length,tot,porBob:R.length?tot/R.length:0,
+    porExt:ag(r=>[r.extrusora||('EXT '+r.extrusora_id)]).sort((a,b)=>b.porBob-a.porBob),
+    porTipo:ag(r=>[(r.bobina_tipo||'?')+' · '+(r.extrusora||'?')]).filter(o=>o.bob>=5).sort((a,b)=>b.porBob-a.porBob),
+    porCli:ag(r=>String(r.clientes||'').split(' · ').map(x=>x.trim())).filter(o=>o.bob>=PF_PINCH.minBobCli).sort((a,b)=>b.porBob-a.porBob),
+    mas2:R.filter(r=>(r.pinchaduras||0)>PF_PINCH.aviso).sort((a,b)=>(b.pinchaduras-a.pinchaduras)||String(b.fecha).localeCompare(String(a.fecha)))};
+}
+function _pfPinchHtml(X){
+  if(!X)return '';
+  if(!X.pin)return X.pinErr?'<div class="card vel-c"><div class="vel-ct">🎈 Pinchaduras por bobina</div><div class="dk-mut" style="font-size:12.5px">No se pudo leer: '+escapeHtml(X.pinErr)+(/plc_pinchaduras_bobinas/.test(X.pinErr)?' — falta correr sql/plc_pinchaduras_bobinas_2026-12-17.sql en Supabase.':'')+'</div></div>':'';
+  const R=_pfPinchResumen(X.pin);if(!R.n)return '';
+  const f2=v=>v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}),f0=v=>Math.round(v).toLocaleString('es-AR');
+  const fd=x=>x?String(x).slice(0,10).split('-').reverse().slice(0,2).join('/'):'';
+  const col=v=>v>=R.porBob*1.5?'#b91c1c':v>=R.porBob*1.15?'#b45309':'';
+  const tabla=(tit,L,lim)=>'<div><div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#64748b;margin:8px 0 4px">'+tit+'</div><table class="cen-m"><thead><tr><th class="l"></th><th>Bobinas</th><th>Pinchaduras</th><th>Por bobina</th><th>Bobinas con alguna</th><th>Con más de '+PF_PINCH.aviso+'</th></tr></thead><tbody>'
+    +L.slice(0,lim).map(o=>'<tr><td class="l"><b>'+escapeHtml(o.k)+'</b></td><td>'+o.bob+'</td><td>'+o.pin+'</td><td style="font-weight:700;color:'+(col(o.porBob)||'inherit')+'">'+f2(o.porBob)+'</td><td>'+f0(o.pctCon)+' %</td><td>'+(o.mas||'—')+'</td></tr>').join('')+'</tbody></table></div>';
+  const peor=R.porExt[0];
+  return '<div class="card vel-c"><div class="vel-ct">🎈 Pinchaduras por bobina · sensor del rodillo · últimas 4 semanas</div>'
+    +'<div style="font-size:13px;line-height:1.55;margin-bottom:4px">Promedio de la planta: <b>'+f2(R.porBob)+' pinchaduras por bobina</b> ('+R.tot+' en '+R.n+' bobinas).'
+    +(peor&&R.porExt.length>1?' Se pincha más: <b style="color:#b91c1c">'+escapeHtml(peor.k)+'</b> ('+f2(peor.porBob)+' por bobina).':'')+'</div>'
+    +tabla('Por extrusora',R.porExt,10)
+    +(R.porTipo.length?tabla('Por bobina y extrusora (las que más se pinchan, con 5 bobinas o más)',R.porTipo,8):'')
+    +(R.porCli.length?tabla('Por cliente (con '+PF_PINCH.minBobCli+' bobinas o más)',R.porCli,8):'')
+    +'<div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#64748b;margin:10px 0 4px">⚠ Bobinas con más de '+PF_PINCH.aviso+' pinchaduras</div>'
+    +(R.mas2.length?'<table class="cen-m"><thead><tr><th class="l">Bobina</th><th>Fecha</th><th>Extrusora</th><th class="l">Tipo</th><th>Pinchaduras</th><th class="l">Cliente</th></tr></thead><tbody>'
+      +R.mas2.slice(0,15).map(r=>'<tr><td class="l"><b>'+escapeHtml(r.numero_bobina||'')+'</b></td><td>'+fd(r.fecha)+'</td><td>'+escapeHtml(r.extrusora||'')+'</td><td class="l">'+escapeHtml(r.bobina_tipo||'')+'</td><td style="font-weight:700;color:#b91c1c">'+r.pinchaduras+'</td><td class="l">'+escapeHtml(r.clientes||'en stock')+'</td></tr>').join('')
+      +'</tbody></table>'+(R.mas2.length>15?'<div class="dk-mut" style="font-size:11.5px">y '+(R.mas2.length-15)+' más.</div>':'')
+      :'<div class="dk-mut" style="font-size:12.5px">Ninguna en las últimas 4 semanas.</div>')
+    +'<div class="dk-mut" style="font-size:11.5px;line-height:1.5;margin-top:6px">Cómo se cuenta: el sensor de film está en los rodillos de recolección, al final. Cuando se pincha el globo, el film deja de llegar unos segundos mientras el cuentametros sigue girando. Cada vez que pasa eso es una pinchadura, y va a la bobina que se estaba bobinando. Los datos llegan minuto a minuto: dos pinchaduras en el mismo minuto cuentan como una, así que es un mínimo. Sólo EXT-01, EXT-03 y EXT-07 tienen sensor. En rojo, 50 % o más arriba del promedio; en naranja, 15 % o más.</div></div>';
+}
 function _pfProduccion(hoy){
   const X=PE._pfProd;if(!X||X.k!==hoy){_pfProdCargar().then(()=>{if(document.getElementById('page-plan-empresa')?.classList.contains('active')&&PE.tab==='fichas')renderPlanEmpresa();});return '<div style="padding:40px;text-align:center"><div class="spinner"></div><div class="dk-mut" style="margin-top:8px">Leyendo la telemetría de extrusión y corte…</div></div>';}
   const f0=v=>v==null||!isFinite(v)?'—':Math.round(v).toLocaleString('es-AR');const f1=v=>v==null||!isFinite(v)?'—':v.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -69385,6 +69445,7 @@ function _pfProduccion(hoy){
     +(PC.length&&PC[0].evitable&&kgH&&mkg?'<div style="font-size:12.5px;margin-top:6px">Recuperar la mitad de las 3 primeras = <b>'+f1(PC.filter(x=>x.evitable).slice(0,3).reduce((a,x)=>a+x.hSem/2,0))+' h/semana</b> ≈ <b>'+f0(PC.filter(x=>x.evitable).slice(0,3).reduce((a,x)=>a+x.hSem/2,0)*4.33*kgH)+' kg/mes</b> ≈ <b>'+fM(PC.filter(x=>x.evitable).slice(0,3).reduce((a,x)=>a+x.hSem/2,0)*4.33*kgH*mkg)+'/mes</b> de margen, si se venden (ficha Comercial).</div>':'')+'</div>'
     +'<div class="card vel-c"><div class="vel-ct">📏 Extrusión · dónde se va el tiempo <span class="dk-mut" style="font-weight:400;font-size:12px">· últimas 4 semanas, suma de las extrusoras · Cordova</span></div>'+tabla(PX,'ext')+'</div></div>';
   try{h+=_pfMaquinasHtml(X);}catch(e){console.warn('máquinas',e);}
+  try{h+=_pfPinchHtml(X);}catch(e){console.warn('pinchaduras',e);}
   // palancas de costo
   const pr=PE.d.prueba_ah;let PR=null;try{if(pr)PR=_pfPrueba(pr,X.bob,X.par,hoy);}catch(e){}
   const fila=(n,act,meta,plata,resp,sem)=>'<tr><td class="l"><b>'+n+'</b></td><td>'+act+'</td><td>'+meta+'</td><td>'+plata+'</td><td>'+resp+'</td><td>'+(sem==='ok'?'<span style="color:#15803d;font-weight:700">●</span>':sem==='aviso'?'<span style="color:#d97706;font-weight:700">●</span>':sem==='mal'?'<span style="color:#dc2626;font-weight:700">●</span>':'<span style="color:#94a3b8">●</span>')+'</td></tr>';
@@ -69407,6 +69468,7 @@ function _pfProduccion(hoy){
   // alarmas + bitácora
   const AL=[];if(cerr.length>=2&&cerr.slice(-2).every(s=>s.corteKg<8300))AL.push(['#b91c1c','Corte: 2 semanas seguidas debajo de 8,3 t ('+cerr.slice(-2).map(s=>f0(s.corteKg)).join(' y ')+' kg). Mirá «dónde se va el tiempo».']);
   const sp=PC.find(x=>/sin programa/i.test(x.causa));if(sp&&sp.hSem>0.5)AL.push(['#b91c1c','Corte parado «Sin programa»: '+f1(sp.hSem)+' h por semana. Es planificación: tiene que ser cero.']);
+  try{const R=X.pin?_pfPinchResumen(X.pin):null;if(R&&R.mas2.length)AL.push(['#b91c1c',R.mas2.length+' bobina'+(R.mas2.length>1?'s':'')+' con más de '+PF_PINCH.aviso+' pinchaduras en 4 semanas (la peor: '+R.mas2[0].numero_bobina+', '+R.mas2[0].pinchaduras+'). Ver «Pinchaduras por bobina».']);}catch(e){}
   const sm=P28.filter(p=>!p.motivo).length;if(sm)AL.push(['#b45309',sm+' paradas sin motivo en 4 semanas: sin motivo no se puede atacar la causa.']);
   if(diasMP!=null&&diasMP<3)AL.push(['#b91c1c','Quedan '+f1(diasMP)+' días de materia prima: comprar antes de que paren las extrusoras.']);
   if(kwh!=null&&kwh>objKwh*1.1)AL.push(['#b45309','Energía '+kwh.toLocaleString('es-AR',{maximumFractionDigits:3})+' kWh/kg, más de 10 % arriba de la meta.']);
@@ -76151,6 +76213,7 @@ async function _pcorteCargarBobina(ocId,bobId,maquinaId,origen,nota){
   // Advertencia si la bobina NO es de la OE asociada a esta OC (igual que Confección)
   const oeAsociadaId=oc.orden_extrusion_id||null;
   // 05b: dueña viva → aviso rojo con el cliente · sobrante de OE terminada → sin pregunta · stock libre → como siempre
+  {const _rz=_bobRechazoTxt(b);if(_rz&&!confirm(_rz)){_pcorteFeedback('No se cargó la bobina '+b.numero_bobina+': está rechazada.','var(--amber)','error');return;}}
   const _cls=_bobOrigenClase(b,oc);
   if(_cls==='duena'){
     if(!confirm(_bobAvisoDuena(b,oc)))return;
@@ -94943,7 +95006,7 @@ function renderFormulaBobina(){
       +'</div>'
       +'</div>';
   });
-  html+='</div>';
+  html+='</div><div id="fm-cub" style="margin-top:10px"></div>';
   compDiv.innerHTML=html;
   calcTotalFormula();
 }
@@ -94957,6 +95020,7 @@ function calcTotalFormula(){
     el.textContent=r2(total)+'%';
     el.style.color=Math.abs(total-100)<0.01?'var(--green)':total>100?'var(--red)':'var(--amber)';
   }
+  try{_cubLineaFormula();}catch(e){}
 }
 async function guardarFormula(){
   const bobId=parseInt(document.getElementById('fm-bobina')?.value);
@@ -94971,6 +95035,105 @@ async function guardarFormula(){
   if(rows.length){const{error}=await sb.from('formulas_bobina').insert(rows);if(error){msg.style.color='var(--red)';msg.textContent='Error: '+error.message;return;}}
   msg.style.color='var(--green)';msg.textContent='✓ Fórmula guardada.';
   await reload();renderFormulaBobina();
+}
+
+// ===== 🎨 CUBRIMIENTO DEL COLORANTE NEGRO (17h) =====
+// German 17/12 (dos clientes de Ezequiel Muñoz dejaron de comprar: «las bolsas grandes son muy
+// transparentes»): el colorante va en % fijo (1,2 %) sin importar el espesor, y lo que tapa la luz es
+// cuánto negro hay por m² de film = micrones × % de colorante. Con la bajada de 2 µ de septiembre las
+// bobinas finas quedaron con poco negro. Regla: cubrimiento mínimo 30 (ej. 25 µ × 1,2 %);
+// % sugerido = 30 ÷ micrones, sólo para subir, con tope 3 %. El costo extra sale del último precio de
+// compra del colorante y de la materia prima base de cada fórmula. Nada se cambia solo: «Usar sugerido»
+// sólo completa la fórmula; se guarda con el botón de siempre.
+const COLOR_CUB={objetivo:30,tope:3};
+function _cubTipoColNegro(tipos){return (tipos||[]).find(t=>/colorante\s*negro/i.test(t.nombre||''))||null;}
+function _cubPrecio(tipoId,lotes){
+  const l=(lotes||[]).filter(x=>x.tipo_mp_id===tipoId&&parseFloat(x.precio_kg)>0)
+    .sort((a,b)=>String(b.fecha_ingreso||'').localeCompare(String(a.fecha_ingreso||''))||((b.id||0)-(a.id||0)));
+  return l.length?parseFloat(l[0].precio_kg):null;
+}
+// Pura: cubrimiento y % sugerido de una bobina.
+function _cubSugerido(esp,pct,obj,tope){
+  esp=parseFloat(esp)||0;pct=parseFloat(pct)||0;if(!(esp>0))return null;
+  const ind=Math.round(esp*pct*10)/10;
+  let sug=pct;if(ind<obj-0.05)sug=Math.min(Math.ceil(obj/esp*100)/100,Math.max(tope,pct));
+  return{ind,sug,falta:ind<obj-0.05};
+}
+// Pura: una fila por bobina negra (las que llevan colorante negro en la fórmula).
+function _cubFilas(bobinas,formulas,tipos,lotes,kgTipo,obj,tope){
+  const col=_cubTipoColNegro(tipos);if(!col)return{filas:[],col:null,pCol:null};
+  const pCol=_cubPrecio(col.id,lotes);const filas=[];
+  (bobinas||[]).forEach(b=>{
+    const f=(formulas||[]).filter(x=>x.bobina_id===b.id);const c=f.find(x=>x.tipo_mp_id===col.id);if(!c)return;
+    const base=f.find(x=>x.es_base);const pBase=base?_cubPrecio(base.tipo_mp_id,lotes):null;
+    const pct=parseFloat(c.porcentaje)||0;const s=_cubSugerido(b.espesor,pct,obj,tope);if(!s)return;
+    const extraKg=(pCol!=null&&pBase!=null)?Math.max(0,(s.sug-pct)/100*(pCol-pBase)):null;
+    const kg90=(kgTipo&&kgTipo[b.id])||0;
+    filas.push({id:b.id,nombre:b.nombre,desc:b.descripcion||'',esp:parseFloat(b.espesor)||0,pct,ind:s.ind,sug:s.sug,falta:s.falta,
+      extraKg,kg90,extraMes:extraKg!=null?extraKg*kg90/3:null});
+  });
+  filas.sort((a,b)=>(b.falta-a.falta)||(b.kg90-a.kg90));
+  return{filas,col,pCol};
+}
+async function renderCubrimiento(){
+  const w=document.getElementById('cub-wrap');if(!w)return;
+  w.innerHTML='<div class="loading"><div class="spinner"></div> Calculando el cubrimiento del colorante…</div>';
+  const kgTipo={};
+  try{
+    const d90=localDate(new Date(Date.now()-90*86400000));
+    const bps=await _afTraer('bobinas_producidas','id,bobina_tipo_id,kg_reales,anulada',q=>q.gte('fecha_produccion',d90));
+    bps.forEach(b=>{if(!b.anulada&&b.bobina_tipo_id)kgTipo[b.bobina_tipo_id]=(kgTipo[b.bobina_tipo_id]||0)+(parseFloat(b.kg_reales)||0);});
+  }catch(e){console.warn('cubrimiento kg',e);}
+  const R=_cubFilas(C.bobinas,C.formulas,C.tipos_mp,C.lotes_mp,kgTipo,COLOR_CUB.objetivo,COLOR_CUB.tope);
+  if(!R.col){w.innerHTML='';return;}
+  const nf=v=>(v==null||!isFinite(v))?'—':v.toLocaleString('es-AR',{maximumFractionDigits:2});
+  const f0=v=>(v==null||!isFinite(v))?'—':Math.round(v).toLocaleString('es-AR');
+  const bajo=R.filas.filter(x=>x.falta),usadas=R.filas.filter(x=>x.kg90>0);
+  const mes=bajo.reduce((a,x)=>a+(x.extraMes||0),0);
+  w.innerHTML='<div class="fp"><div class="fp-t">🎨 Cubrimiento del colorante negro</div>'
+    +'<div style="font-size:12.5px;line-height:1.55;color:var(--text2);margin-bottom:8px">Lo que tapa la luz es cuánto colorante hay en cada m² de film: <b>micrones × % de colorante</b>. '
+    +'Una bobina más fina necesita más % para quedar igual de negra. Mínimo: <b>'+COLOR_CUB.objetivo+'</b> (por ejemplo 25 µ al 1,2 %). Tocá una fila para abrir su fórmula.</div>'
+    +'<div style="font-size:14px;margin-bottom:8px">'+(bajo.length
+      ?'<b style="color:var(--red)">'+bajo.length+'</b> de '+R.filas.length+' bobinas negras quedan debajo del mínimo. Llevarlas al mínimo cuesta <b>'+(mes>0?'$ '+f0(mes)+' por mes':'—')+'</b> con lo producido en los últimos 90 días'+(R.pCol?' (colorante a $ '+f0(R.pCol)+'/kg)':'')+'.'
+      :'<b style="color:var(--green)">Todas las bobinas negras llegan al mínimo.</b>')+'</div>'
+    +'<div style="overflow-x:auto"><table><thead><tr><th>Bobina</th><th>Espesor</th><th>Colorante</th><th>Cubrimiento</th><th>Sugerido</th><th>Cuesta de más por kg</th><th>Kilos 90 días</th><th>Por mes</th></tr></thead><tbody>'
+    +R.filas.map(x=>'<tr style="cursor:pointer;'+(x.kg90>0?'':'opacity:.55;')+'" onclick="_cubAbrir('+x.id+')">'
+      +'<td><b>'+escapeHtml(x.nombre)+'</b> <span style="font-size:11px;color:var(--text3)">'+escapeHtml(x.desc)+'</span></td>'
+      +'<td class="mono">'+nf(x.esp)+' µ</td><td class="mono">'+nf(x.pct)+' %</td>'
+      +'<td class="mono" style="font-weight:700;color:'+(x.falta?'var(--red)':'var(--green)')+'">'+nf(x.ind)+'</td>'
+      +'<td class="mono">'+(x.falta?'<b>'+nf(x.sug)+' %</b>':'—')+'</td>'
+      +'<td class="mono">'+(x.falta&&x.extraKg!=null?'$ '+f0(x.extraKg):'—')+'</td>'
+      +'<td class="mono">'+(x.kg90>0?f0(x.kg90):'—')+'</td>'
+      +'<td class="mono">'+(x.falta&&x.extraMes?'$ '+f0(x.extraMes):'—')+'</td></tr>').join('')
+    +'</tbody></table></div>'
+    +'<div style="font-size:11.5px;color:var(--text3);margin-top:6px">'+usadas.length+' de estas bobinas se produjeron en los últimos 90 días (las otras, en gris). Antes de cambiarlas todas, conviene probar una bobina con el % sugerido y mirarla contra la luz al lado de una actual.</div></div>';
+}
+function _cubAbrir(id){
+  const s=document.getElementById('fm-bobina');if(!s)return;s.value=String(id);renderFormulaBobina();
+  try{document.getElementById('fm-wrap').scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}
+}
+// Línea viva debajo de la fórmula abierta: se recalcula con lo que se tipea.
+function _cubLineaFormula(){
+  const el=document.getElementById('fm-cub');if(!el)return;
+  const bob=(C.bobinas||[]).find(b=>b.id===parseInt(document.getElementById('fm-bobina')?.value));
+  const col=_cubTipoColNegro(C.tipos_mp);
+  if(!bob||!col||!document.getElementById('fp-'+col.id)){el.innerHTML='';return;}
+  const pct=parseFloat(document.getElementById('fp-'+col.id).value)||0;
+  if(!(pct>0)){el.innerHTML='';return;}
+  const s=_cubSugerido(bob.espesor,pct,COLOR_CUB.objetivo,COLOR_CUB.tope);
+  if(!s){el.innerHTML='<div style="font-size:12px;color:var(--amber)">Esta bobina no tiene espesor cargado: no se puede calcular el cubrimiento.</div>';return;}
+  const nf=v=>v.toLocaleString('es-AR',{maximumFractionDigits:2});
+  el.innerHTML='<div style="font-size:12.5px;padding:8px 10px;border-radius:var(--r);background:var(--bg3)">🎨 Cubrimiento: '+nf(parseFloat(bob.espesor))+' µ × '+nf(pct)+' % = <b style="color:'+(s.falta?'var(--red)':'var(--green)')+'">'+nf(s.ind)+'</b> (mínimo '+COLOR_CUB.objetivo+')'
+    +(s.falta?' · sugerido <b>'+nf(s.sug)+' %</b> <button class="btn btn-sm" style="margin-left:6px" onclick="_cubUsarSugerido('+s.sug+')">Usar sugerido</button> <span style="color:var(--text3)">(baja la materia prima base lo mismo; después tocá Guardar)</span>':' ✓')+'</div>';
+}
+function _cubUsarSugerido(sug){
+  const col=_cubTipoColNegro(C.tipos_mp);if(!col)return;
+  const ic=document.getElementById('fp-'+col.id);if(!ic)return;
+  const ant=parseFloat(ic.value)||0,d=sug-ant;
+  const base=(C.tipos_mp||[]).find(t=>t.categoria==='base'&&(parseFloat(document.getElementById('fp-'+t.id)?.value)||0)>d);
+  ic.value=String(sug);
+  if(base){const ib=document.getElementById('fp-'+base.id);ib.value=String(Math.round(((parseFloat(ib.value)||0)-d)*1000)/1000);}
+  calcTotalFormula();
 }
 
 // ===== COSTOS =====
