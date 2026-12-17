@@ -5,7 +5,7 @@ const blk=n=>{const i=src.indexOf('function '+n+'(');if(i<0)throw new Error('fal
 const cst=n=>{const i=src.indexOf('const '+n+'=');return src.slice(i,src.indexOf(';\n',i)+1).replace('const '+n+'=','global.'+n+'=');};
 eval(cst('MEZCLA_NEGRO'));eval(cst('PF_PINCH'));
 global.localDate=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-['_mzLataPct','_mzLatas','_mzLatasDePct','_mzLatasEfectivas','_mzInfo','_cubTipoColNegro','_mzDeBobina','_cubPrecio','_cubSugerido','_cubFilas','_bobRechazoTxt','_pfPinchResumen','_mzPlan','_mzStock','_mzFalta','_mzAvisos','_mzBalance'].forEach(n=>eval('global.'+n+'='+blk(n).replace(/^function \w+/,'function')));
+['_mzLataPct','_mzLatas','_mzLatasDePct','_mzLatasEfectivas','_mzInfo','_cubTipoColNegro','_mzDeBobina','_cubPrecio','_cubSugerido','_cubFilas','_bobRechazoTxt','_pfPinchResumen','_mzPlan','_mzStock','_mzFalta','_mzAvisos','_mzBalance','_mzEsperanMP'].forEach(n=>eval('global.'+n+'='+blk(n).replace(/^function \w+/,'function')));
 
 // --- mezclas por latas (lata 280 g en pastón de 100 kg = 0,28 %) ---
 A(Math.abs(_mzLataPct()-0.28)<1e-9,'una lata = 0,28 %');
@@ -123,4 +123,11 @@ s=_cubSugerido(27,1.68);A(s.mz.key==='M6'&&!s.cambia,'178 (27 µ) con 1,68 %: qu
 s=_cubSugerido(27,1.2);A(s.mz.key==='M4'&&s.cambia,'27 µ con 1,2 %: M4 por espesor');
 s=_cubSugerido(18,1.12);A(s.mz.key==='M6','18 µ con 1,12 % (menos latas): sigue M6, nunca menos');
 A(_mzDeBobina({id:11,espesor:27},[{bobina_id:11,tipo_mp_id:2,porcentaje:1.68}],tipos).key==='M6','la estación ve la 178 en M6');
+
+// --- 17q: esperando materia prima ---
+const hasta=new Date(2026,11,19).getTime();
+const W=_mzEsperanMP({1:{kgRestantes:3470,ini:new Date(2026,11,22,6),mpLlega:new Date(2026,11,22),mpEstimado:true,mpFalta:{6:19}},2:{kgRestantes:200,ini:new Date(2026,11,17,12),mpLlega:new Date(2026,11,17,12),mpFalta:{6:2}},3:{kgRestantes:150}},
+  [{id:1,numero_orden:'ORD-06521',estado:'Pendiente',cliente:'SOLBAYRES'},{id:2,numero_orden:'X',estado:'Pendiente'},{id:3,numero_orden:'Y',estado:'En proceso'}],hasta);
+A(W.kg===3470&&W.ordenes.length===1&&W.falta[6]===19&&W.estimado,'sólo la que la MP corre fuera de hoy/mañana ('+JSON.stringify(W)+')');
+A(_mzEsperanMP({},[],hasta).kg===0,'sin esperas: nada');
 console.log(f?('FALLÓ '+f):'OK calidad_17h');process.exit(f?1:0);
