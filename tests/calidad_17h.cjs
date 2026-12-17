@@ -5,7 +5,7 @@ const blk=n=>{const i=src.indexOf('function '+n+'(');if(i<0)throw new Error('fal
 const cst=n=>{const i=src.indexOf('const '+n+'=');return src.slice(i,src.indexOf(';\n',i)+1).replace('const '+n+'=','global.'+n+'=');};
 eval(cst('MEZCLA_NEGRO'));eval(cst('PF_PINCH'));
 global.localDate=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-['_mzLataPct','_mzLatas','_mzInfo','_cubTipoColNegro','_mzDeBobina','_cubPrecio','_cubSugerido','_cubFilas','_bobRechazoTxt','_pfPinchResumen','_mzPlan','_mzStock','_mzFalta','_mzAvisos'].forEach(n=>eval('global.'+n+'='+blk(n).replace(/^function \w+/,'function')));
+['_mzLataPct','_mzLatas','_mzInfo','_cubTipoColNegro','_mzDeBobina','_cubPrecio','_cubSugerido','_cubFilas','_bobRechazoTxt','_pfPinchResumen','_mzPlan','_mzStock','_mzFalta','_mzAvisos','_mzBalance'].forEach(n=>eval('global.'+n+'='+blk(n).replace(/^function \w+/,'function')));
 
 // --- mezclas por latas (lata 280 g en pastón de 100 kg = 0,28 %) ---
 A(Math.abs(_mzLataPct()-0.28)<1e-9,'una lata = 0,28 %');
@@ -105,4 +105,15 @@ let F=_mzFalta(1200,1100,350);A(F.hoy===850&&F.man===1100,'falta hoy 850; mañan
 F=_mzFalta(400,600,700);A(F.hoy===0&&F.man===300,'sobran 300 de hoy: mañana falta 300');
 F=_mzFalta(400,0,-150);A(F.hoy===400,'cuenta negativa cuenta como 0');
 A(/_mzCargar\(\)/.test(blk('renderEstacionExt')),'la estación lee las tandas en su ciclo');
+
+// --- 17n: balance entre conteos ---
+const Bal=_mzBalance([T('M6',500,6),T('M6',500,9),T('M6',220,12,'conteo'),T('M6',300,13),T('M6',100,16,'conteo')],
+  [Bx(1,300,7),Bx(1,420,10),Bx(1,999,4),Bx(1,350,14),Bx(2,50,8)],keyDe,new Date(2026,11,17,20).getTime());
+const P0=Bal.M6.periodos[0],P1=Bal.M6.periodos[1];
+A(P0.inicial&&P0.ini===0&&P0.prep===1000&&P0.ext===720&&P0.fin===220&&P0.dif===60,'1er período: 0 + 1000 − 720 − 220 = 60 sin explicar ('+JSON.stringify(P0)+')');
+A(Math.abs(P0.pct-6)<1e-9,'60 de 1000 = 6 %');
+A(P1.ini===220&&P1.prep===300&&P1.ext===350&&P1.fin===100&&P1.dif===70,'2º: 220 + 300 − 350 − 100 = 70');
+A(Bal.M6.actual.teorico===100&&Bal.M6.actual.ini===100,'ahora: desde el último conteo');
+A(!Bal.M7,'sin tandas de M7: no aparece');
+A(!/eeMzConteo\(\)/.test(blk('_mzPanelHtml')),'la estación ya no tiene el botón de conteo');
 console.log(f?('FALLÓ '+f):'OK calidad_17h');process.exit(f?1:0);
