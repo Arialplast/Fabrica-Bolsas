@@ -1,0 +1,5 @@
+-- 17b (German 16/12): minutos cortando por cortadora y HORA, para cruzar con el turno planeado y los fichajes (uso tipo OEE).
+-- Tabla corte_vel_hora (maquina, hora, minutos, minutos_film, golpes, bolsas) + _vel_corte_horas_calc(t0,t1)
+-- + vel_corte_horas(p_desde) (resumen para días cerrados, en vivo hoy) + vel_corte_resumen_refrescar() la completa cada noche.
+-- Aplicado por migración «vel_corte_hora_16i» el 16/12; carga inicial desde 02/11 (44 días). 28 días como anon: 0,04 s.
+-- La suma por día coincide con corte_vel_dia.minutos (comprobado 14 y 15/12).
