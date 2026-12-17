@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17b</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17c</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8323,7 +8323,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17b';   // 17b: uso de las cortadoras como OEE: cortando dentro del turno PLANEADO ÷ turno planeado, con árbol de pérdidas (sin operario por fichajes + panel, paradas anotadas, sin explicar) y horas fuera del turno aparte (vel_corte_horas).
+const APP_BUILD='2026-12-17c';   // 17c: Velocidades reales usa la DISPONIBILIDAD del 📊 OEE de corte (una sola cuenta) en vez de un «uso» propio; se saca el árbol de pérdidas duplicado (está en el OEE).
+// antes 17b:   // 17b: uso de las cortadoras como OEE: cortando dentro del turno PLANEADO ÷ turno planeado, con árbol de pérdidas (sin operario por fichajes + panel, paradas anotadas, sin explicar) y horas fuera del turno aparte (vel_corte_horas).
 // antes 17a:   // 17a: pedido nuevo se tildaba al tipear la cantidad: las órdenes sugeridas se calculan una vez al dejar de tipear y el contador se lee una sola vez
 // antes '2026-12-16i';   // 16i: la página se congelaba («no responde»): duración de órdenes y recursos activos se calculaban recorriendo todas las bobinas una y otra vez; ahora se indexan una vez (mismo resultado, 20× más rápido)
 // antes 16h:   // 16h: Velocidades reales · CORTE · PRODUCCIÓN POR DÍA: kg o bolsas por cortadora y total (barras apiladas), % de uso (h cortando ÷ h de turno del Plan de recursos) y tabla día por día con g/bolsa; el ritmo y las pistas pasan a un bloque aparte.
@@ -79050,20 +79051,14 @@ async function _velCargar(){
   if(rcd.error){corte.err=rcd.error.message||String(rcd.error);}else corte.dias=rcd.data||[];
   if(!rpd.error)corte.pistas=rpd.data||[];
   if(!rpv.error)corte.vacias=rpv.data||[];
-  // 16j: uso como OEE = cortando dentro del turno planeado ÷ turno planeado; pérdidas: sin operario (fichajes + panel),
-  // paradas anotadas, sin explicar; aparte lo cortado fuera del plan
+  // 17c: el uso es la DISPONIBILIDAD del 📊 OEE de corte (una sola cuenta: minutos cortando ÷ minutos-máquina con
+  // cortador planificado según rol/turnos; paradas ≥ 5 min con motivo, microparadas < 5 min). Sólo los últimos 14 días.
+  corte.turnos=null;corte.oee=null;
   try{
-    const fs0=localDate(new Date(desdeMs)),iso0=new Date(fs0+'T00:00:00').toISOString();
-    const pag=async(mk)=>{let out=[];for(let i=0;i<20;i++){const{data,error}=await mk().range(i*1000,i*1000+999);if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break;}return out;};
-    const [hs,fi,oc,pa]=await Promise.all([
-      pag(()=>sb.rpc('vel_corte_horas',{p_desde:iso0})),
-      pag(()=>sb.from('fichajes').select('empleado_id,fecha,hora,tipo').gte('fecha',localDate(new Date(desdeMs-86400000))).order('fecha').order('hora')),
-      pag(()=>sb.from('orden_corte_bobinas').select('maquina_id,empleado_id,fecha_asignacion').gte('fecha_asignacion',iso0)),
-      pag(()=>sb.from('paradas_motivos').select('maquina_id,desde,hasta,motivo').eq('area','corte').gte('desde',iso0))]);
-    const plan=_velPlanCorte(fs0,localDate(),rpl&&!rpl.error?rpl.data:[]);
-    const pres=_velPresCorte(oc,fi,Date.now());
-    corte.turnos=_velUsoCorte(fs0,localDate(),plan,pres,hs,pa);
-  }catch(e){console.warn('uso de cortadoras',e);corte.turnos=_velTurnosCorte(localDate(new Date(desdeMs)),localDate(),rpl&&!rpl.error?rpl.data:[]);}
+    await _oeeCorteCargar();
+    if(OEE.c){const bak=OEE.dias;OEE.dias=Math.min(dias,OEEC_REF_DIAS);let R=null;try{R=_oeeCorte();}finally{OEE.dias=bak;}
+      if(R){const T={};(R.porDia||[]).forEach(x=>{if(x.disp>0)T['tot|'+x.fs]=Math.min(1,x.cut/x.disp);});corte.turnos=T;corte.oee={A:R.A,dias:Math.min(dias,OEEC_REF_DIAS),micro:R.micro,par:(R.PAR||[]).length};}}
+  }catch(e){console.warn('OEE de corte',e);}
   if(!rpd.error&&rpd.data&&rpd.data.length===0)corte.pistas=[];
   return{maqs,corte,desdeMs,ts:Date.now()};
 }
@@ -79234,93 +79229,16 @@ function _velTurnosCorte(desdeFs,hastaFs,filasPlan){
     return out;
   }catch(e){console.warn('turnos de corte',e);return null;}
 }
-// ===== 16i — USO DE LAS CORTADORAS COMO EN OEE (German 16/12: «tienen que ir las dos cosas: el plan dice 6 a 18;
-// si Acevedo entró 6:18 la máquina se usó menos; si ficha 1 h y la usa 1 h no es 100 %») =====
-// Base = el TURNO PLANEADO de la cortadora (🗓 Plan de recursos: la nº k trabaja cuando el plan tiene k o más personas
-// de corte; el plan puro, sin reemplazarlo por fichajes). Uso = horas cortando con film DENTRO del plan ÷ horas del plan.
-// Lo que falta hasta el 100 % se explica, en este orden (árbol de pérdidas):
-//   1) Sin operario: horas del plan sin nadie fichado manejándola (llegó tarde, se fue antes, faltó, no había segundo).
-//      Quién la manejó = quien escaneó en el panel de esa máquina ese día; los de corte cuentan con su fichaje
-//      completo, los de otra área (extrusores que cortan un rato) sólo de su primera a su última acción (+15 min).
-//   2) Paradas anotadas: las paradas con motivo del panel, dentro del plan y con operario.
-//   3) Sin explicar: con operario y sin cortar ni parada anotada.
-// Aparte: horas cortando FUERA del plan (no suben el uso: son extra).
-function _ivUnion(A){const L=A.filter(x=>x[1]>x[0]).sort((a,b)=>a[0]-b[0]);const o=[];L.forEach(x=>{const u=o[o.length-1];if(u&&x[0]<=u[1])u[1]=Math.max(u[1],x[1]);else o.push([x[0],x[1]]);});return o;}
-function _ivInter(A,B){const o=[];A.forEach(a=>B.forEach(b=>{const x0=Math.max(a[0],b[0]),x1=Math.min(a[1],b[1]);if(x1>x0)o.push([x0,x1]);}));return _ivUnion(o);}
-function _ivLen(A){return A.reduce((s,x)=>s+(x[1]-x[0]),0);}
-// pura: un día de una cortadora. plan=[[ms,ms]], pres=[[ms,ms]], horas=[{hora:ms,minutos_film}], par=[{desde,hasta,motivo}]
-function _velUsoDia(plan,pres,horas,par){
-  const H=3600000,P=_ivUnion(plan||[]);
-  let cort=0,fuera=0;(horas||[]).forEach(h=>{const t=+h.hora,mf=(+h.minutos_film||0)/60;const f=P.length?_ivLen(_ivInter([[t,t+H]],P))/H:0;cort+=mf*f;fuera+=mf*(1-f);});
-  const planH=_ivLen(P)/H;
-  let PP=_ivInter(_ivUnion(pres||[]),P);let presH=_ivLen(PP)/H;
-  if(presH<cort){presH=cort;}   // cortó sin que figure nadie (no escaneó ese día): al menos estuvo lo que cortó
-  const parL={};let parH=0;
-  (par||[]).forEach(x=>{const iv=_ivInter([[+x.desde,+x.hasta]],PP.length?PP:P);const hh=_ivLen(iv)/H;if(hh>0){const m=x.motivo||'Sin motivo';parL[m]=(parL[m]||0)+hh;parH+=hh;}});
-  const libre=Math.max(0,presH-cort);
-  if(parH>libre&&parH>0){const k=libre/parH;Object.keys(parL).forEach(m=>parL[m]*=k);parH=libre;}
-  return{plan:planH,pres:presH,cort,fuera,sinOp:Math.max(0,planH-presH),par:parL,parH,sinExpl:Math.max(0,presH-cort-parH),
-    uso:planH>0?cort/planH:null,usoOp:presH>0?cort/presH:null};
-}
-// Plan puro de cada cortadora por día: {'maq|fs': [[ms,ms],…]} (sin fichajes)
-function _velPlanCorte(desdeFs,hastaFs,filasPlan){
-  try{
-    const cortes=_planRecursos().filter(r=>r.a==='c');if(!cortes.length)return null;
-    const corteIdx={};cortes.forEach((r,i)=>corteIdx[r.k]=i+1);
-    const filas={};_planNorm(filasPlan||[]).forEach(f=>{filas[f.recurso+'|'+String(f.fecha)]=f;});
-    const ctx={hoy:'0000-00-00',filas,corteIdx,iv:[]};   // hoy «en el pasado» + sin presencias = lo planeado, nunca lo fichado
-    const out={};
-    for(let dt=new Date(desdeFs+'T00:00:00');localDate(dt)<=hastaFs;dt.setDate(dt.getDate()+1)){
-      const fs=localDate(dt),d0=new Date(fs+'T00:00:00').getTime(),dia={fs,d:dt.getDate(),dow:dt.getDay()};
-      cortes.forEach(r=>{out[r.id+'|'+fs]=(_planResolver(r,dia,ctx).tr||[]).map(t=>[d0+t[0]*3600000,d0+Math.min(t[1],24)*3600000]);});
-    }
-    return out;
-  }catch(e){console.warn('plan de corte',e);return null;}
-}
-// Presencias por cortadora y día: {'maq|fs': [[ms,ms]]} a partir del panel (quién la manejó) + fichajes
-function _velPresCorte(ocb,fich,hastaMs){
-  const corte=new Set(_planEmpleadosCorte());
-  const bak=C.fichajes;let iv;try{C.fichajes=fich||[];iv=_planPresencias('2000-01-01','2999-12-31');}finally{C.fichajes=bak;}
-  // turno abierto (hoy, sin salida todavía): desde la última entrada hasta ahora
-  const ult={};(fich||[]).forEach(f=>{const t=new Date(String(f.fecha)+'T'+String(f.hora||'00:00').slice(0,8)).getTime();if(!ult[f.empleado_id]||t>ult[f.empleado_id].t)ult[f.empleado_id]={t,tp:String(f.tipo||'').toLowerCase().charAt(0)};});
-  Object.entries(ult).forEach(([e,u])=>{if(u.tp==='e'&&hastaMs-u.t<16*3600000&&!(iv.porEmp[e]||[]).some(x=>x[1]>=u.t)){(iv.porEmp[e]=iv.porEmp[e]||[]).push([u.t,hastaMs]);}});
-  const acc={};(ocb||[]).forEach(o=>{if(!o.empleado_id||!o.maquina_id||!o.fecha_asignacion)return;const t=new Date(o.fecha_asignacion).getTime();const fs=localDate(new Date(t));
-    const k=o.maquina_id+'|'+fs;const a=(acc[k]=acc[k]||{});const q=(a[o.empleado_id]=a[o.empleado_id]||{t0:t,t1:t});q.t0=Math.min(q.t0,t);q.t1=Math.max(q.t1,t);});
-  const out={};
-  Object.entries(acc).forEach(([k,ops])=>{const fs=k.split('|')[1];const d0=new Date(fs+'T00:00:00').getTime(),d1=d0+86400000;const L=[];
-    Object.entries(ops).forEach(([e,q])=>{
-      if(corte.has(Number(e))){(iv.porEmp[e]||[]).forEach(x=>{if(x[1]>d0&&x[0]<d1)L.push([Math.max(x[0],d0),Math.min(x[1],d1)]);});}
-      else L.push([q.t0,Math.min(q.t1+15*60000,d1)]);
-    });
-    out[k]=_ivUnion(L);});
-  return out;
-}
-// Arma el mapa de uso {'maq|fs': _velUsoDia(...)} para la ventana
-function _velUsoCorte(desdeFs,hastaFs,plan,pres,horas,paradas){
-  if(!plan)return null;const out={};
-  Object.keys(plan).forEach(k=>{const[m,fs]=k.split('|');const d0=new Date(fs+'T00:00:00').getTime(),d1=d0+86400000;
-    const hs=(horas||[]).filter(h=>String(h.maquina)===m).map(h=>({hora:new Date(h.hora).getTime(),minutos_film:h.minutos_film})).filter(h=>h.hora>=d0&&h.hora<d1);
-    const par=(paradas||[]).filter(x=>String(x.maquina_id)===m).map(x=>({desde:new Date(x.desde).getTime(),hasta:new Date(x.hasta||x.desde).getTime(),motivo:x.motivo})).filter(x=>x.hasta>d0&&x.desde<d1);
-    out[k]=_velUsoDia(plan[k],(pres||{})[k]||[],hs,par);});
-  return out;
-}
 // pura: filas por día (todas las cortadoras con sensor) + totales. P = vel_corte_pistas_dias, T = {maq|fs: h de turno}
 function _velCorteDias(P,T){
   const ms=[...new Set((P||[]).map(r=>r.maquina))].sort((a,b)=>a-b);
-  const dias=[...new Set((P||[]).map(r=>r.dia).concat(T?Object.entries(T).filter(([k,v])=>v&&typeof v==='object'&&v.plan>0&&ms.includes(Number(k.split('|')[0]))).map(([k])=>k.split('|')[1]):[]))].sort();
+  const dias=[...new Set((P||[]).map(r=>r.dia))].sort();
   const cel=(m,d)=>{const r=(P||[]).find(x=>x.dia===d&&x.maquina===m);
-    const hc=r?(+r.minutos||0)/60:0,tv=T?(T[m+'|'+d]??null):null;
-    if(tv&&typeof tv==='object')   // 16i: uso OEE (plan + fichajes + paradas)
-      return{kg:r&&r.kg!=null?+r.kg:null,b:r?(+r.bolsas||0):0,hc,ht:tv.plan,uso:tv.uso,golpes:r?(+r.golpes||0):0,u:tv,cortP:tv.cort};
-    const ht=tv;
-    return{kg:r&&r.kg!=null?+r.kg:null,b:r?(+r.bolsas||0):0,hc,ht,uso:ht>0?hc/ht:null,golpes:r?(+r.golpes||0):0};};
+    const hc=r?(+r.minutos||0)/60:0;
+    return{kg:r&&r.kg!=null?+r.kg:null,b:r?(+r.bolsas||0):0,hc,ht:null,uso:null,golpes:r?(+r.golpes||0):0};};
   const suma=cs=>{const kgs=cs.filter(c=>c.kg!=null);const hc=cs.reduce((a,c)=>a+c.hc,0);const conT=cs.filter(c=>c.ht!=null);const ht=conT.reduce((a,c)=>a+c.ht,0);
-    const conU=cs.filter(c=>c.u);let u=null;
-    if(conU.length){u={plan:0,pres:0,cort:0,fuera:0,sinOp:0,parH:0,sinExpl:0,par:{}};conU.forEach(c=>{['plan','pres','cort','fuera','sinOp','parH','sinExpl'].forEach(k=>u[k]+=c.u[k]||0);Object.entries(c.u.par||{}).forEach(([m,h])=>u.par[m]=(u.par[m]||0)+h);});
-      u.uso=u.plan>0?u.cort/u.plan:null;u.usoOp=u.pres>0?u.cort/u.pres:null;}
-    const uso=u?u.uso:(conT.length&&ht>0?conT.reduce((a,c)=>a+c.hc,0)/ht:null);
-    return{kg:kgs.length?kgs.reduce((a,c)=>a+c.kg,0):null,b:cs.reduce((a,c)=>a+c.b,0),hc,ht:conT.length?ht:null,uso,u,golpes:cs.reduce((a,c)=>a+c.golpes,0)};};
-  const filas=dias.map(d=>{const por={};ms.forEach(m=>{por[m]=cel(m,d);});return Object.assign({dia:d,por},suma(ms.map(m=>por[m])));});
+    return{kg:kgs.length?kgs.reduce((a,c)=>a+c.kg,0):null,b:cs.reduce((a,c)=>a+c.b,0),hc,ht:null,uso:null,golpes:cs.reduce((a,c)=>a+c.golpes,0)};};
+  const filas=dias.map(d=>{const por={};ms.forEach(m=>{por[m]=cel(m,d);});const f=Object.assign({dia:d,por},suma(ms.map(m=>por[m])));if(T&&T['tot|'+d]!=null)f.uso=T['tot|'+d];return f;});
   const totMaq={};ms.forEach(m=>{totMaq[m]=suma(filas.map(f=>f.por[m]));});
   return{ms,filas,totMaq,tot:suma(ms.map(m=>totMaq[m]))};
 }
@@ -79339,25 +79257,14 @@ function _velCorte(D,corteMaq){
     +'<div class="dk-chips" style="margin-left:auto"><button type="button" class="dk-chip'+(ver==='kg'?' on':'')+'" onclick="velCorteVer(\'kg\')">Kg</button><button type="button" class="dk-chip'+(ver==='bolsas'?' on':'')+'" onclick="velCorteVer(\'bolsas\')">Bolsas</button></div></div>';
   if(c.err&&!P.length)return h+'<div class="dk-note">No se pudo leer el resumen de corte: '+escapeHtml(c.err)+'</div></div>';
   if(!F.filas.length)return h+'<div class="dv-ok">Sin cortes medidos en la ventana.</div></div>';
-  // KPIs: una por cortadora + total
-  const kpi=(t,x,col)=>'<div class="vel-mini"><div class="dk-kl">'+(col?'<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:'+col+';margin-right:6px"></i>':'')+escapeHtml(t)+'</div>'
+  // KPIs: una por cortadora + total (17c: el uso es la disponibilidad del OEE de corte, sólo en el total)
+  const oe=c.oee;if(oe&&oe.A!=null)F.tot.uso=oe.A;
+  const kpi=(t,x,col,tot)=>'<div class="vel-mini"><div class="dk-kl">'+(col?'<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:'+col+';margin-right:6px"></i>':'')+escapeHtml(t)+'</div>'
     +'<div class="dv-big">'+fmtV(x)+' <span class="vel-u">'+(ver==='kg'?'kg':'bolsas')+'</span></div>'
-    +'<div class="dk-sub">'+(ver==='kg'?_velF(x.b)+' bolsas':(x.kg!=null?_velF(x.kg)+' kg':'—'))+' · '+(x.u?_velF(x.u.cort,1)+' h cortando de '+_velF(x.u.plan,1)+' h de turno'+(x.u.fuera>0.05?' (+'+_velF(x.u.fuera,1)+' h fuera del turno)':''):_velF(x.hc,1)+' h cortando'+(x.ht!=null?' de '+_velF(x.ht,1)+' h de turno':''))+'</div>'
-    +'<div class="dk-sub">Uso <b'+_velUsoCls(x.uso)+'>'+uso(x.uso)+'</b>'+(x.u?' del turno · '+uso(x.u.usoOp)+' con operario':'')+(x.kg!=null&&x.hc>0?' · '+_velF(x.kg/x.hc,1)+' kg/h en marcha':'')+(x.hc>0?' · '+_velF(x.b/x.hc)+' bolsas/h':'')+'</div></div>';
+    +'<div class="dk-sub">'+(ver==='kg'?_velF(x.b)+' bolsas':(x.kg!=null?_velF(x.kg)+' kg':'—'))+' · '+_velF(x.hc,1)+' h cortando'+(x.kg!=null&&x.hc>0?' · '+_velF(x.kg/x.hc,1)+' kg/h':'')+(x.hc>0?' · '+_velF(x.b/x.hc)+' bolsas/h':'')+'</div>'
+    +(tot&&oe&&oe.A!=null?'<div class="dk-sub">Disponibilidad (OEE) <b'+_velUsoCls(oe.A)+'>'+uso(oe.A)+'</b> · últimos '+oe.dias+' días · <a href="#" onclick="go(\'oee\');return false">ver pérdidas en 📊 OEE</a></div>':'')+'</div>';
   h+='<div style="display:grid;grid-template-columns:repeat('+(F.ms.length+1)+',minmax(0,1fr));gap:14px">'
-    +F.ms.map((m,j)=>kpi(nom(m),F.totMaq[m],cols[j%3])).join('')+kpi('Total cortadoras',F.tot,null)+'</div>';
-  // 16j: ¿dónde se fue el turno? (árbol de pérdidas por cortadora, en horas del turno planeado)
-  if(F.ms.some(m=>F.totMaq[m].u)){
-    const seg=[['cort','Cortando','#2f5bea'],['parH','Paradas anotadas','#d97706'],['sinExpl','Sin explicar','#94a3b8'],['sinOp','Sin operario','#b91c1c']];
-    h+='<div class="vel-st" style="margin-top:16px">¿Dónde se fue el turno? <span class="dk-mut" style="font-weight:400">· horas del turno planeado de cada cortadora · sin operario = llegó tarde, se fue antes o faltó (fichajes) · sin explicar = con operario, sin cortar ni parada anotada</span></div>'
-      +F.ms.filter(m=>F.totMaq[m].u&&F.totMaq[m].u.plan>0).map(m=>{const u=F.totMaq[m].u;const pr=Object.entries(u.par).sort((a,b)=>b[1]-a[1]).slice(0,4);
-        return '<div style="display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center;margin:8px 0">'
-          +'<div><b>'+escapeHtml(nom(m))+'</b><div class="dk-sub">'+_velF(u.plan,1)+' h de turno</div></div>'
-          +'<div><div style="display:flex;height:22px;border-radius:4px;overflow:hidden;background:#f1f5f9">'+seg.map(([k,l,c])=>u[k]>0?'<div title="'+escapeHtml(l+': '+_velF(u[k],1)+' h ('+_velF(u[k]/u.plan*100)+' %)')+'" style="width:'+(u[k]/u.plan*100).toFixed(2)+'%;background:'+c+'"></div>':'').join('')+'</div>'
-          +'<div class="dk-sub" style="margin-top:4px">'+seg.map(([k,l,c])=>'<span style="margin-right:14px"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+c+';margin-right:4px"></i>'+escapeHtml(l)+' <b>'+_velF(u[k],1)+' h</b> ('+_velF(u[k]/u.plan*100)+' %)</span>').join('')
-          +(u.fuera>0.05?'<span>· además cortó <b>'+_velF(u.fuera,1)+' h</b> fuera del turno</span>':'')+'</div>'
-          +(pr.length?'<div class="dk-sub">Paradas: '+pr.map(([mo,hh])=>escapeHtml(mo)+' '+_velF(hh,1)+' h').join(' · ')+'</div>':'')+'</div></div>';}).join('');
-  }
+    +F.ms.map((m,j)=>kpi(nom(m),F.totMaq[m],cols[j%3],false)).join('')+kpi('Total cortadoras',F.tot,null,true)+'</div>';
   // Gráfico: barras apiladas por cortadora + línea de uso total (eje derecho)
   const dias=F.filas.map(f=>f.dia);
   const W=1080,H=250,L=56,R=48,T=18,B=32,gw=(W-L-R)/Math.max(1,dias.length);
@@ -79378,19 +79285,19 @@ function _velCorte(D,corteMaq){
   if(pts.length>1)sv+='<polyline fill="none" stroke="#0f172a" stroke-width="1.6" points="'+pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')+'"/>';
   pts.forEach(p=>{sv+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3.5" fill="'+(p[2].uso<0.5?'#b91c1c':'#0f172a')+'"><title>'+escapeHtml(_dkFecha(p[2].dia)+' · uso total '+uso(p[2].uso))+'</title></circle>';});
   sv+='</svg>';
-  h+='<div class="dv-leg" style="margin-top:12px">'+F.ms.map((m,j)=>'<span><i style="background:'+cols[j%3]+'"></i>'+escapeHtml(nom(m))+'</span>').join('')+'<span><i style="background:#0f172a;height:2px"></i>Uso de las cortadoras (eje derecho)</span></div>'+sv;
+  h+='<div class="dv-leg" style="margin-top:12px">'+F.ms.map((m,j)=>'<span><i style="background:'+cols[j%3]+'"></i>'+escapeHtml(nom(m))+'</span>').join('')+'<span><i style="background:#0f172a;height:2px"></i>Disponibilidad del OEE de corte (eje derecho)</span></div>'+sv;
   // Tabla por día (más nuevo arriba) + totales
   const thM=F.ms.map(m=>'<th style="text-align:right" colspan="3">'+escapeHtml(nom(m))+'</th>').join('');
-  const sub=F.ms.map(()=>'<th style="text-align:right">Kg</th><th style="text-align:right">Bolsas</th><th style="text-align:right">Uso</th>').join('');
+  const sub=F.ms.map(()=>'<th style="text-align:right">Kg</th><th style="text-align:right">Bolsas</th><th style="text-align:right" title="horas cortando con film (PLC)">Horas</th>').join('');
   const fila=(lbl,x,por,b)=>'<tr'+(b?' style="font-weight:700;border-top:2px solid var(--border)"':'')+'><td>'+lbl+'</td>'
-    +F.ms.map(m=>{const q=por[m];return '<td style="text-align:right">'+(q.kg!=null?_velF(q.kg):'—')+'</td><td style="text-align:right">'+_velF(q.b)+'</td><td style="text-align:right"'+_velUsoCls(q.uso)+' title="'+escapeHtml(q.u?('Turno '+_velF(q.u.plan,1)+' h · cortando '+_velF(q.u.cort,1)+' h · sin operario '+_velF(q.u.sinOp,1)+' h · paradas '+_velF(q.u.parH,1)+' h · sin explicar '+_velF(q.u.sinExpl,1)+' h'+(q.u.fuera>0.05?' · fuera del turno '+_velF(q.u.fuera,1)+' h':'')):(_velF(q.hc,1)+' h cortando de '+(q.ht!=null?_velF(q.ht,1):'—')+' h de turno'))+'">'+uso(q.uso)+'</td>';}).join('')
+    +F.ms.map(m=>{const q=por[m];return '<td style="text-align:right">'+(q.kg!=null?_velF(q.kg):'—')+'</td><td style="text-align:right">'+_velF(q.b)+'</td><td style="text-align:right"'+_velUsoCls(q.uso)+'>'+_velF(q.hc,1)+'</td>';}).join('')
     +'<td style="text-align:right"><b>'+(x.kg!=null?_velF(x.kg):'—')+'</b></td><td style="text-align:right"><b>'+_velF(x.b)+'</b></td><td style="text-align:right"'+_velUsoCls(x.uso)+'>'+uso(x.uso)+'</td><td style="text-align:right">'+(x.kg!=null&&x.b>0?_velF(x.kg/x.b*1000,1):'—')+'</td></tr>';
   h+='<div style="overflow-x:auto;margin-top:10px"><table class="dk-tbl vel-tbl"><thead><tr><th></th>'+thM+'<th style="text-align:right" colspan="4">Total</th></tr>'
-    +'<tr><th>Día</th>'+sub+'<th style="text-align:right">Kg</th><th style="text-align:right">Bolsas</th><th style="text-align:right">Uso</th><th style="text-align:right" title="gramos por bolsa promedio del día: explica muchas bolsas con pocos kg">g/bolsa</th></tr></thead><tbody>'
+    +'<tr><th>Día</th>'+sub+'<th style="text-align:right">Kg</th><th style="text-align:right">Bolsas</th><th style="text-align:right" title="Disponibilidad del 📊 OEE de corte: minutos cortando ÷ minutos-máquina con cortador planificado">Disponib.</th><th style="text-align:right" title="gramos por bolsa promedio del día: explica muchas bolsas con pocos kg">g/bolsa</th></tr></thead><tbody>'
     +F.filas.slice().reverse().map(f=>fila(_dkFecha(f.dia),f,f.por,false)).join('')
     +fila('Total '+F.filas.length+' días',F.tot,F.totMaq,true)
     +'</tbody></table></div>'
-    +'<div class="vel-note">Kg = golpes de cada pista con film × peso real por bolsa de la bobina puesta (kg netos ÷ metros × largo de la bolsa). Uso = horas cortando con film DENTRO del turno planeado ÷ horas del turno planeado (🗓 Plan de recursos: la cortadora nº k trabaja cuando el plan tiene k o más personas de corte). Lo que falta se reparte en: sin operario (según fichajes de quien la manejó en el panel), paradas anotadas y sin explicar; lo cortado fuera del turno se muestra aparte y no sube el uso. Rojo: menos de 50 %. g/bolsa: muchas bolsas con pocos kg es bolsa chica, no más trabajo.</div></div>';
+    +'<div class="vel-note">Kg = golpes de cada pista con film × peso real por bolsa de la bobina puesta (kg netos ÷ metros × largo de la bolsa). Disponibilidad = la del 📊 OEE de corte (una sola cuenta): minutos cortando ÷ minutos-máquina con cortador planificado (rol y turnos). Sus pérdidas —paradas de 5 min o más con motivo obligatorio, microparadas de menos de 5 min, cortador en la impresora— están en el OEE. Se calcula para los últimos 14 días. Rojo: menos de 50 %. g/bolsa: muchas bolsas con pocos kg es bolsa chica, no más trabajo.</div></div>';
   // Ritmo y pistas (detalle técnico)
   h+='<div class="card dk-card vel-c"><div class="vel-ct">Corte · ritmo de la cuchilla y pistas</div>';
   if(c.err){h+='<div class="dk-note">No se pudo leer el resumen de tandas: '+escapeHtml(c.err)+'</div>';}
