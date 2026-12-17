@@ -2617,7 +2617,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-16i</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8323,7 +8323,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-16i';   // 16i: la página se congelaba («no responde»): duración de órdenes y recursos activos se calculaban recorriendo todas las bobinas una y otra vez; ahora se indexan una vez (mismo resultado, 20× más rápido)
+const APP_BUILD='2026-12-17a';   // 17a: pedido nuevo se tildaba al tipear la cantidad: las órdenes sugeridas se calculan una vez al dejar de tipear y el contador se lee una sola vez
+// antes '2026-12-16i';   // 16i: la página se congelaba («no responde»): duración de órdenes y recursos activos se calculaban recorriendo todas las bobinas una y otra vez; ahora se indexan una vez (mismo resultado, 20× más rápido)
 // antes 16h:   // 16h: Velocidades reales · CORTE · PRODUCCIÓN POR DÍA: kg o bolsas por cortadora y total (barras apiladas), % de uso (h cortando ÷ h de turno del Plan de recursos) y tabla día por día con g/bolsa; el ritmo y las pistas pasan a un bloque aparte.
 // antes 16g:   // 16g: Velocidades reales · corte: pistas por cortadora y KG CORTADOS por día (golpes con film × peso real por bolsa); las funciones vel_corte_* leen el resumen diario (corte_vel_dia).
 // antes 16f:   // 16f: consultas a la base con turno (máx. 6 juntas) y reintento si el servidor corta por tiempo; aviso si igual falta algo
@@ -80976,12 +80977,12 @@ function v2RenderProduccion(){
   // Disparar el cálculo en el contenedor viejo para reusar la lógica
   if(typeof generarOrdenesCorte==='function'){
     try{
-      generarOrdenesCorte();
-      // Mover el HTML resultante al contenedor v2
-      const oldSug=document.getElementById('np-ordenes-sugeridas');
-      const oldRes=document.getElementById('np-ordenes-resumen');
-      if(oldSug&&sug)sug.innerHTML=oldSug.innerHTML;
-      if(oldRes&&res){res.innerHTML=oldRes.innerHTML;res.style.display=oldRes.style.display||'block';}
+      // Mover el HTML resultante al contenedor v2 (17a: cuando termina el cálculo; antes se copiaba lo de la tecla anterior)
+      const _copiar=()=>{const oldSug=document.getElementById('np-ordenes-sugeridas');
+        const oldRes=document.getElementById('np-ordenes-resumen');
+        if(oldSug&&sug)sug.innerHTML=oldSug.innerHTML;
+        if(oldRes&&res){res.innerHTML=oldRes.innerHTML;res.style.display=oldRes.style.display||'block';}};
+      _copiar();generarOrdenesCorte().then(_copiar);
     }catch(e){console.error('v2RenderProduccion',e);}
   }
 }
@@ -81161,7 +81162,16 @@ document.addEventListener('input',(ev)=>{
 // Estado de órdenes sugeridas confirmadas
 let _pedOrdenes=[]; // [{linea_id, producto_id, cantidad, empaque_id, merma, maquinas[], confirmar}]
 
-async function generarOrdenesCorte(){
+// 17a: «se tilda cuando pongo la cantidad». Cada tecla llamaba esta función DOS veces (totales y solapa Producción);
+// con la base lenta, la lectura del contador tardaba segundos y en ese rato cada tecla mandaba otra (30 por minuto
+// el 16/12 a las 23 h). Cuando la base contestaba, todas corrían de golpe una atrás de otra y la página se congelaba.
+// Ahora: se espera a que dejes de tipear (250 ms) y corre UNA sola vez; la lectura del contador se comparte.
+let _gocTimer=null,_gocEspera=[];
+function generarOrdenesCorte(){
+  return new Promise(res=>{_gocEspera.push(res);clearTimeout(_gocTimer);
+    _gocTimer=setTimeout(async()=>{const w=_gocEspera;_gocEspera=[];try{await _generarOrdenesCorte0();}catch(e){console.warn('órdenes sugeridas',e);}w.forEach(f=>{try{f();}catch(e){}});},250);});
+}
+async function _generarOrdenesCorte0(){
   const wrap=document.getElementById('np-ordenes-wrap');
   const div=document.getElementById('np-ordenes-sugeridas');
   if(!wrap||!div)return;
@@ -81175,8 +81185,13 @@ async function generarOrdenesCorte(){
   // el 16/12 hizo 2.000 lecturas en 12 minutos y frenó la base para todos. Es sólo una sugerencia: el número
   // definitivo se confirma al guardar (_nroSiguiente), así que un valor de hace unos segundos no cambia nada.
   const _ahC=Date.now();
-  if(!globalThis._cntOCcache||_ahC-globalThis._cntOCcache.t>30000){const{data:cntOC}=await sb.from('contadores').select('valor').eq('nombre','numero_orden_corte').maybeSingle();globalThis._cntOCcache={t:_ahC,v:(cntOC?.valor||0)};}
-  const lastNum=globalThis._cntOCcache.v;
+  if(!globalThis._cntOCcache||_ahC-globalThis._cntOCcache.t>30000){
+    if(!globalThis._cntOCprom)globalThis._cntOCprom=sb.from('contadores').select('valor').eq('nombre','numero_orden_corte').maybeSingle()
+      .then(({data:cntOC})=>{globalThis._cntOCcache={t:Date.now(),v:(cntOC?.valor||0)};},()=>{})
+      .finally(()=>{globalThis._cntOCprom=null;});
+    await globalThis._cntOCprom;
+  }
+  const lastNum=(globalThis._cntOCcache&&globalThis._cntOCcache.v)||0;
   lineasValidas.forEach((l,idx)=>{
     let oExist=_pedOrdenes.find(o=>o.linea_id===l.id);
     const prod=C.productos.find(p=>p.id===l.producto_id);

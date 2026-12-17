@@ -21,8 +21,8 @@ global.renderOrdenesNP=()=>{};
 global._pedLineas=[];global._pedOrdenes=[];
 
 // generarOrdenesCorte usa _pedLineas/_pedOrdenes como globales (let top-level → global en el test)
-let gen=bloque('async function generarOrdenesCorte(){','// ===== TANDAS DE PRODUCCIÓN POR LÍNEA =====');
-eval(gen.replace('async function generarOrdenesCorte(){','global.generarOrdenesCorte=async function(){'));
+let gen=bloque('async function _generarOrdenesCorte0(){','// ===== TANDAS DE PRODUCCIÓN POR LÍNEA =====');
+eval(gen.replace('async function _generarOrdenesCorte0(){','global.generarOrdenesCorte=async function(){'));   // 17a: el cálculo real (sin la espera de tipeo)
 let cand=bloque('// ===== 07p: CANDADO','// ─── Camino B');
 eval(cand.replace(/function (_\w+)\(/g,'global.$1=function('));
 
