@@ -6,6 +6,7 @@ if(a<0||b<0||b<a){console.log('FALTA el bloque');process.exit(1);}
 let ok=0,bad=0;const t=(c,m)=>{if(c)ok++;else{bad++;console.log('✗ '+m);}};
 global._plcHora=iso=>{const d=new Date(iso);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
 eval(src.slice(a,b).replace('const PLC_GLOBO=','global.PLC_GLOBO='));
+PLC_GLOBO.sensorOk=false;   // 17o: los casos de 14b con el criterio viejo (fotocélula); abajo, el nuevo
 const F=0.8,T0=new Date('2026-10-14T10:00:00-03:00').getTime();
 // arma filas de plc_minutos desde una lista de [bruto, film] por minuto
 function serie(pm){const rows=[{ts:new Date(T0).toISOString(),odo_bruto:1000,odo_film:900}];
@@ -55,6 +56,11 @@ const N=(n,v)=>Array.from({length:n},()=>v.slice());
  t(_plcNecesitaGlobo(Object.assign({cf},c)),'pendiente sin respuesta necesita pregunta');
  t(!_plcNecesitaGlobo(Object.assign({cf},c,{globo_pinchado:false})),'ya respondido no pregunta');
  t(_plcNecesitaGlobo({filmPct:70}),'sin minutos y film 70 % → pregunta');t(!_plcNecesitaGlobo({filmPct:99}),'sin minutos y film 99 % → no');}
+// 17o) sensor confiable: globo + pinchazos cortos no pregunta; la duda por minutos faltantes sí
+{PLC_GLOBO.sensorOk=true;const pm=[...N(10,[40,36]),...N(4,[40,0]),...N(10,[40,36]),...N(10,[40,30])];const{c,cf}=run(pm);
+ t(cf.tipo==='ambos'&&!cf.pregunta,'17o: ambos ya no pregunta');t(!_plcNecesitaGlobo(Object.assign({cf},c)),'17o: no necesita respuesta');
+ const pm2=N(30,[40,30]);const c2=cierreDe(pm2);const m2=_plcMinsEntre(_plcMinDeltas(serie(pm2)).slice(0,10),c2.desde,c2.cerrado_en);
+ t(_plcCausaFilm(c2,m2,F).pregunta,'17o: con minutos faltantes sigue preguntando');PLC_GLOBO.sensorOk=false;}
 // 12) el respondido en una bobina sin pregunta no cambia nada
 {const{c,cf}=run([...N(10,[40,40]),...N(5,[40,0])]);const f=_plcCausaFinal(cf,Object.assign({},c,{globo_pinchado:false}));t(f.tipo==='globo','globo claro no se cambia por respuesta');}
 // 13) intervalo: minutos de antes del desde no entran

@@ -2727,7 +2727,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17n</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17o</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8435,7 +8435,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17n';   // 17n: 🧪 balance de mezclas (control de kilos) en Fórmulas de mezcla — había + preparado − salió en bobinas − quedó = sin explicar, por período entre conteos; el conteo de tachos lo carga la oficina con clave (sale de la estación).
+const APP_BUILD='2026-12-17o';   // 17o: el sensor de film lee siempre (German): la pérdida repartida es «🎈 pinchaduras cortas», no «Fotocélula: revisar apuntado»; no se le pregunta al operario si hubo globo + pinchazos; alarma «se pincha seguido» con qué revisar.
+// antes const APP_BUILD='2026-12-17n';   // 17n: 🧪 balance de mezclas (control de kilos) en Fórmulas de mezcla — había + preparado − salió en bobinas − quedó = sin explicar, por período entre conteos; el conteo de tachos lo carga la oficina con clave (sale de la estación).
 // antes const APP_BUILD='2026-12-17m';   // 17m: 🧪 mezclas — tarjetas grandes por mezcla en la estación (falta preparar hoy en kg/pastones/latas, en tachos, hoy y mañana), «✓ Preparé una tanda» (una vez por tanda), «📏 Conté los tachos», últimas tandas con «me equivoqué», avisos si se extruyó más de lo preparado o sobra; tabla mezclas_preparadas.
 // antes const APP_BUILD='2026-12-17l';   // 17l: 🧪 mezclas de colorante negro por latas (M4 1,12 % ≥27 µ · M6 1,68 % 18-26 µ · M7 1,96 % <18 µ; lata 280 g en pastón de 100 kg): cuadro «Mezclas para preparar» hoy/mañana en la estación de extrusión (del programa de Planificar), mezcla de la orden en cada máquina, Fórmulas con mezcla por bobina y botón para pasar las fórmulas.
 // antes const APP_BUILD='2026-12-17k';   // 17k: la anotación en la máquina se cierra con lo primero: se va · ficha la salida · fin de su turno del rol si la máquina no cortó en 30 min (si siguió cortando se estira) · relevo · tope 16 h; el OEE muestra cómo se cerró cada una
@@ -12227,7 +12228,11 @@ function _plcCierreSano(c){return !c||c.filmPct==null||c.filmPct>=95;}
 // · El minuto parcial pegado a un bloque es el borde del pinchazo (se pinchó o se recuperó a mitad del
 //   minuto): no cuenta como pérdida de la fotocélula. Si no, cada pinchazo terminaba en pregunta.
 // · La base del 3 % es la bobina real: pulsos brutos del intervalo menos los del globo.
-const PLC_GLOBO={cero:0.01,parcial:0.95,fotoPct:3,cobertura:0.9};
+// 17o: German 17/12: «el sensor lee siempre (si no, las bobinas darían mal: estarían los kg pero no los metros);
+// una pinchadura dura 5-10 s o más». Con sensorOk la pérdida repartida (film entre 1 % y 95 % del minuto) es
+// PINCHADURA CORTA, no fotocélula desapuntada: no se le pregunta al operario y el aviso dice «pinchaduras cortas».
+// Si algún día se duda del sensor, sensorOk:false vuelve al criterio de 14b.
+const PLC_GLOBO={cero:0.01,parcial:0.95,fotoPct:3,cobertura:0.9,sensorOk:true};
 // Pura: deltas por minuto (ts, bruto, film, dtMin) de una serie de plc_minutos. Saltea reinicios.
 function _plcMinDeltas(rows){
   const xs=(rows||[]).slice().sort((a,b)=>new Date(a.ts)-new Date(b.ts));const out=[];
@@ -12293,7 +12298,7 @@ function _plcCausaFilm(c,mins,factor){
   else tipo=filmBajo?'duda':'ok';
   const perdido=(c&&c.metrosBruto!=null&&c.metros!=null)?Math.max(0,c.metrosBruto-c.metros):null;
   return{tipo,bloques:bl,globoM:bl.reduce((s,b)=>s+b.metros,0),fotoM:Math.round(fotoP*factor),
-    fotoPct:Math.round(fotoPct*10)/10,cob:Math.round(cob*100)/100,perdido,pregunta:tipo==='ambos'||tipo==='duda'};
+    fotoPct:Math.round(fotoPct*10)/10,cob:Math.round(cob*100)/100,perdido,pregunta:(tipo==='ambos'&&!PLC_GLOBO.sensorOk)||tipo==='duda'};
 }
 // Pura: la causa con la respuesta del operario aplicada (c.globo_pinchado: true / false / null).
 // «Sí» → todo lo perdido es globo; «No» → todo es fotocélula (los bloques sin film también).
@@ -12460,11 +12465,13 @@ async function _plcCausasPend(d){
 // Lo que ve el OPERARIO del cierre: sólo el globo pinchado, en gris. Nunca kg (P4) ni la fotocélula.
 function _plcCbCausaHtml(c){
   const cf=c.cf;
-  if(!cf||!cf.bloques.length)return '';
+  // 17o: con el sensor confiable, los pinchazos cortos también se le explican al operario (sin preguntar)
+  const corto=(cf&&PLC_GLOBO.sensorOk&&(cf.tipo==='foto'||cf.tipo==='ambos')&&cf.fotoM>0)?'<div class="plc-globo">🎈 <b>Hubo pinchazos cortos del globo.</b> Esos '+cf.fotoM.toLocaleString('es-AR')+' m salieron sin film y no se cuentan en la bobina. <span class="plc-globo-ok">No tenés que hacer nada.</span></div>':'';
+  if(!cf||!cf.bloques.length)return corto;
   // 14c: texto pensado para el operario: qué pasó, qué significa y que no tiene que hacer nada
   return cf.bloques.map(b=>'<div class="plc-globo">🎈 <b>Se pinchó el globo de '+_plcHora(b.ini)+' a '+_plcHora(b.fin)+'.</b> '
     +'Esos '+b.metros.toLocaleString('es-AR')+' m salieron sin film y no se cuentan en la bobina. '
-    +'<span class="plc-globo-ok">Es normal: no tenés que hacer nada.</span></div>').join('');
+    +'<span class="plc-globo-ok">Es normal: no tenés que hacer nada.</span></div>').join('')+corto;
 }
 function _plcCbPreguntaHtml(c){
   const r=(PLC.globo||{})[c.id];
@@ -13893,7 +13900,8 @@ function _evvAvisos(o,cfgP){
     const dijo=cf.resp===true?' · el operario dijo que se pinchó':cf.resp===false?' · el operario dijo que NO se pinchó':'';
     if(cf.bloques.length)cf.bloques.forEach(bl=>av.push('<span class="evx-tag mut" title="Pulsos brutos del bloque × factor'+escapeHtml(dijo)+'">🎈 '+escapeHtml(_plcTxtGlobo(bl))+'</span>'));
     else if(cf.tipo==='globo'&&cf.globoM>0)av.push('<span class="evx-tag mut" title="Lo que el rodillo giró sin film en el cierre'+escapeHtml(dijo)+'">🎈 Globo pinchado ('+_evvF(cf.globoM)+' m)</span>');
-    if(cf.tipo==='foto')av.push('<span class="evx-tag warn" title="Perdió '+_evvF(cf.fotoM)+' m repartidos ('+_evvF(cf.fotoPct,1)+' % de la bobina) en minutos con film entre 1 % y 95 % del giro'+escapeHtml(dijo)+'">Fotocélula: revisar apuntado</span>');
+    if(PLC_GLOBO.sensorOk&&(cf.tipo==='foto'||cf.tipo==='ambos')&&cf.fotoM>0)av.push('<span class="evx-tag mut" title="Pinchazos cortos del globo: '+_evvF(cf.fotoM)+' m sin film repartidos ('+_evvF(cf.fotoPct,1)+' % de la bobina) en minutos con film entre 1 % y 95 % del giro'+escapeHtml(dijo)+'">🎈 Pinchaduras cortas ('+_evvF(cf.fotoM)+' m · '+_evvF(cf.fotoPct,1)+' %)</span>');   // 17o
+    else if(cf.tipo==='foto')av.push('<span class="evx-tag warn" title="Perdió '+_evvF(cf.fotoM)+' m repartidos ('+_evvF(cf.fotoPct,1)+' % de la bobina) en minutos con film entre 1 % y 95 % del giro'+escapeHtml(dijo)+'">Fotocélula: revisar apuntado</span>');
     if(cf.pregunta&&cf.resp==null)av.push('<span class="evx-tag warn" title="'+(cf.tipo==='ambos'?'Hubo globo pinchado y además pérdida repartida':'Faltan minutos del PLC para decidir')+'. Se le pregunta al operario al cargar la bobina.">FILM '+_evvF(c.filmPct)+' % · ¿globo? '+(b?'sin respuesta':'a preguntar')+'</span>');
     else if(cf.resp!=null)av.push('<span class="evx-tag mut">operario: '+(cf.resp?'se pinchó':'no se pinchó')+'</span>');
   }else if(c.filmPct!=null&&c.filmPct<90)av.push('<span class="evx-tag warn">FILM '+_evvF(c.filmPct)+' %</span>');
@@ -13988,7 +13996,9 @@ function _evvPintar(w,maqs,bobsSinPlc,bobinas,cfgP,t0){
           +(rr?' Operario'+(rr.operario?' ('+rr.operario+')':'')+': «'+(_RESP_MOT[rr.motivo]||rr.motivo)+(rr.detalle?' — '+rr.detalle:'')+'».':' Sin respuesta del operario.'),'hace '+ul.rx.min+' min']);}}
     m.sinBob.filter(o=>Date.now()-new Date(o.c.cerrado_en).getTime()>30*60000).forEach(o=>
       al.push(['bad',m.ext.nombre+': cierre sin bobina','Pulsador a las '+_plcHora(o.c.cerrado_en)+' ('+_evvF(o.c.metros)+' m) y no hay bobina cargada.','hace '+Math.round((Date.now()-new Date(o.c.cerrado_en).getTime())/60000)+' min']));
-    if(m.cfH&&(m.cfH.tipo==='foto'||m.cfH.tipo==='ambos')&&m.ahoraEst!=='S')al.push(['warn',m.ext.nombre+': Fotocélula: revisar apuntado','Perdió '+_evvF(m.cfH.fotoM)+' m repartidos ('+_evvF(m.cfH.fotoPct,1)+' %) en la última hora, sin contar pinchazos del globo.','última hora']);   // 14b
+    if(m.cfH&&(m.cfH.tipo==='foto'||m.cfH.tipo==='ambos')&&m.ahoraEst!=='S')al.push(PLC_GLOBO.sensorOk
+      ?['warn',m.ext.nombre+': se pincha seguido','Perdió '+_evvF(m.cfH.fotoM)+' m ('+_evvF(m.cfH.fotoPct,1)+' %) en pinchazos cortos del globo en la última hora. Si sigue: filtro de malla, temperatura del cabezal y aire del anillo.','última hora']   // 17o
+      :['warn',m.ext.nombre+': Fotocélula: revisar apuntado','Perdió '+_evvF(m.cfH.fotoM)+' m repartidos ('+_evvF(m.cfH.fotoPct,1)+' %) en la última hora, sin contar pinchazos del globo.','última hora']);   // 14b
     m.bobs.filter(o=>o.dg!=null&&_evvJuicio(o.dg*100).k!=='ok').slice(-3).forEach(o=>{const J=_evvJuicio(o.dg*100);
       al.push([J.k,m.ext.nombre+': '+o.b.numero_bobina+' '+J.t.toLowerCase(),_evvF(o.gpm,1)+' g/m real contra '+_evvF(o.gpmT,1)+' de la orden ('+(o.dg>0?'+':'')+_evvF(o.dg*100,1)+' %).',_plcHora(o.c.cerrado_en)]);});
     m.bobs.filter(o=>o.b&&o.c.metros>0&&Math.abs((parseFloat(o.b.metros_reales)||0)/o.c.metros-1)>0.03).slice(-2).forEach(o=>
@@ -14081,7 +14091,7 @@ function _evvPintar(w,maqs,bobsSinPlc,bobinas,cfgP,t0){
   h+='<footer class="evx-notes"><div><b>Uso</b> = minutos produciendo (con film y con pulsos) ÷ minutos del período.</div>'
     +'<div><b>kg/h</b> = kg neto (balanza menos el tubo; sólo en esta pantalla) ÷ horas produciendo de esa bobina. Las paradas no bajan el kg/h; bajan el uso.</div>'
     +'<div><b>g/m real</b> = peso con tubo, como la balanza, ÷ metros del PLC — así juzga la carga. Criterio OK / rechazo: el de la carga.</div>'
-    +'<div><b>🎈 Globo pinchado</b> = minutos seguidos con el rodillo girando y film 0; metros = pulsos brutos × factor. <b>Fotocélula</b> = pérdida repartida (film entre 1 % y 95 % del giro) de más del 3 % de la bobina. Si hay de los dos, decide el operario al cargar.</div>'
+    +'<div><b>🎈 Globo pinchado</b> = minutos seguidos con el rodillo girando y film 0; metros = pulsos brutos × factor. '+(PLC_GLOBO.sensorOk?'<b>🎈 Pinchaduras cortas</b> = pérdida repartida (film entre 1 % y 95 % del giro): pinchazos de pocos segundos (el sensor está en los rodillos de recolección y lee siempre).':'<b>Fotocélula</b> = pérdida repartida (film entre 1 % y 95 % del giro) de más del 3 % de la bobina. Si hay de los dos, decide el operario al cargar.')+'</div>'
     +'<div><b>Semáforo en vivo</b> = kg/h con tubo de las últimas pesadas del mismo tipo ÷ velocidad de ahora. Supone el tornillo igual: el operario ve la advertencia.</div></footer>';
   h+='<div id="evv-puls"></div>';   // 24a: pulsador fuera de tiempo (se llena aparte)
   w.innerHTML='<div class="evx">'+h+'</div>';
