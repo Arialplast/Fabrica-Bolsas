@@ -2444,6 +2444,11 @@ td.dk-red{color:var(--red);font-weight:500;}
 .cg-tbl th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#64748b !important;background:transparent !important;font-weight:600;text-align:right;padding:6px 10px;border-bottom:2px solid #e2e8f0}
 .cg-tbl td{text-align:right;padding:7px 10px;border-bottom:1px solid #f1f5f9;font-variant-numeric:tabular-nums;color:#0f172a !important;background:transparent}
 .cg-tbl tbody tr:hover td{background:#f8fafc}
+.cg-tbl tr.cg-clk{cursor:pointer}.cg-tbl tr.cg-sel td{background:#eff6ff !important}
+.cgd{margin-top:12px;border:1px solid #dbe3ee;border-radius:12px;padding:14px 16px;background:#fff}
+.cgd-h{font-weight:700;font-size:15px;color:#0f172a;margin-bottom:8px}.cgd-sub{font-weight:600;font-size:13px;color:#334155;margin:14px 0 6px}
+.cgd-ley{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#475569;margin:6px 0}.cgd-ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+.cgd svg text{font-family:inherit}
 .cg-tbl .l{text-align:left}.cg-tbl tr.cg-tot td{border-top:2px solid #0f172a;font-weight:700;background:#f8fafc}
 .cg-okt{color:#15803d}.cg-wt{color:#b45309}.cg-badt{color:#b91c1c}
 @media(max-width:900px){.cg-chain{grid-template-columns:1fr}.cg-fl{display:none}}
@@ -2644,7 +2649,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17h</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17i</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8351,7 +8356,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17h';   // 17h: calidad de bolsa (Ezequiel Muñoz) — 🎨 cubrimiento del colorante negro en Fórmulas (µ × %, mínimo 30, % sugerido y costo); ⛔ bobina en RECHAZO pide confirmar al cargarla en corte; 🎈 pinchaduras por bobina (sensor del rodillo) por extrusora, bobina y cliente en la ficha Producción, con alarma > 2.
+const APP_BUILD='2026-12-17i';   // 17i: 📊 OEE de corte — tocás un día y se abre: línea de tiempo por cortadora (cortando / paradas / sin usar / sin cortador), cada turno del rol con sus personas, y las paradas del día para cargarles el motivo
+// antes '2026-12-17h';   // 17h: calidad de bolsa (Ezequiel Muñoz) — 🎨 cubrimiento del colorante negro en Fórmulas (µ × %, mínimo 30, % sugerido y costo); ⛔ bobina en RECHAZO pide confirmar al cargarla en corte; 🎈 pinchaduras por bobina (sensor del rodillo) por extrusora, bobina y cliente en la ficha Producción, con alarma > 2.
 // antes const APP_BUILD='2026-12-17g';   // 17g: tablero de corte — meta de OEE = lo ya logrado en los mejores días (no 85 % de manual), cada mejora cortada donde frena extrusión o la demanda, y en t y $ de contribución por semana
 // antes '2026-12-17f';   // 17f: Tablero de gestión de corte (capacidad → carga del plan → OEE → TEEP, qué rinde más, día por día con lectura) arriba en 📊 OEE y en Velocidades reales.
 // const APP_BUILD='2026-12-17e';   // 17e: 📊 OEE de corte suma el TEEP (OEE sobre las 24 h): franja «Día completo», cascada desde el calendario, OEE + TEEP por día y TEEP por cortadora.
@@ -66217,9 +66223,9 @@ function _oeeCorte(){
   const dia=i=>Math.floor(i/1440);const nd=Math.ceil(N/1440);
   const porDia=Array.from({length:nd},(_,k)=>({fs:localDate(new Date(t0+k*86400000+12*3600000)),cal:0,disp:0,cut:0,g:0,gRef:0}));
   let disp=0;for(let i=0;i<N;i++){const v=Math.min(n[i],OEEC_MAQS.length);disp+=v;porDia[dia(i)].disp+=v;porDia[dia(i)].cal+=OEEC_MAQS.length;}
-  const M={};const PAR=[];let micro=0;
+  const M={};const PAR=[];let micro=0;const MIC=[],RUNS={};   // 17i: para el análisis de un día
   OEEC_MAQS.forEach(m=>{const X=M[m]={m,cut:0,cutFuera:0,g:0,gRef:0,runs:0,porProd:{}};
-    const L=runs[m].filter(r=>r.z>t0&&r.a<t0+N*60000);
+    const L=runs[m].filter(r=>r.z>t0&&r.a<t0+N*60000);RUNS[m]=L;
     L.forEach(r=>{const a=Math.max(0,Math.floor((r.a-t0)/60000)),z=Math.min(N-1,Math.floor((r.z-t0)/60000));let inP=0,tot=0;
       for(let i=a;i<=z;i++){const s=Math.max(0,Math.min(r.z,t0+(i+1)*60000)-Math.max(r.a,t0+i*60000))/60000;tot+=s;if(n[i]>0){inP+=s;porDia[dia(i)].cut+=s;}}
       X.cut+=inP;X.cutFuera+=tot-inP;X.runs++;
@@ -66228,7 +66234,7 @@ function _oeeCorte(){
     for(let i=1;i<L.length;i++){const gap=(L[i].a-L[i-1].z)/60000;if(gap<3)continue;
       const a=Math.max(0,Math.floor((L[i-1].z-t0)/60000)),z=Math.min(N-1,Math.floor((L[i].a-t0)/60000));let pres=0;for(let k=a;k<=z;k++)if(n[k]>0)pres++;
       if(pres<(z-a+1)*.5)continue;   // sin cortador planificado: no es una parada
-      if(gap<OEE_MIN_PARADA){micro+=gap;continue;}
+      if(gap<OEE_MIN_PARADA){micro+=gap;MIC.push({m,a:L[i-1].z,z:L[i].a});continue;}
       if(gap>180)continue;            // más de 3 h: la máquina no estaba en uso
       const hq=_oeeCorteHueco(m,L[i-1].z,L[i].a,scans[m]);hq.oc=L[i].oc;PAR.push(hq);}
   });
@@ -66245,7 +66251,8 @@ function _oeeCorte(){
   const cal=N*OEEC_MAQS.length,U=cal>0?disp/cal:null;
   const oee=(A!=null&&P!=null&&Q!=null)?A*Math.min(1,P)*Q:null;
   const teep=(U!=null&&oee!=null)?U*oee:null;   // TEEP = carga del plan × OEE
-  return {gpmP,gpmAll,impMin,IC,t0,N,disp,pres,cut,cutFuera:OEEC_MAQS.reduce((s,m)=>s+M[m].cutFuera,0),g,gRef,A,P,Q,oee,M,PAR:PAR.sort((a,b)=>b.min-a.min),micro,kgOK,kgScrap,porDia,refM,cal,U,teep};
+  return {gpmP,gpmAll,impMin,IC,t0,N,disp,pres,cut,cutFuera:OEEC_MAQS.reduce((s,m)=>s+M[m].cutFuera,0),g,gRef,A,P,Q,oee,M,PAR:PAR.sort((a,b)=>b.min-a.min),micro,kgOK,kgScrap,porDia,refM,cal,U,teep,
+    RUNS,MIC,nGrid:n,impGrid:DOT.imp};
 }
 function _oeeMotivoCorte(p){return _parMotivoDe((OEE.c&&OEE.c.mot)||[],'corte',p);}
 function oeeMotivoCorte(i,val){
@@ -66373,13 +66380,82 @@ function _corteGestion(R,opt){
   const notaX=X?'':'<div class="dk-mut" style="font-size:12px;margin-top:4px">Para ver hasta dónde sirve cada mejora (cuándo frena extrusión o se acaban los pedidos) y cuánta plata es, abrí una vez el <a href="#" onclick="go(\'plan-medio\');return false">Plan de 8 semanas</a>.</div>';
   h+='<div class="cg-diag '+L.c+'"><div class="cg-dt"><span class="cg-tag '+L.c+'">'+L.t+'</span> '+L.d+'</div>'+(lev.length?'<div class="cg-lev"><b>Qué rinde más:</b><ul>'+lev.map(x=>'<li>'+x+'</li>').join('')+'</ul>'+notaX+'</div>':'')+'</div>';
   // día por día
-  const fila=(lbl,d,tot)=>'<tr'+(tot?' class="cg-tot"':'')+'><td class="l">'+lbl+'</td><td>'+h1(d.calH)+'</td><td>'+h1(d.dispH)+'</td><td><b>'+pc(d.U)+'</b></td><td>'+h1(d.cutH)+'</td><td><b class="'+(d.oee==null?'':d.oee>=.6?'cg-okt':d.oee>=.4?'cg-wt':'cg-badt')+'">'+pc(d.oee)+'</b></td><td><b>'+pc(d.teep)+'</b></td><td class="l">'+(d.lec?'<span class="cg-tag '+d.lec.c+'" title="'+escapeHtml(d.lec.d)+'">'+d.lec.t+'</span>':'')+'</td></tr>';
+  const sel=opt.dia&&OEE.diaSel;
+  const fila=(lbl,d,tot)=>'<tr'+(tot?' class="cg-tot"':opt.dia?' class="cg-clk'+(sel===d.fs?' cg-sel':'')+'" onclick="oeeDiaSel(\''+d.fs+'\')" title="Ver el día: línea de tiempo, turnos y paradas"':'')+'><td class="l">'+(opt.dia&&!tot?(sel===d.fs?'▾ ':'▸ '):'')+lbl+'</td><td>'+h1(d.calH)+'</td><td>'+h1(d.dispH)+'</td><td><b>'+pc(d.U)+'</b></td><td>'+h1(d.cutH)+'</td><td><b class="'+(d.oee==null?'':d.oee>=.6?'cg-okt':d.oee>=.4?'cg-wt':'cg-badt')+'">'+pc(d.oee)+'</b></td><td><b>'+pc(d.teep)+'</b></td><td class="l">'+(d.lec?'<span class="cg-tag '+d.lec.c+'" title="'+escapeHtml(d.lec.d)+'">'+d.lec.t+'</span>':'')+'</td></tr>';
   const tot={calH:R.cal/60,dispH:R.disp/60,cutH:R.cut/60,U:R.U,oee:R.oee,teep:R.teep,lec:L};
   h+='<div style="overflow-x:auto;margin-top:14px"><table class="cg-tbl"><thead><tr><th class="l">Día</th><th title="24 h × '+nM+' cortadoras (hoy: las horas que van)">Capacidad</th><th title="horas-máquina con cortador planificado (rol y turnos; 1 máquina por persona)">Con cortador</th><th title="con cortador ÷ capacidad">Carga del plan</th><th>Cortando</th><th title="cómo se aprovechó el turno: disponibilidad × ritmo × calidad">OEE</th><th title="carga × OEE: producto bueno sobre toda la capacidad">TEEP</th><th class="l">Lectura</th></tr></thead><tbody>'
     +DD.slice().reverse().map(d=>fila(_dkFecha(d.fs)+(d.fs===localDate()?' <span class="dk-mut">(hoy)</span>':''),d,false)).join('')
     +fila('Total '+DD.length+' días',tot,true)+'</tbody></table></div>'
+    +(opt.dia?(sel&&DD.some(d=>d.fs===sel)?_cgDiaDetalle(R,sel):'<div class="dk-mut" style="font-size:12px;margin-top:6px">▸ Tocá un día para ver su línea de tiempo por máquina, cada turno y sus paradas.</div>'):'')
     +'<div class="vel-note">Cómo leerlo: <b>Carga</b> = cuánto de las 24 h hay cortador (decisión de turnos). <b>OEE</b> = cómo se trabajó mientras hubo cortador. <b>TEEP</b> = carga × OEE: cuánto de todo lo que pueden dar las máquinas salió como producto bueno; la producción sube o baja con él. Calidad: scrap pesado al cerrar las órdenes del período, igual para todos los días.'+(opt.link?' <a href="#" onclick="go(\'oee\');return false">Ver dónde se pierde el turno en 📊 OEE →</a>':'')+'</div>';
   return h;
+}
+// ===== 17i: ANÁLISIS DE UN DÍA (como los sistemas de planta: línea de tiempo por máquina, turnos, paradas) =====
+// Estados por minuto y máquina: corta · corta fuera de turno · parada con motivo · cambio de bobina detectado ·
+// parada sin motivo · microparada (<5 min) · SIN USAR (hay cortador en el rol pero la máquina no corta y no hay
+// parada registrada: empaque, espera de bobinas, una persona con las dos máquinas) · sin cortador en el rol.
+// Qué máquina «tiene» cortador: hoy el rol dice cuántos cortadores hay, no en qué máquina; si cortan, la máquina que
+// corta lo tiene; los cortadores que sobran se asignan a las máquinas paradas en orden.
+const CGD_EST={cut:['#16a34a','Cortando'],cutF:['#86efac','Cortando fuera del rol'],mot:['#f59e0b','Parada con motivo'],bob:['#60a5fa','Cambio de bobina'],
+  sin:['#ef4444','Parada sin motivo'],mic:['#fda4af','Microparada (< 5 min)'],nou:['#94a3b8','Sin usar (con cortador, sin cortar)'],off:['#f1f5f9','Sin cortador en el rol']};
+function oeeDiaSel(fs){OEE.diaSel=OEE.diaSel===fs?null:fs;renderOEE();setTimeout(()=>{const e=document.querySelector('.cgd');if(e)e.scrollIntoView({behavior:'smooth',block:'nearest'});},50);}
+let _cgParC=null;
+function _cgMot(p){if(p._mot!==undefined)return p._mot;try{const r=_oeeMotivoCorte(p);return r?r.motivo:null;}catch(e){return null;}}
+function _cgDiaEstados(R,k){
+  const M=OEEC_MAQS,m0=k*1440,m1=Math.min(R.N,m0+1440),L=m1-m0;if(L<=0)return null;
+  const ES={};M.forEach(m=>{ES[m]=new Array(L).fill(null);});
+  const mark=(m,a,z,st,fuerza)=>{const A=Math.max(0,Math.floor((a-R.t0)/60000)-m0),Z=Math.min(L,Math.ceil((z-R.t0)/60000)-m0);for(let i=A;i<Z;i++)if(fuerza||ES[m][i]==null)ES[m][i]=st;};
+  M.forEach(m=>(R.RUNS[m]||[]).forEach(r=>mark(m,r.a,r.z,'cut',true)));
+  (R.PAR||[]).forEach(p=>{if(!M.includes(p.ext))return;const mo=_cgMot(p);const st=mo?(mo==='Cambio de bobina'?'bob':'mot'):p.scans>0?'bob':'sin';mark(p.ext,new Date(p.desde).getTime(),new Date(p.hasta).getTime(),st,false);});
+  (R.MIC||[]).forEach(x=>mark(x.m,x.a,x.z,'mic',false));
+  for(let i=0;i<L;i++){const nav=Math.min(R.nGrid[m0+i]||0,M.length);let usados=0;
+    M.forEach(m=>{if(ES[m][i]&&ES[m][i]!=='cut')usados++;});M.forEach(m=>{if(ES[m][i]==='cut')usados++;});
+    M.forEach(m=>{const e=ES[m][i];if(e==='cut'){if(nav===0)ES[m][i]='cutF';}else if(e==null){if(usados<nav){ES[m][i]='nou';usados++;}else ES[m][i]='off';}else if(nav===0)ES[m][i]='off';});}
+  return {ES,L,m0};
+}
+function _cgDiaDetalle(R,fs){
+  const k=(R.porDia||[]).findIndex(d=>d.fs===fs);if(k<0)return '';
+  const X=_cgDiaEstados(R,k);if(!X)return '';const {ES,L,m0}=X;const M=OEEC_MAQS;
+  const h1=v=>(Math.round(v/6)/10).toLocaleString('es-AR')+' h';const pc=v=>v==null||!isFinite(v)?'—':Math.round(v*100)+' %';
+  // línea de tiempo
+  const W=980,LB=92,RW=W-LB-8,rowH=24,top=22;const xm=i=>LB+RW*i/1440;
+  let sv='<svg viewBox="0 0 '+W+' '+(top+(M.length+1)*(rowH+8)+18)+'" style="width:100%;height:auto" role="img" aria-label="Línea de tiempo del día por cortadora">';
+  for(let hh=0;hh<=24;hh+=2){const x=xm(hh*60);sv+='<line x1="'+x+'" x2="'+x+'" y1="'+(top-4)+'" y2="'+(top+(M.length+1)*(rowH+8))+'" stroke="#eef2f7"/><text x="'+x+'" y="12" text-anchor="middle" font-size="10.5" fill="#64748b">'+String(hh).padStart(2,'0')+'</text>';}
+  // fila de cortadores del rol
+  {const y=top;sv+='<text x="0" y="'+(y+16)+'" font-size="11.5" fill="#334155">Cortadores</text>';
+    let i=0;while(i<L){const v=Math.min(R.nGrid[m0+i]||0,9);let j=i;while(j<L&&Math.min(R.nGrid[m0+j]||0,9)===v)j++;
+      if(v>0)sv+='<rect x="'+xm(i).toFixed(1)+'" y="'+(y+3)+'" width="'+Math.max(.6,xm(j)-xm(i)).toFixed(1)+'" height="'+(rowH-6)+'" fill="'+(v>=2?'#c7d2fe':'#e0e7ff')+'"><title>'+v+' cortador'+(v===1?'':'es')+' en el rol</title></rect>'+((xm(j)-xm(i))>26?'<text x="'+((xm(i)+xm(j))/2).toFixed(1)+'" y="'+(y+16)+'" text-anchor="middle" font-size="10.5" fill="#3730a3">'+v+'</text>':'');
+      i=j;}}
+  M.forEach((m,r)=>{const y=top+(r+1)*(rowH+8);sv+='<text x="0" y="'+(y+16)+'" font-size="11.5" font-weight="600" fill="#0f172a">'+escapeHtml(_cvvMaqNom(m))+'</text>';
+    const E=ES[m];let i=0;while(i<L){const st=E[i];let j=i;while(j<L&&E[j]===st)j++;const c=CGD_EST[st]||CGD_EST.off;
+      const hh=t=>{const mm=t%1440;return String(Math.floor(mm/60)).padStart(2,'0')+':'+String(mm%60).padStart(2,'0');};
+      sv+='<rect x="'+xm(i).toFixed(1)+'" y="'+y+'" width="'+Math.max(.6,xm(j)-xm(i)).toFixed(1)+'" height="'+rowH+'" fill="'+c[0]+'"><title>'+c[1]+' · '+hh(i)+'–'+hh(j)+' ('+h1(j-i)+')</title></rect>';i=j;}});
+  sv+='</svg>';
+  const ley='<div class="cgd-ley">'+Object.keys(CGD_EST).map(k2=>'<span><i style="background:'+CGD_EST[k2][0]+(k2==='off'?';border:1px solid #cbd5e1':'')+'"></i>'+CGD_EST[k2][1]+'</span>').join('')+'</div>';
+  // totales del día por estado
+  const tot={};M.forEach(m=>ES[m].forEach(e=>{tot[e]=(tot[e]||0)+1;}));
+  const conC=(tot.cut||0)+(tot.mot||0)+(tot.bob||0)+(tot.sin||0)+(tot.mic||0)+(tot.nou||0);
+  // por turno: ventanas del rol de ese día
+  const base=R.t0+k*86400000;const per=(typeof _oeeCortePersonas==='function'?_oeeCortePersonas(base,base+86400000):[]).filter(x=>x[1]>base&&x[0]<base+86400000);
+  const ven={};per.forEach(x=>{const a=Math.max(x[0],base),z=Math.min(x[1],base+86400000);const key=a+'|'+z;const e=(C.empleados||[]).find(q=>q.id===x[2]);
+    (ven[key]=ven[key]||{a,z,nom:[]}).nom.push((e?(e.apellido_nombre||e.nombre||('#'+x[2])):('#'+x[2]))+(x[3]?' (impresora)':''));});
+  const hhmm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+  const filasT=Object.values(ven).sort((a,b)=>a.a-b.a).map(v=>{const A=Math.max(0,Math.floor((v.a-base)/60000)),Z=Math.min(L,Math.ceil((v.z-base)/60000));const c={};
+    for(let i=A;i<Z;i++)M.forEach(m=>{const e=ES[m][i];c[e]=(c[e]||0)+1;});
+    const con=(c.cut||0)+(c.mot||0)+(c.bob||0)+(c.sin||0)+(c.mic||0)+(c.nou||0);const disp=con>0?(c.cut||0)/con:null;
+    return '<tr><td class="l"><b>'+hhmm(v.a)+'–'+hhmm(v.z)+'</b> <span class="dk-mut">'+escapeHtml(v.nom.join(', '))+'</span></td><td>'+h1(con)+'</td><td>'+h1(c.cut||0)+'</td><td><b class="'+(disp==null?'':disp>=.6?'cg-okt':disp>=.4?'cg-wt':'cg-badt')+'">'+pc(disp)+'</b></td><td>'+h1((c.mot||0)+(c.bob||0))+'</td><td>'+h1((c.sin||0)+(c.mic||0))+'</td><td><b>'+h1(c.nou||0)+'</b></td></tr>';}).join('');
+  // paradas del día (con su motivo, se cargan acá mismo)
+  _cgParC=R.PAR;const d0=new Date(fs+'T00:00:00').getTime();const PD=(R.PAR||[]).map((p,i)=>({p,i})).filter(o=>{const t=new Date(o.p.desde).getTime();return t>=d0&&t<d0+86400000;}).sort((a,b)=>new Date(a.p.desde)-new Date(b.p.desde));
+  const filasP=PD.map(({p,i})=>'<tr><td class="l"><b>'+escapeHtml(p.nom)+'</b></td><td>'+hhmm(new Date(p.desde).getTime())+'</td><td>'+hhmm(new Date(p.hasta).getTime())+'</td><td><b>'+Math.round(p.min)+' min</b></td><td class="l">'+(p.scans?p.scans+' bobina'+(p.scans===1?'':'s'):'—')+'</td>'
+    +'<td class="l">'+(()=>{const mo0=_cgMot(p);return '<select class="oee-sel'+(mo0?'':' oee-vac')+'" onchange="OEE._parC=OEE._parC||_cgParC;oeeMotivoCorte('+i+',this.value)"><option value="">'+(mo0?'':p.scans>0?'Cambio de bobina (detectado)':'— elegir —')+'</option>'+OEE_MOTIVOS_C.map(mo=>'<option'+(mo0===mo?' selected':'')+'>'+mo+'</option>').join('')+'</select>';})()+'</td></tr>').join('');
+  const lec=(tot.nou||0)>conC*.3?'<b style="color:#b45309">Casi '+pc((tot.nou||0)/Math.max(1,conC))+' del tiempo con cortador la máquina estuvo sin usar y sin parada registrada.</b> Mirá en la línea de tiempo a qué hora: ahí hay que preguntar qué pasó (empaque, espera de bobinas, una sola máquina en marcha).':'';
+  return '<div class="cgd"><div class="cgd-h">'+_dkFecha(fs)+' · el día por dentro</div>'
+    +'<div style="font-size:13px;color:#334155;margin-bottom:6px">Con cortador <b>'+h1(conC)+'</b> · cortando <b>'+h1((tot.cut||0))+'</b> ('+pc(conC>0?(tot.cut||0)/conC:null)+') · paradas con motivo o cambio de bobina <b>'+h1((tot.mot||0)+(tot.bob||0))+'</b> · sin motivo <b>'+h1((tot.sin||0)+(tot.mic||0))+'</b> · <b>sin usar '+h1(tot.nou||0)+'</b>'+((tot.cutF||0)>0?' · cortó fuera del rol '+h1(tot.cutF):'')+'</div>'
+    +(lec?'<div style="font-size:13px;margin:6px 0">'+lec+'</div>':'')
+    +sv+ley
+    +'<div class="cgd-sub">Por turno del rol</div>'+(filasT?'<div style="overflow-x:auto"><table class="cg-tbl"><thead><tr><th class="l">Turno y personas</th><th>Con cortador</th><th>Cortando</th><th>Disponibilidad</th><th>Paradas con motivo</th><th>Sin motivo</th><th>Sin usar</th></tr></thead><tbody>'+filasT+'</tbody></table></div><div class="dk-mut" style="font-size:11.5px;margin-top:4px">Si dos turnos se pisan (por ejemplo 13 a 15 h), esas horas aparecen en los dos.</div>':'<div class="dk-mut" style="font-size:12.5px">No hubo cortadores en el rol ese día.</div>')
+    +'<div class="cgd-sub">Paradas de 5 minutos a 3 horas · el motivo se carga acá (pide clave)</div>'+(filasP?'<div style="overflow-x:auto;max-height:360px"><table class="cg-tbl"><thead><tr><th class="l">Máquina</th><th>Paró</th><th>Arrancó</th><th>Duración</th><th class="l">Bobinas escaneadas</th><th class="l">Motivo</th></tr></thead><tbody>'+filasP+'</tbody></table></div>':'<div class="dk-mut" style="font-size:12.5px">Sin paradas registradas ese día.</div>')
+    +'</div>';
 }
 // 17e: barras = OEE del día (sobre el turno) · línea = TEEP del día (sobre las 24 h)
 function _oeeSvgDias(DD){
@@ -66408,7 +66484,7 @@ function _oeeRenderCorte(body,tabs){
   const fd=iso=>{const d=new Date(iso);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
   const sinCortar=Math.max(0,R.disp-R.cut);const gph=R.cut>0?R.g/(R.cut/60):0;
   const banda=(t,s)=>'<div class="oee-band"><b>'+t+'</b><span>'+s+'</span></div>';
-  let h=tabs+'<div class="card vel-c"><div class="vel-ct">Tablero de gestión de corte <span class="dk-mut" style="font-weight:400;font-size:12.5px">— últimos '+OEE.dias+' días · las '+OEEC_MAQS.length+' cortadoras</span></div>'+_corteGestion(R)+'</div>'
+  let h=tabs+'<div class="card vel-c"><div class="vel-ct">Tablero de gestión de corte <span class="dk-mut" style="font-weight:400;font-size:12.5px">— últimos '+OEE.dias+' días · las '+OEEC_MAQS.length+' cortadoras</span></div>'+_corteGestion(R,{dia:true})+'</div>'
     +banda('Detalle del OEE','dónde se pierde el tiempo del turno')+_dkKpis([
     {l:'OEE de corte',v:pc(R.oee),cls:R.oee==null?'':R.oee>=.6?'dk-okv':R.oee>=.4?'dk-warn':'dk-red',s:'disponibilidad × rendimiento × calidad'},
     {l:'Disponibilidad',v:pc(R.A),cls:R.A!=null&&R.A<.5?'dk-red':'',s:f1(R.cut/60,0)+' h cortando de '+f1(R.disp/60,0)+' h-máquina con cortador'},
