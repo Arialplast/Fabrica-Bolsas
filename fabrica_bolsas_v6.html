@@ -2729,7 +2729,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-17t</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8437,7 +8437,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-17t';   // 17t: 🧪 «Preparé una tanda» — kilos en pastones (1 a 7 × 100 kg, viene marcado lo que falta hoy) + otra cantidad; aparecen siempre los extrusores (esquema de Extrusión: Pavoni, Massi, Córdova), primero los fichados.
+const APP_BUILD='2026-12-18a';   // 18a: 📊 OEE en vivo — se actualiza solo cada minuto con lo nuevo (corte e impresora; extrusión cada 5 min), indicador «● En vivo · hh:mm» o «Datos de las hh:mm» en ámbar si no pudo actualizar, y el día termina a la hora de los datos (antes una pantalla abierta mostraba las cortadoras «sin usar» aunque estuvieran cortando)
+// antes const APP_BUILD='2026-12-17t';   // 17t: 🧪 «Preparé una tanda» — kilos en pastones (1 a 7 × 100 kg, viene marcado lo que falta hoy) + otra cantidad; aparecen siempre los extrusores (esquema de Extrusión: Pavoni, Massi, Córdova), primero los fichados.
 // antes const APP_BUILD='2026-12-17s';   // 17s: 🧪 mezclas — el número grande es lo que se PREPARA en pastones enteros (2 pastones = 200 kg · 14 latas), no los kg que se usan (170).
 // antes const APP_BUILD='2026-12-17r';   // 17r: Planificar con «Respetar MP» — una OE que va a esperar la compra ya no retiene la materia prima que hay: pasa a las que pueden arrancar (Solbayres no se queda con el antihumedad de las chicas).
 // antes const APP_BUILD='2026-12-17q';   // 17q: 🧪 mezclas — aviso «⏳ Esperando materia prima: X kg en N órdenes · falta … · llega dd/mm» (órdenes que «Respetar MP» corre fuera de hoy/mañana).
@@ -66611,6 +66612,52 @@ function _cpPresDia(R,k,ES,L,m0){
   return {hay:I.length>0,PR,PE};
 }
 function _oeePct(arr,p){const a=arr.slice().sort((x,y)=>x-y);if(!a.length)return null;const i=(a.length-1)*p;const lo=Math.floor(i),hi=Math.ceil(i);return a[lo]+(a[hi]-a[lo])*(i-lo);}
+// ===== 18a: OEE EN VIVO (como un SCADA/MES: la pantalla nunca muestra una foto vieja como si fuera el presente) =====
+// Cada minuto, con la pantalla del OEE a la vista, se traen solo las tandas NUEVAS (desde la última leída − 20 min, se
+// mezclan por id), los motivos de parada y la impresora de los últimos 2 días. Cada 30 min (o al cambiar el día) se
+// relee todo. Si la lectura falla, se sigue mostrando lo último con la hora en ámbar y se reintenta solo. Si alguien está
+// eligiendo un motivo (un select con foco), no se repinta hasta que termine.
+async function _oeeCorteVivo(){
+  const D=OEE.c;if(!D||OEE.cCargando||OEE.cVivo)return false;
+  OEE.cVivoUlt=Date.now();
+  if(D.dia!==localDate()||Date.now()-(D.full||D.t)>30*60000){await _oeeCorteCargar(true);return true;}
+  OEE.cVivo=true;
+  try{
+    const desde=new Date((D.tMax||D.t0)-20*60000).toISOString();
+    const[rt,rmo,ri]=await Promise.all([
+      _traerQ(()=>sb.from('corte_tandas').select('id,maquina,inicio,fin,golpes,sin_hora').gte('inicio',desde).order('inicio').order('id')),
+      Promise.resolve(sb.from('paradas_motivos').select('*').in('area',['corte','impresion']).gte('desde',new Date(D.t0-86400000).toISOString())).catch(e=>({error:e})),
+      Promise.resolve(sb.from('impresion_bobinas').select('id,bobina_producida_id,orden_corte_id,empleado_id,inicio,fin,metros,estado,origen,observaciones').gte('inicio',new Date(Date.now()-2*86400000).toISOString()).order('inicio').limit(1000)).catch(e=>({error:e}))]);
+    if(rt.error)throw rt.error;
+    const idx=new Map(D.tandas.map((t,i)=>[t.id,i]));let nuevas=0;
+    (rt.data||[]).forEach(t=>{if(t.sin_hora||!t.inicio||!t.fin)return;const o={id:t.id,maquina:t.maquina,ti:new Date(t.inicio).getTime(),tf:new Date(t.fin).getTime(),golpes:t.golpes||0};
+      if(idx.has(t.id))D.tandas[idx.get(t.id)]=o;else{D.tandas.push(o);nuevas++;}if(o.ti>(D.tMax||0))D.tMax=o.ti;});
+    if(nuevas)D.tandas.sort((a,b)=>a.ti-b.ti||(a.id||0)-(b.id||0));
+    if(rmo&&!rmo.error)D.mot=rmo.data||[];
+    if(ri&&!ri.error){const m=new Map((D.imp||[]).map(x=>[x.id,x]));(ri.data||[]).forEach(x=>{if(x.estado==='anulada')m.delete(x.id);else m.set(x.id,x);});
+      D.imp=[...m.values()].sort((a,b)=>new Date(a.inicio)-new Date(b.inicio));}
+    D.t=Date.now();D.vivoErr=null;
+  }catch(e){D.vivoErr=e.message||String(e);}
+  finally{OEE.cVivo=false;}
+  return true;
+}
+function _oeeVivoChip(){
+  const D=(OEE.tab==='corte'||OEE.tab==='imp')?OEE.c:(OEE.tab==='cam'?null:OEE.d);if(!D||!D.t)return '';
+  const min=(Date.now()-D.t)/60000,hh=new Date(D.t).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+  const lim=(OEE.tab==='corte'||OEE.tab==='imp')?3:7;
+  return min<lim&&!D.vivoErr?'<span class="oee-vivo" title="Se actualiza solo cada minuto mientras la pantalla está abierta" style="font-size:12px;color:#15803d;font-weight:600;margin-right:8px">● En vivo · '+hh+'</span>'
+    :'<span class="oee-vivo" title="'+escapeHtml(D.vivoErr||'')+'" style="font-size:12px;color:#b45309;font-weight:600;margin-right:8px">● Datos de las '+hh+(D.vivoErr?' · sin conexión, reintenta solo':' · actualizando…')+'</span>';
+}
+function _oeeVivoTick(){
+  if(document.visibilityState!=='visible')return;
+  const pg=document.getElementById('page-oee');if(!pg||!pg.classList.contains('active'))return;
+  const pinta=()=>{const ae=document.activeElement;if(ae&&pg.contains(ae)&&/^(SELECT|INPUT|TEXTAREA)$/.test(ae.tagName)){OEE.vivoPend=true;return;}OEE.vivoPend=false;if(pg.classList.contains('active'))renderOEE();};
+  if(OEE.tab==='corte'||OEE.tab==='imp'){_oeeCorteVivo().then(ok=>{if(ok)pinta();});}
+  else if(OEE.tab!=='cam'){if(OEE.d&&Date.now()-OEE.d.t>5*60000&&!OEE.cargando)_oeeCargar(true);}   // extrusión: relectura cada 5 min (ella misma repinta)
+}
+if(typeof window!=='undefined'&&!window._oeeVivoInt){window._oeeVivoInt=setInterval(_oeeVivoTick,60000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')_oeeVivoTick();});
+  document.addEventListener('focusout',()=>{if(OEE.vivoPend)setTimeout(()=>{if(OEE.vivoPend&&!document.activeElement?.closest?.('#page-oee select,#page-oee input,#page-oee textarea'))_oeeVivoTick();},300);});}
 async function _oeeCorteCargar(forzar){
   if(OEE.cCargando)return;if(!forzar&&OEE.c&&OEE.c.dia===localDate()&&Date.now()-OEE.c.t<10*60000)return;
   OEE.cCargando=true;OEE.cErr=null;
@@ -66618,11 +66665,11 @@ async function _oeeCorteCargar(forzar){
     const d0=new Date(localDate()+'T00:00:00');d0.setDate(d0.getDate()-(OEEC_REF_DIAS-1));
     const dias=[];for(let i=0;i<OEEC_REF_DIAS;i++){const a=new Date(d0);a.setDate(a.getDate()+i);const b=new Date(a);b.setDate(b.getDate()+1);dias.push([a,b]);}
     const R=await Promise.all(dias.map(x=>_traerQ(()=>sb.from('corte_tandas').select('id,maquina,inicio,fin,golpes,sin_hora').gte('inicio',x[0].toISOString()).lt('inicio',x[1].toISOString()).order('inicio').order('id'))));
-    const tandas=[];R.forEach(r=>{if(r.error)throw r.error;(r.data||[]).forEach(t=>{if(t.sin_hora||!t.inicio||!t.fin)return;tandas.push({maquina:t.maquina,ti:new Date(t.inicio).getTime(),tf:new Date(t.fin).getTime(),golpes:t.golpes||0});});});
+    const tandas=[];R.forEach(r=>{if(r.error)throw r.error;(r.data||[]).forEach(t=>{if(t.sin_hora||!t.inicio||!t.fin)return;tandas.push({id:t.id,maquina:t.maquina,ti:new Date(t.inicio).getTime(),tf:new Date(t.fin).getTime(),golpes:t.golpes||0});});});
     const[rmo,rp,ri]=await Promise.all([sb.from('paradas_motivos').select('*').in('area',['corte','impresion']).gte('desde',new Date(d0.getTime()-86400000).toISOString()),
       Promise.resolve(sb.rpc('vel_corte_pistas_dias',{p_desde:d0.toISOString()})).catch(e=>({error:e})),
       Promise.resolve(sb.from('impresion_bobinas').select('id,bobina_producida_id,orden_corte_id,empleado_id,inicio,fin,metros,estado,origen,observaciones').neq('estado','anulada').gte('inicio',new Date(d0.getTime()-15*86400000).toISOString()).order('inicio').limit(3000)).catch(e=>({error:e}))]);
-    OEE.c={t:Date.now(),dia:localDate(),t0:d0.getTime(),tandas,mot:(rmo&&!rmo.error?rmo.data:[])||[],pistas:(rp&&!rp.error?rp.data:null),imp:(ri&&!ri.error?ri.data:[])||[]};
+    const ahoraC=Date.now();OEE.c={t:ahoraC,full:ahoraC,tMax:tandas.reduce((m,x)=>Math.max(m,x.ti),d0.getTime()),dia:localDate(),t0:d0.getTime(),tandas,mot:(rmo&&!rmo.error?rmo.data:[])||[],pistas:(rp&&!rp.error?rp.data:null),imp:(ri&&!ri.error?ri.data:[])||[]};
   }catch(e){OEE.cErr=e.message||String(e);}
   finally{OEE.cCargando=false;}
   if(document.getElementById('page-oee')?.classList.contains('active'))renderOEE();
@@ -66689,7 +66736,8 @@ function _corteFactorDotacion(dias,mDado){
 
 function _oeeCorte(){
   const D=OEE.c;if(!D)return null;
-  const ahora=Date.now();const dRef0=D.t0;const d0=new Date(localDate()+'T00:00:00');d0.setDate(d0.getDate()-(Math.min(OEE.dias,OEEC_REF_DIAS)-1));const t0=d0.getTime();
+  // 18a: el período termina cuando se leyeron los datos (lo posterior a la lectura salía «sin usar» con las cortadoras cortando)
+  const ahora=Math.min(Date.now(),D.t||Date.now());const dRef0=D.t0;const d0=new Date(localDate()+'T00:00:00');d0.setDate(d0.getDate()-(Math.min(OEE.dias,OEEC_REF_DIAS)-1));const t0=d0.getTime();
   // escaneos de bobina por máquina (para saber el producto y los cambios de bobina)
   const scans={};(C.ord_corte||[]).forEach(o=>(o.orden_corte_bobinas||[]).forEach(b=>{if(!b.maquina_id||!b.fecha_asignacion)return;const t=new Date(b.fecha_asignacion).getTime();if(t<dRef0-86400000)return;(scans[b.maquina_id]=scans[b.maquina_id]||[]).push({t,oc:o});}));
   Object.values(scans).forEach(a=>a.sort((x,y)=>x.t-y.t));
@@ -66757,6 +66805,7 @@ function oeeMotivoImp(i,val){
 function _oeeRenderImp(body,tabs){
   if(OEE.cErr){body.innerHTML=tabs+'<div class="alert-err">No se pudieron leer los datos: '+escapeHtml(OEE.cErr)+'</div>';return;}
   if(!OEE.c||OEE.c.dia!==localDate()){body.innerHTML=tabs+'<div style="padding:50px;text-align:center"><div class="spinner"></div><div class="dk-mut" style="margin-top:10px">Leyendo los escaneos de la impresora…</div></div>';_oeeCorteCargar();return;}
+  if(Date.now()-OEE.c.t>90000&&Date.now()-(OEE.cVivoUlt||0)>60000)_oeeCorteVivo().then(ok=>{if(ok&&document.getElementById('page-oee')?.classList.contains('active'))renderOEE();});   // 18a
   const f1=(v,d)=>v==null||!isFinite(v)?'—':v.toLocaleString('es-AR',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
   const pc=v=>v==null?'—':Math.round(v*100)+' %';const hm=m=>m<60?Math.round(m)+' min':f1(m/60,1)+' h';
   const colp=(v,a,b)=>v==null?'#94a3b8':v>=a?'#15803d':v>=b?'#b45309':'#b91c1c';
@@ -66942,7 +66991,7 @@ function _cgDiaDetalle(R,fs){
   const filasP=PD.map(({p,i})=>'<tr><td class="l"><b>'+escapeHtml(p.nom)+'</b></td><td>'+hhmm(new Date(p.desde).getTime())+'</td><td>'+hhmm(new Date(p.hasta).getTime())+'</td><td><b>'+Math.round(p.min)+' min</b></td><td class="l">'+(p.scans?p.scans+' bobina'+(p.scans===1?'':'s'):'—')+'</td>'
     +'<td class="l">'+(()=>{const mo0=_cgMot(p);return '<select class="oee-sel'+(mo0?'':' oee-vac')+'" onchange="OEE._parC=OEE._parC||_cgParC;oeeMotivoCorte('+i+',this.value)"><option value="">'+(mo0?'':p.scans>0?'Cambio de bobina (detectado)':'— elegir —')+'</option>'+OEE_MOTIVOS_C.map(mo=>'<option'+(mo0===mo?' selected':'')+'>'+mo+'</option>').join('')+'</select>';})()+'</td></tr>').join('');
   const lec=(tot.nou||0)>conC*.3?'<b style="color:#b45309">Casi '+pc((tot.nou||0)/Math.max(1,conC))+' del tiempo con cortador la máquina estuvo sin usar y sin parada registrada.</b> Mirá en la línea de tiempo a qué hora: ahí hay que preguntar qué pasó (empaque, espera de bobinas, una sola máquina en marcha).':'';
-  return '<div class="cgd"><div class="cgd-h">'+_dkFecha(fs)+' · el día por dentro</div>'
+  return '<div class="cgd"><div class="cgd-h">'+_dkFecha(fs)+' · el día por dentro'+(fs===localDate()&&OEE.c&&OEE.c.t?' <span class="dk-mut" style="font-weight:400;font-size:12px">· hasta las '+new Date(OEE.c.t).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})+'</span>':'')+'</div>'
     +'<div style="font-size:13px;color:#334155;margin-bottom:6px">Con cortador <b>'+h1(conC)+'</b> · cortando <b>'+h1((tot.cut||0))+'</b> ('+pc(conC>0?(tot.cut||0)/conC:null)+') · paradas con motivo o cambio de bobina <b>'+h1((tot.mot||0)+(tot.bob||0))+'</b> · sin motivo <b>'+h1((tot.sin||0)+(tot.mic||0))+'</b> · <b>sin usar '+h1((tot.nou||0)+(tot.nad||0))+'</b>'+(P?' <span class="dk-mut">(anotados sin cortar '+h1(tot.nou||0)+' · sin nadie en la máquina '+h1(tot.nad||0)+')</span>':'')+((tot.cutF||0)>0?' · cortó fuera del rol '+h1(tot.cutF):'')+'</div>'
     +(lec?'<div style="font-size:13px;margin:6px 0">'+lec+'</div>':'')
     +sv+ley
@@ -66973,6 +67022,7 @@ function _oeeSvgDias(DD){
 function _oeeRenderCorte(body,tabs){
   if(OEE.cErr){body.innerHTML=tabs+'<div class="alert-err">No se pudo leer el PLC de corte: '+escapeHtml(OEE.cErr)+'</div>';return;}
   if(!OEE.c||OEE.c.dia!==localDate()){body.innerHTML=tabs+'<div style="padding:50px;text-align:center"><div class="spinner"></div><div class="dk-mut" style="margin-top:10px">Leyendo '+OEEC_REF_DIAS+' días de golpes del PLC de corte…</div></div>';_oeeCorteCargar();return;}
+  if(Date.now()-OEE.c.t>90000&&Date.now()-(OEE.cVivoUlt||0)>60000)_oeeCorteVivo().then(ok=>{if(ok&&document.getElementById('page-oee')?.classList.contains('active'))renderOEE();});   // 18a
   const R=_oeeCorte();const f1=(v,d)=>v==null||!isFinite(v)?'—':v.toLocaleString('es-AR',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
   const pc=v=>v==null?'—':Math.round(v*100)+' %';const hm=m=>m<60?Math.round(m)+' min':f1(m/60,1)+' h';
   const colp=(v,a,b)=>v==null?'#94a3b8':v>=a?'#15803d':v>=b?'#b45309':'#b91c1c';
@@ -70188,7 +70238,7 @@ function oeeTab(t){OEE.tab=t;renderOEE();}
 function renderOEE(){
   const body=document.getElementById('oee-body');if(!body)return;
   // 07r: pestañas Extrusión / Corte
-  const _tabs='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><button class="btn btn-sm'+(OEE.tab!=='corte'&&OEE.tab!=='imp'&&OEE.tab!=='cam'?' btn-primary':'')+'" onclick="oeeTab(\'ext\')">🏭 Extrusión</button><button class="btn btn-sm'+(OEE.tab==='corte'?' btn-primary':'')+'" onclick="oeeTab(\'corte\')">✂ Corte</button><button class="btn btn-sm'+(OEE.tab==='imp'?' btn-primary':'')+'" onclick="oeeTab(\'imp\')">🖨 Impresión</button><button class="btn btn-sm'+(OEE.tab==='cam'?' btn-primary':'')+'" onclick="oeeTab(\'cam\')">🔁 Cambios</button><span style="flex:1"></span>'+[7,14].map(n=>'<button class="btn btn-sm'+(OEE.dias===n?' btn-primary':'')+'" onclick="oeeDias('+n+')">'+n+' días</button>').join('')+'</div>';
+  const _tabs='<div style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><button class="btn btn-sm'+(OEE.tab!=='corte'&&OEE.tab!=='imp'&&OEE.tab!=='cam'?' btn-primary':'')+'" onclick="oeeTab(\'ext\')">🏭 Extrusión</button><button class="btn btn-sm'+(OEE.tab==='corte'?' btn-primary':'')+'" onclick="oeeTab(\'corte\')">✂ Corte</button><button class="btn btn-sm'+(OEE.tab==='imp'?' btn-primary':'')+'" onclick="oeeTab(\'imp\')">🖨 Impresión</button><button class="btn btn-sm'+(OEE.tab==='cam'?' btn-primary':'')+'" onclick="oeeTab(\'cam\')">🔁 Cambios</button><span style="flex:1"></span>'+_oeeVivoChip()+[7,14].map(n=>'<button class="btn btn-sm'+(OEE.dias===n?' btn-primary':'')+'" onclick="oeeDias('+n+')">'+n+' días</button>').join('')+'</div>';
   if(OEE.tab==='corte'){_oeeRenderCorte(body,_tabs);return;}
   if(OEE.tab==='imp'){_oeeRenderImp(body,_tabs);return;}
   if(OEE.tab==='cam'){_oeeRenderCam(body,_tabs);return;}
