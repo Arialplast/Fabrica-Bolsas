@@ -20,5 +20,5 @@ q=f({id:2,fecha:'2027-01-06',descripcion:'consumo 05/12–04/01'});A(q.d==='2026
 q=f({id:3,fecha:'2026-09-15',fecha_estimada_pago:'2026-10-16',descripcion:null});A(q.estimado&&q.h==='2026-09-06'&&q.d==='2026-08-07','sin descripción: vencimiento − 40 días');
 // consumidores del resultado usan los documentos devengados
 ['function _dgComprasOp','function _rmResumenMes','async function renderResultadoMes','function _resultadoRangoSync','function _margenDisponibleMes','function _snapCalcular','async function renderTablero'].forEach(fn=>{const i=src.indexOf(fn);A(i>0&&src.slice(i,i+8000).indexOf('_cgResDocs()')>0,fn+' usa la luz por consumo');});
-A(/const ENE_AUTO_KEY='ene_auto_v2'/.test(src)&&/prov\.push\(\{d:t\.d,h:t\.h,kwh/.test(src),'provisión del medidor desde la última factura');
+A(/const ENE_AUTO_KEY='ene_auto_v[23]'/.test(src)&&/prov\.push\(\{d:t\.d,h:t\.h,kwh/.test(src),'provisión del medidor desde la última factura');
 console.log('✓ devengado_luz '+n+' ok');

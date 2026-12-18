@@ -2729,7 +2729,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18a</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18b</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8437,7 +8437,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-18a';   // 18a: 📊 OEE en vivo — se actualiza solo cada minuto con lo nuevo (corte e impresora; extrusión cada 5 min), indicador «● En vivo · hh:mm» o «Datos de las hh:mm» en ámbar si no pudo actualizar, y el día termina a la hora de los datos (antes una pantalla abierta mostraba las cortadoras «sin usar» aunque estuvieran cortando)
+const APP_BUILD='2026-12-18b';   // 18b: ⚡ energía del mes en su renglón del Resultado (facturas de EDELAP repartidas por días de consumo + lo medido sin facturar, con control facturado vs medidor); el $/kWh ya no mezcla el impuesto al débito que nombra a EDELAP (daba 152 en vez de 287 y la luz salía a la mitad); el resultado espera a tener la energía calculada
+// antes const APP_BUILD='2026-12-18a';   // 18a: 📊 OEE en vivo — se actualiza solo cada minuto con lo nuevo (corte e impresora; extrusión cada 5 min), indicador «● En vivo · hh:mm» o «Datos de las hh:mm» en ámbar si no pudo actualizar, y el día termina a la hora de los datos (antes una pantalla abierta mostraba las cortadoras «sin usar» aunque estuvieran cortando)
 // antes const APP_BUILD='2026-12-17t';   // 17t: 🧪 «Preparé una tanda» — kilos en pastones (1 a 7 × 100 kg, viene marcado lo que falta hoy) + otra cantidad; aparecen siempre los extrusores (esquema de Extrusión: Pavoni, Massi, Córdova), primero los fichados.
 // antes const APP_BUILD='2026-12-17s';   // 17s: 🧪 mezclas — el número grande es lo que se PREPARA en pastones enteros (2 pastones = 200 kg · 14 latas), no los kg que se usan (170).
 // antes const APP_BUILD='2026-12-17r';   // 17r: Planificar con «Respetar MP» — una OE que va a esperar la compra ya no retiene la materia prima que hay: pasa a las que pueden arrancar (Solbayres no se queda con el antihumedad de las chicas).
@@ -15554,12 +15555,15 @@ function _cstTabPleno(F,E){
 //                  sirve además de CONTROL: medidor propio vs lo que cobra EDELAP.
 // Los valores manuales (energia_kwh_kg / energia_precio_kwh) quedan sólo de respaldo si no se puede calcular.
 // Se calcula una vez por día en oficina (caché en localStorage) y al cambiar una factura.
-const ENE_AUTO_KEY='ene_auto_v2',ENE_TEL_DESDE='2026-08-31';
+const ENE_AUTO_KEY='ene_auto_v3',ENE_TEL_DESDE='2026-08-31';
 let _eneAuto=null,_eneAutoP=null;
 function _eneAutoLeer(){if(_eneAuto)return _eneAuto;try{const o=JSON.parse(localStorage.getItem(ENE_AUTO_KEY)||'null');if(o&&o.dia)_eneAuto=o;}catch(e){}return _eneAuto;}
 function _eneFacturasCfg(){try{const o=JSON.parse(getCfg('energia_facturas','')||'{}');return o&&typeof o==='object'?o:{};}catch(e){return {};}}
 function _eneFacturasEdelap(){
-  return (C.compras_gastos||[]).filter(c=>{if(!c.afecta_resultado||c.categoria==='multas'||c.categoria==='financiero')return false;
+  // 18b: sólo facturas de CONSUMO (categoría servicios). Antes entraba el impuesto al débito del banco cuya descripción
+  // nombra a EDELAP ($107.806 «s/ débitos … planes ARCA + EDELAP»): como «factura» de 16.351 kWh bajaba el $/kWh de 287 a 152
+  // y la luz del mes salía a la mitad (en el resultado y en el costo estándar).
+  return (C.compras_gastos||[]).filter(c=>{if(!c.afecta_resultado||c.categoria!=='servicios')return false;
     const p=(C.proveedores||[]).find(x=>x.id===c.proveedor_id);return /EDELAP/i.test(String((p&&p.nombre)||'')+' '+String(c.descripcion||''));})
     .sort((a,b)=>String(a.fecha_estimada_pago||a.fecha).localeCompare(String(b.fecha_estimada_pago||b.fecha)));
 }
@@ -53585,6 +53589,8 @@ async function renderResultadoMes(){
   const rB=_rmMesRange(ymB);
   wrap.innerHTML='<div style="padding:40px;text-align:center;"><div class="spinner"></div><div style="margin-top:10px;color:var(--text3);">Calculando resultado de '+label+'...</div></div>';
 
+  // 18b: la luz del mes (facturas repartidas por días + lo medido sin facturar) necesita la energía calculada: se espera
+  try{if(typeof _eneAutoCargar==='function')await _eneAutoCargar();}catch(e){}
   // 1) Ventas con costo real — mes actual y anterior (misma vara para comparar)
   const A=_rmCalcVentas(iniStr,finStr,_rmCostoRealBolsaMap(finStr));
   const B=_rmCalcVentas(rB.iniStr,rB.finStr,_rmCostoRealBolsaMap(rB.finStr));
@@ -53628,6 +53634,17 @@ async function renderResultadoMes(){
   const opRetiroA=r2(opRetiroDocsA.reduce((s,c)=>s+cgCostoResultado(c),0));
   const opInternoA=r2(opInternoDocsA.reduce((s,c)=>s+cgCostoResultado(c),0));
   const opRealA=r2(gastosOpA-opRetiroA-opInternoA);
+  // 18b: ⚡ energía del mes, por CONSUMO: facturas de EDELAP repartidas en los días que cubren + lo medido sin facturar.
+  // Se muestra en su renglón; el total no cambia (sale de lo operativo, una sola fuente: _cgResDocs).
+  const eneDocsA=gastosOpDocsA.filter(c=>(c._dev||c._prov)&&_dgClase(c)==='operativo');
+  const eneA=r2(eneDocsA.reduce((s,c)=>s+cgCostoResultado(c),0));
+  const eneSub=(()=>{const pv=eneDocsA.filter(c=>c._prov),fa=eneDocsA.filter(c=>c._dev);const n=v=>Math.round(v).toLocaleString('es-AR');const out=[];
+    if(fa.length)out.push(fa.map(c=>'factura '+_dgFmtDia(c._dev.d)+'–'+_dgFmtDia(_eneMasDias(c._dev.h,-1))+' ('+c._dev.dias+' de '+c._dev.diasTot+' días)').join(' + '));
+    if(pv.length){const k=pv.reduce((s,c)=>s+c._prov.kwh,0);out.push(n(k)+' kWh medidos sin factura × $ '+pv[0]._prov.precio.toLocaleString('es-AR')+'/kWh'+(pv.some(c=>c._prov.h>=localDate())?' (hasta ayer)':''));}
+    return (out.join(' + ')||'sin consumo registrado')+' · sin IVA';})();
+  // control: lo que cobró EDELAP contra lo que midió el medidor de planta en el mismo período
+  const eneCtrl=(()=>{const a=_eneAutoLeer();return ((a&&a.facturas)||[]).filter(f=>f.kwhFact>0&&f.kwhMed>0).map(f=>({f,d:f.kwhFact/f.kwhMed-1}));})();
+  const opNoEneA=r2(opRealA-eneA);
   const gastosOpB=r2(opMes(rB.iniStr,rB.finStr,vigB).reduce((s,c)=>s+cgCostoResultado(c),0));
   // 2c) Gastos financieros del mes: ARCA (cuota completa) + interés de préstamos, por mes de VENCIMIENTO
   const deudaCalcA=deudaGastoDelMes(iniStr,finStr);
@@ -53744,7 +53761,8 @@ async function renderResultadoMes(){
     +filaCasc('Margen marginal',A.margen,'=',margenPctA+'% de margen sobre venta'+(A.scrap>0?' (bolsas) + scrap':'')+(Math.abs(A.difPrecioMP||0)>0.5?' ± dif. precio MP':''),A.margen>=0?'var(--green)':'var(--red)')
     +filaCasc('Gastos fijos del mes',fijosA,'−',gastosA.length+' concepto'+(gastosA.length===1?'':'s')+' vigente'+(gastosA.length===1?'':'s')+(fijosRealesA>0?' · '+fijosRealesA+' con factura real, el resto presupuesto':' (presupuesto)'),'var(--amber)')
     +(clA.monto>0?filaCasc('Costo laboral del mes',clA.monto,'−',(clA.nivel==='contador'?('liquidación del contador'+(clA.con931?' + 931':' · 931 estimado')):clA.nivel==='mixto'?('real $'+(clA.real_costo||0).toLocaleString('es-AR')+' + presupuesto $'+(clA.pres_costo||0).toLocaleString('es-AR')+' · '+Math.round((clA.real_costo||0)/((clA.real_costo||0)+(clA.pres_costo||0)||1)*100)+'% ya es real'):clA.nivel==='interno'?'horas reales del mes completo':'presupuesto · desde el neto por empleado (aún sin horas ni contador)'),'#a855f7'):'')
-    +(opRealA>0?filaCasc('Gastos operativos del mes',opRealA,'−',(gastosOpDocsA.length-opRetiroDocsA.length-opInternoDocsA.length)+' movimiento'+((gastosOpDocsA.length-opRetiroDocsA.length-opInternoDocsA.length)===1?'':'s')+' de Compras y Gastos (excluye MP, retiros y movimientos internos)','#f97316'):'')
+    +filaCasc('⚡ Energía del mes',eneA,'−',eneSub+(eneCtrl.length?' · control EDELAP vs medidor: '+eneCtrl.slice(-2).map(x=>(Math.abs(x.d)>0.03?'⚠ ':'')+_dgFmtDia(x.f.d)+'–'+_dgFmtDia(_eneMasDias(x.f.h,-1))+' facturó '+Math.round(x.f.kwhFact).toLocaleString('es-AR')+' kWh, midió '+Math.round(x.f.kwhMed).toLocaleString('es-AR')+' ('+(x.d>=0?'+':'')+(x.d*100).toFixed(1).replace('.',',')+' %)').join(' · '):''),'#0ea5e9')
+    +(opNoEneA>0?filaCasc('Gastos operativos del mes',opNoEneA,'−',(gastosOpDocsA.length-opRetiroDocsA.length-opInternoDocsA.length-eneDocsA.length)+' movimiento'+((gastosOpDocsA.length-opRetiroDocsA.length-opInternoDocsA.length-eneDocsA.length)===1?'':'s')+' de Compras y Gastos (excluye MP, luz, retiros y movimientos internos)','#f97316'):'')
     +(tjA>0?filaCasc('Gastos con tarjeta corporativa',tjA,'−',tjCalcA.docs.filter(d=>!d.esImpuestos).length+' consumo'+(tjCalcA.docs.filter(d=>!d.esImpuestos).length===1?'':'s')+' devengado'+(tjCalcA.docs.filter(d=>!d.esImpuestos).length===1?'':'s')+' (incluye retiros de socios)'+(tjCalcA.docs.some(d=>d.esImpuestos)?' + impuestos/cargos del resumen':''),'#8b5cf6'):'')
     +(difInvOk?filaCasc('Diferencias reales de inventario MP',difInvA,(difInvA>=0?'+':'−'),(nInvA?nInvA+' inventario'+(nInvA===1?'':'s')+' del mes (excluye ajustes de sistema)':'sin inventarios este mes'),difInvA>=0?'var(--green)':'var(--red)'):'')
     +'<div style="display:flex;align-items:baseline;gap:10px;padding:11px 0;border-bottom:2px solid var(--border);background:rgba(255,255,255,.02);">'
