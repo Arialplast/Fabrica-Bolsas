@@ -67,7 +67,7 @@ console.log('✓ plan_medio '+ok+' ok');
  console.log('✓ plan_medio 14d '+n+' ok');}
 // 14e: mezcla de productos
 {let n=0;const A=(c,t)=>{if(!c){console.error('✗ '+t);process.exit(1);}n++;};
- A(/return \{gpmP,gpmAll,impMin/.test(src),'OEE de corte expone bolsas por minuto por producto');
+ A(/return \{(REF:ref,)?gpmP,gpmAll,impMin/.test(src),'OEE de corte expone bolsas por minuto por producto');
  A(/const hpkDe=pk=>\{if\(pk==='granel'\)return 0;/.test(src),'las bobinas a granel no usan cortadora');
  A(/capC:hC\*rCi\*ef\.multC/.test(src)&&/Math\.max\(rC\*0\.4,Math\.min\(rC\*2\.5/.test(src),'la capacidad de corte de la semana usa su mezcla, acotada');
  A(/const phi=\(hN_>0&&rC>0\)\?rC\/\(kgN_\/hN_\):1;/.test(src),'los ritmos por producto se normalizan al ritmo demostrado');

@@ -492,6 +492,18 @@ tr:hover td{background:rgba(255,255,255,0.02);}
 .evx-kpi .s{font-size:.78rem;color:var(--muted);}
 .evx-grid2{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start;}
 @media(max-width:1100px){.evx-grid2{grid-template-columns:minmax(0,1fr);}}
+.cpz table td,.cpz table th{text-align:right;white-space:nowrap;}
+.cpz table td.l,.cpz table th.l{text-align:left;}
+.cpz tr.cpz-cur{background:rgba(59,130,246,.10);}
+.cpz tr.cpz-fut td{opacity:.55;}
+.cpz tr.cpz-tot td{border-top:1px solid var(--line,#2a3140);font-size:14px;}
+.cpz b{font-size:15px;}
+.cpz-andon{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;}
+.cpz-al{display:flex;gap:12px;align-items:flex-start;background:#7f1d1d;border:1px solid #ef4444;color:#fff;border-radius:12px;padding:12px 16px;font-size:16px;animation:cpzPul 1.6s ease-in-out infinite;}
+.cpz-al b{font-size:18px;}
+.cpz-sub{font-size:13px;color:#fecaca;}
+.cpz-dot{width:14px;height:14px;border-radius:50%;background:#ef4444;margin-top:5px;box-shadow:0 0 0 4px rgba(239,68,68,.35);flex:none;}
+@keyframes cpzPul{0%,100%{background:#7f1d1d}50%{background:#991b1b}}
 .evx-sec{display:flex;flex-direction:column;gap:10px;min-width:0;}
 .evx-sechead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;}
 .evx-machines{display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:12px;}
@@ -2753,7 +2765,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18c</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18d</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8470,7 +8482,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-18c';   // 18c: 🛡 Controles automáticos — revisión diaria de lo que mueve plata (costos, precios, energía, stock, ventas) con aviso; compuerta de tolerancia en el $/kWh y kWh/kg (un salto no entra al costo sin aprobación) y el mismo valor aprobado en todas las PC
+const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
+// antes const APP_BUILD='2026-12-18c';   // 18c: 🛡 Controles automáticos — revisión diaria de lo que mueve plata (costos, precios, energía, stock, ventas) con aviso; compuerta de tolerancia en el $/kWh y kWh/kg (un salto no entra al costo sin aprobación) y el mismo valor aprobado en todas las PC
 // antes const APP_BUILD='2026-12-18b';   // 18b: ⚡ energía del mes en su renglón del Resultado (facturas de EDELAP repartidas por días de consumo + lo medido sin facturar, con control facturado vs medidor); el $/kWh ya no mezcla el impuesto al débito que nombra a EDELAP (daba 152 en vez de 287 y la luz salía a la mitad); el resultado espera a tener la energía calculada
 // antes const APP_BUILD='2026-12-18a';   // 18a: 📊 OEE en vivo — se actualiza solo cada minuto con lo nuevo (corte e impresora; extrusión cada 5 min), indicador «● En vivo · hh:mm» o «Datos de las hh:mm» en ámbar si no pudo actualizar, y el día termina a la hora de los datos (antes una pantalla abierta mostraba las cortadoras «sin usar» aunque estuvieran cortando)
 // antes const APP_BUILD='2026-12-17t';   // 17t: 🧪 «Preparé una tanda» — kilos en pastones (1 a 7 × 100 kg, viene marcado lo que falta hoy) + otra cantidad; aparecen siempre los extrusores (esquema de Extrusión: Pavoni, Massi, Córdova), primero los fichados.
@@ -19363,6 +19376,102 @@ function _cvvTablaOps(D){
     +'</tbody></table></div></section>';
   return h;
 }
+
+// ===== 18d: 📋 PIZARRA HORA A HORA + 🚨 ALARMA DE PARADA (como el «hour-by-hour board» y el andon de las plantas lean) =====
+// Objetivo de cada hora = ritmo de referencia de la máquina con ese producto (p90 de 14 días, el mismo del OEE) × pistas ×
+// minutos de la hora × CPZ_OBJ (la parte de la hora que se espera cortando: descontando cambios de bobina y pausas normales).
+// Sólo cuenta la máquina si hay cortador en el rol (1 por persona, hasta 2) o si cortó en esa hora. Real = golpes × pistas.
+// Alarma: máquina con cortador en turno, parada hace más de CPZ_ALARMA_MIN y sin motivo cargado → cartel rojo, sonido y
+// aviso de la PC (si se habilitó). Se repite cada CPZ_ALARMA_MIN mientras siga igual.
+const CPZ_OBJ=0.80,CPZ_ALARMA_MIN=10;
+const CPZ={ref:null,refT:0,refP:null,mot:[],motT:0,motP:null,avisado:{}};
+function _cpzRefCargar(){
+  if(CPZ.refP)return CPZ.refP;if(CPZ.ref&&Date.now()-CPZ.refT<3600000)return Promise.resolve(CPZ.ref);
+  CPZ.refP=(async()=>{try{await _oeeCorteCargar();const R=_oeeCorte();if(R&&R.REF){CPZ.ref={REF:R.REF,refM:R.refM||{}};CPZ.refT=Date.now();}}catch(e){}finally{CPZ.refP=null;}
+    try{if(document.getElementById('page-corte-vivo')?.classList.contains('active'))_cvvPintar();}catch(e){}return CPZ.ref;})();
+  return CPZ.refP;
+}
+function _cpzMotCargar(){
+  if(CPZ.motP||Date.now()-CPZ.motT<30000)return;
+  CPZ.motP=Promise.resolve(sb.from('paradas_motivos').select('maquina_id,desde,hasta,motivo').eq('area','corte').gte('desde',new Date(Date.now()-14*3600000).toISOString()))
+    .then(r=>{if(r&&!r.error){CPZ.mot=r.data||[];CPZ.motT=Date.now();}}).catch(()=>{}).finally(()=>{CPZ.motP=null;});
+}
+function _cpzRefDe(m,pid){const X=CPZ.ref;if(!X)return null;return (pid&&X.REF[m+'|'+pid])||X.refM[m]||null;}
+// pura (con D de Corte en vivo): la grilla del turno en curso
+function _cpzGrilla(D){
+  const ahora=D.ahora,a=_cvvTurnoIni(ahora),z=a+8*3600000,maqs=CVV.maqs;
+  const ocs=[...(D.ocsT||[]),...(D.ocsR||[])];const pist={},pidOc={};ocs.forEach(o=>{if(o.pistas)pist[o.id]=o.pistas;});
+  Object.values(D.ocs||{}).forEach(o=>{if(o&&o.id!=null)pidOc[o.id]=o.producto_id;});
+  let dot=null;try{dot=_corteDotacion(a,z,{}).n;}catch(e){dot=null;}
+  const actual={};maqs.forEach(m=>{const ult=D.cargas.filter(c=>c.maquina_id===m).sort((x,y)=>x.t-y.t).slice(-1)[0];actual[m]=ult?ult.orden_corte_id:null;});
+  const H=[];for(let i=0;i<8;i++){const ha=a+i*3600000,hz=ha+3600000;const fut=ha>=ahora,cur=!fut&&hz>ahora;const minDisp=fut?60:Math.max(0,Math.min(60,(Math.min(hz,ahora)-ha)/60000));
+    // personas en el rol en esa hora (mediana del minuto a minuto): cuántas máquinas se esperan en marcha
+    let enRol=0;if(dot){const ia=Math.max(0,(ha-a)/60000|0),iz=Math.min(dot.length,((fut?hz:Math.min(hz,ahora))-a)/60000|0);const v=[];for(let k=ia;k<iz;k++)v.push(dot[k]);v.sort((p,q)=>p-q);enRol=v.length?v[v.length>>1]:0;}
+    const celdas=maqs.map(m=>{const T=D.tandas.filter(t=>t.maquina===m&&!t.sin_hora&&t.ti>=ha&&t.ti<hz);const g=T.reduce((s,t)=>s+t.golpes,0);
+      const real=T.reduce((s,t)=>s+(t.oc!=null&&pist[t.oc]?t.golpes*pist[t.oc]:0),0);
+      const ocRef=T.length?_cvvModa(T.map(t=>t.oc).filter(x=>x!=null)):actual[m];const p=pist[ocRef]||pist[actual[m]]||null;const rf=_cpzRefDe(m,pidOc[ocRef]);
+      return {m,g,real,p,rf,obj:rf&&p?rf*p*minDisp*CPZ_OBJ:null,corto:g>0};});
+    // a qué máquinas les toca cortador: primero las que cortaron, después por orden, hasta las personas del rol
+    let cupo=enRol;celdas.filter(c=>c.corto).forEach(c=>{c.turno=true;cupo--;});celdas.filter(c=>!c.corto).forEach(c=>{c.turno=cupo>0;if(c.turno)cupo--;});
+    celdas.forEach(c=>{if(!c.turno)c.obj=null;});
+    H.push({ha,hz,fut,cur,minDisp,enRol,celdas});}
+  const tot=maqs.map((m,j)=>{let r=0,o=0;H.forEach(h=>{if(h.fut)return;r+=h.celdas[j].real;o+=h.celdas[j].obj||0;});
+    const futObj=H.filter(h=>h.fut||h.cur).reduce((s,h)=>{const c=h.celdas[j];return s+(c.obj!=null?(h.cur?c.obj*(60-h.minDisp)/Math.max(1,h.minDisp):c.obj):0);},0);
+    const r60=D.tandas.filter(t=>t.maquina===m&&!t.sin_hora&&t.ti>=ahora-3600000).reduce((s,t)=>s+(t.oc!=null&&pist[t.oc]?t.golpes*pist[t.oc]:0),0);
+    const restMin=Math.max(0,(z-ahora)/60000);const objTurno=o+futObj;
+    return {m,real:r,obj:o,objTurno,proy:r+r60*restMin/60};});
+  return {a,z,H,tot,ahora};
+}
+function _cpzPizarraHTML(D){
+  if(!CPZ.ref){_cpzRefCargar();return '<section class="evx-sec"><div class="evx-sechead"><h2>Pizarra hora a hora</h2><span class="evx-lbl">calculando el ritmo de referencia…</span></div></section>';}
+  const G=_cpzGrilla(D);const f=v=>_evvF(Math.round(v));const hh=t=>String(new Date(t).getHours()).padStart(2,'0')+':00';
+  const cls=(r,o)=>{if(o==null||!(o>0))return '';const p=r/o;return p>=0.95?'okTxt':p>=0.8?'warnTxt':'badTxt';};
+  const pct=(r,o)=>o>0?Math.round(r/o*100)+' %':'—';
+  let h='<section class="evx-sec"><div class="evx-sechead"><h2>Pizarra hora a hora · turno '+_cvvTurnoNom(G.a).toLowerCase()+' '+hh(G.a)+'–'+hh(G.z)+'</h2>'
+    +'<span class="evx-lbl">bolsas cortadas contra el objetivo de cada hora · objetivo = ritmo de referencia × pistas × '+Math.round(CPZ_OBJ*100)+' % de la hora</span></div>'
+    +'<div class="evx-panel evx-tw cpz"><table><thead><tr><th class="l">Hora</th><th>Cortadores</th>'
+    +CVV.maqs.map(m=>'<th colspan="2">'+escapeHtml(_cvvMaqNom(m))+'</th>').join('')+'<th colspan="2">Total</th></tr></thead><tbody>';
+  G.H.forEach(x=>{let rT=0,oT=0,hay=false;
+    h+='<tr class="'+(x.cur?'cpz-cur':x.fut?'cpz-fut':'')+'"><td class="l"><b>'+hh(x.ha)+'</b>'+(x.cur?' <span class="evx-tag">ahora · '+Math.round(x.minDisp)+' min</span>':'')+'</td><td>'+(x.enRol||'—')+'</td>'
+      +x.celdas.map(c=>{if(c.obj!=null){oT+=c.obj;hay=true;}rT+=c.real;
+        if(x.fut)return '<td class="mut">'+(c.obj!=null?'obj. '+f(c.obj):'—')+'</td><td></td>';
+        if(!c.turno&&!c.corto)return '<td class="mut">sin cortador</td><td></td>';
+        return '<td><b class="'+cls(c.real,c.obj)+'">'+f(c.real)+'</b>'+(c.obj!=null?' <span class="mut">/ '+f(c.obj)+'</span>':(c.rf?'':' <span class="mut" title="sin ritmo de referencia para este producto">/ ?</span>'))+'</td><td class="'+cls(c.real,c.obj)+'">'+pct(c.real,c.obj)+'</td>';}).join('')
+      +(x.fut?'<td class="mut">'+(hay?'obj. '+f(oT):'')+'</td><td></td>':'<td><b class="'+cls(rT,oT)+'">'+f(rT)+'</b>'+(oT>0?' <span class="mut">/ '+f(oT)+'</span>':'')+'</td><td class="'+cls(rT,oT)+'">'+pct(rT,oT)+'</td>')+'</tr>';});
+  const sr=G.tot.reduce((s,t)=>s+t.real,0),so=G.tot.reduce((s,t)=>s+t.obj,0),sp=G.tot.reduce((s,t)=>s+t.proy,0),sot=G.tot.reduce((s,t)=>s+t.objTurno,0);
+  h+='<tr class="cpz-tot"><td class="l"><b>Turno hasta ahora</b></td><td></td>'+G.tot.map(t=>'<td><b class="'+cls(t.real,t.obj)+'">'+f(t.real)+'</b> <span class="mut">/ '+f(t.obj)+'</span></td><td class="'+cls(t.real,t.obj)+'"><b>'+pct(t.real,t.obj)+'</b></td>').join('')
+    +'<td><b class="'+cls(sr,so)+'">'+f(sr)+'</b> <span class="mut">/ '+f(so)+'</span></td><td class="'+cls(sr,so)+'"><b>'+pct(sr,so)+'</b></td></tr>'
+    +'<tr class="cpz-tot"><td class="l">Al ritmo de la última hora, el turno cierra en</td><td></td>'+G.tot.map(t=>'<td colspan="2"><b class="'+cls(t.proy,t.objTurno)+'">'+f(t.proy)+'</b> <span class="mut">de '+f(t.objTurno)+'</span></td>').join('')
+    +'<td colspan="2"><b class="'+cls(sp,sot)+'">'+f(sp)+'</b> <span class="mut">de '+f(sot)+'</span></td></tr>';
+  return h+'</tbody></table></div></section>';
+}
+// 🚨 andon: máquinas con cortador en turno, paradas hace más de CPZ_ALARMA_MIN sin motivo cargado
+function _cpzAlarmas(D){
+  _cpzMotCargar();const ahora=D.ahora,out=[];let dot=null;try{dot=_corteDotacion(ahora-60000,ahora,{}).n;}catch(e){}
+  const enRol=dot&&dot.length?dot[dot.length-1]:0;if(!enRol)return out;
+  const st=CVV.maqs.map(m=>{const est=D.est.find(x=>x.maquina===m)||null;const S=_cvvSt(est,ahora);const ug=est&&est.ultimo_golpe?new Date(est.ultimo_golpe).getTime():null;return {m,est,S,ug};});
+  // con 1 cortador sólo se exige la máquina que estaba cortando último
+  const orden=st.slice().sort((x,y)=>(y.ug||0)-(x.ug||0)).slice(0,Math.min(enRol,st.length));
+  orden.forEach(x=>{if(x.S.k!=='S'||!x.ug)return;const min=(ahora-x.ug)/60000;if(min<CPZ_ALARMA_MIN)return;
+    const mot=(CPZ.mot||[]).find(p=>p.maquina_id===x.m&&new Date(p.desde).getTime()>=x.ug-5*60000&&p.motivo);
+    if(mot)return;
+    let quien='';try{const per=_oeeCortePersonas(ahora-1,ahora+1).filter(p=>p[0]<=ahora&&ahora<p[1]&&!p[3]);const ids=[...new Set(per.map(p=>p[2]))];
+      const pu=ids.filter(id=>{try{return _cpPuestoMaqs(_cpPuesto(id,localDate())).includes(x.m);}catch(e){return false;}});quien=(pu.length?pu:ids).map(id=>_cvvEmpNom(id)).join(', ');}catch(e){}
+    out.push({m:x.m,nom:_cvvMaqNom(x.m),min,desde:x.ug,quien});});
+  return out;
+}
+function _cpzAlarmaHTML(A){
+  if(!A.length)return '';
+  return '<div class="cpz-andon">'+A.map(a=>'<div class="cpz-al"><span class="cpz-dot"></span><div><b>'+escapeHtml(a.nom)+' parada hace '+_cvvHM(a.min)+'</b> · sin motivo cargado'+(a.quien?' · en turno: '+escapeHtml(a.quien):'')
+    +'<br><span class="cpz-sub">desde las '+localTime(new Date(a.desde)).slice(0,5)+' · el cortador tiene que cargar el motivo en el panel de corte («¿por qué paró?»)</span></div></div>').join('')
+    +(typeof Notification!=='undefined'&&Notification.permission==='default'?'<button class="btn btn-sm" onclick="cpzPermiso()">🔔 Avisarme también con notificación en esta PC</button>':'')+'</div>';
+}
+function cpzPermiso(){try{Notification.requestPermission().then(()=>{try{_cvvPintar();}catch(e){}});}catch(e){}}
+function _cpzSonar(){try{const ac=new (window.AudioContext||window.webkitAudioContext)();[0,0.35].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(0.18,ac.currentTime+t);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+t+0.3);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+0.32);});}catch(e){}}
+function _cpzAvisar(A){
+  A.forEach(a=>{const k=a.m+'|'+a.desde;const ult=CPZ.avisado[k]||0;if(Date.now()-ult<CPZ_ALARMA_MIN*60000)return;CPZ.avisado[k]=Date.now();
+    _cpzSonar();try{if(typeof Notification!=='undefined'&&Notification.permission==='granted')new Notification('🚨 '+a.nom+' parada hace '+_cvvHM(a.min),{body:'Sin motivo cargado'+(a.quien?' · '+a.quien:''),tag:'cpz-'+a.m});}catch(e){}});
+}
 function _cvvPintar(){
   const w=document.getElementById('cvv-body'),D=CVV.d;if(!w||!D)return;
   const maqs=CVV.maqs.map(m=>_cvvMaq(D,m));
@@ -19389,6 +19498,8 @@ function _cvvPintar(){
     +kpi('Cortado sin escanear',_evvF(sinEsc),'golpes','sin bobina cargada o escaneada después',sinEsc>=200?'var(--bad)':sinEsc>=50?'var(--warn)':null)
     +kpi('Golpes vs metros',X.total!=null?(X.total>0?'+':'')+_evvF(X.total*100,1):'—','%',X.n?X.n+' bobinas con pista · '+(Math.abs(X.total)<=0.01?'normal':'revisar'):'sin bobinas con pista terminadas',X.total!=null&&Math.abs(X.total)>0.02?'var(--warn)':null)
     +'</section>';
+  let AND=[];try{AND=_cpzAlarmas(D);_cpzAvisar(AND);}catch(e){AND=[];}   // 18d
+  try{h+=_cpzAlarmaHTML(AND)+_cpzPizarraHTML(D);}catch(e){console.warn('pizarra',e);}   // nunca rompe Corte en vivo
   const al=_cvvAlertas(D,maqs);
   h+='<div class="evx-grid2"><section class="evx-sec"><div class="evx-sechead"><h2>Máquinas · ahora</h2><span class="evx-lbl">estado cada 3 s</span></div>'
     +'<div class="evx-machines">'+maqs.map(M=>_cvvCard(M,D)).join('')+_cvvImpCard()+_cvvOtrasCards(D)+'</div></section>'
@@ -66982,7 +67093,7 @@ function _oeeCorte(){
   const cal=N*OEEC_MAQS.length,U=cal>0?disp/cal:null;
   const oee=(A!=null&&P!=null&&Q!=null)?A*Math.min(1,P)*Q:null;
   const teep=(U!=null&&oee!=null)?U*oee:null;   // TEEP = carga del plan × OEE
-  return {gpmP,gpmAll,impMin,IC,t0,N,disp,pres,cut,cutFuera:OEEC_MAQS.reduce((s,m)=>s+M[m].cutFuera,0),g,gRef,A,P,Q,oee,M,PAR:PAR.sort((a,b)=>b.min-a.min),micro,kgOK,kgScrap,porDia,refM,cal,U,teep,
+  return {REF:ref,gpmP,gpmAll,impMin,IC,t0,N,disp,pres,cut,cutFuera:OEEC_MAQS.reduce((s,m)=>s+M[m].cutFuera,0),g,gRef,A,P,Q,oee,M,PAR:PAR.sort((a,b)=>b.min-a.min),micro,kgOK,kgScrap,porDia,refM,cal,U,teep,
     RUNS,MIC,nGrid:n,impGrid:DOT.imp};
 }
 function _oeeMotivoCorte(p){return _parMotivoDe((OEE.c&&OEE.c.mot)||[],'corte',p);}
