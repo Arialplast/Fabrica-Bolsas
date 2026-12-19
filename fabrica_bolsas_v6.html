@@ -2800,7 +2800,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-19c</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-19d</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8517,7 +8517,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-19c'; // antes 2026-12-19b
+const APP_BUILD='2026-12-19d'; // antes 2026-12-19c
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
 // antes const APP_BUILD='2026-12-18c';   // 18c: 🛡 Controles automáticos — revisión diaria de lo que mueve plata (costos, precios, energía, stock, ventas) con aviso; compuerta de tolerancia en el $/kWh y kWh/kg (un salto no entra al costo sin aprobación) y el mismo valor aprobado en todas las PC
@@ -19281,6 +19281,14 @@ function _cvvLeyendaUso(abierta){
     +'<div class="cvt-s" style="margin-top:6px">Dan distinto a propósito y no se contradicen: el operario ficha a su hora (por ejemplo 06:14) y el rol cuenta desde las 06:00; además el rol reparte las horas por máquina y una persona puede pasar de una máquina a otra.</div>';
   return '<details class="cpz-det cvv-ley" data-k="ley'+(abierta?'A':'T')+'"'+(abierta||(CVV.ab&&CVV.ab['ley'+(abierta?'A':'T')])?' open':'')+' ontoggle="CVV.ab=CVV.ab||{};CVV.ab[this.dataset.k]=this.open" style="margin:8px 0 4px"><summary>¿Por qué el uso y la disponibilidad dan distinto? Qué mide cada %</summary>'+t+'</details>';
 }
+// 19d: metros y kilos del TURNO con la misma cuenta que las bolsas de la pizarra (bolsas × largo y × peso de cada bolsa),
+// y el objetivo en km de las mismas horas. Así «bolsas del turno» y «metros del turno» no se contradicen.
+function _cvvMetrosTurno(G){
+  if(!G||!G.H)return null;let m=0,kg=0,om=0;
+  G.H.forEach(h=>{if(h.fut)return;h.celdas.forEach(c=>{m+=c.real*c.mpb;kg+=c.real*c.ppb;if(c.obj>0)om+=c.obj*c.mpb;});});
+  if(!(m>0||om>0))return null;const gm=m>0?kg/m*1000:null;
+  return {turno:true,km:m/1000,kg:Math.round(kg),objKm:om/1000,gm,mezcla:gm==null?'':gm<18?'liviana':gm>25?'pesada':'normal'};
+}
 // 19b: metros y kilos de las bobinas escaneadas en el período (mismo criterio que el pulso de corte de las 7:35)
 function _cvvMetrosHoy(D){
   let m=0,kg=0;(D.cargas||[]).filter(c=>c.t>=D.t0).forEach(c=>{const b=c.bobinas_producidas||{};const mr=parseFloat(b.metros_reales)||0,mu=parseFloat(c.metros_usados)||mr,k=parseFloat(b.kg_reales)||0;m+=mu;kg+=mr>0?k*Math.min(1,mu/mr):k;});
@@ -19499,7 +19507,8 @@ function _cpzGrilla(D,a0,nH){
     const celdas=maqs.map(m=>{const T=D.tandas.filter(t=>t.maquina===m&&!t.sin_hora&&t.ti>=ha&&t.ti<hz);const g=T.reduce((s,t)=>s+t.golpes,0);
       const real=T.reduce((s,t)=>s+(t.oc!=null&&pist[t.oc]?t.golpes*pist[t.oc]:0),0);
       const ocRef=T.length?_cvvModa(T.map(t=>t.oc).filter(x=>x!=null)):actual[m];const p=pist[ocRef]||pist[actual[m]]||null;const rf=_cpzRefDe(m,pidOc[ocRef]);
-      return {m,g,real,p,rf,obj:rf&&p?rf*p*minDisp*CPZ_OBJ:null,corto:g>0};});
+      const pr=(D.ocs&&D.ocs[ocRef]&&D.ocs[ocRef].productos)||{};   // 19d: metros y kilos de cada bolsa, para medir el turno en km con la misma cuenta
+      return {m,g,real,p,rf,obj:rf&&p?rf*p*minDisp*CPZ_OBJ:null,corto:g>0,mpb:parseFloat(pr.metros_por_bolsa)||0,ppb:parseFloat(pr.peso_por_bolsa)||0};});
     // a qué máquinas les toca cortador: primero las que cortaron, después por orden, hasta las personas del rol
     let cupo=enRol;celdas.filter(c=>c.corto).forEach(c=>{c.turno=true;cupo--;});celdas.filter(c=>!c.corto).forEach(c=>{c.turno=cupo>0;if(c.turno)cupo--;});
     celdas.forEach(c=>{if(!c.turno)c.obj=null;});
@@ -19694,11 +19703,13 @@ function _cvvPintar(){
   const nL=D.ops.reduce((s,O)=>s+O.nLarga,0);
   let kT='';if(G){const sr=G.tot.reduce((s,t)=>s+t.real,0),so=G.tot.reduce((s,t)=>s+t.obj,0),sp=G.tot.reduce((s,t)=>s+t.proy,0),sot=G.tot.reduce((s,t)=>s+t.objTurno,0);const p=so>0?sr/so:null;
     kT=kpi('Bolsas del turno <span class="cpz-i" title="Bolsas cortadas desde que empezó el turno contra el objetivo de esas horas (ritmo de referencia × pistas × 80 %). Abajo: cómo cierra el turno si sigue al ritmo de la última hora.">ⓘ</span>',p!=null?Math.round(p*100):'—',p!=null?'% del objetivo':'',_evvF(Math.round(sr))+' de '+_evvF(Math.round(so))+' · cierra en '+_evvF(Math.round(sp))+' de '+_evvF(Math.round(sot)),p==null||p>=.95?null:p>=.8?'var(--warn)':'var(--bad)');}
-  const M_=_cvvMetrosHoy(D);
+  const M_=_cvvMetrosTurno(G)||_cvvMetrosHoy(D);
   h+='<div class="cvv-nivel">El turno</div><section class="evx-kpis">'+kT
-    +kpi('Metros '+_cvvPerTxt()+' <span class="cpz-i" title="Metros de las bobinas escaneadas en las cortadoras. Es el indicador que no engaña con la mezcla: los kilos suben o bajan según el gramaje. Objetivo: 65 a 75 km por jornada de 24 h, prorrateado a las horas que van; alerta debajo de 45 km por jornada.">ⓘ</span>',_evvF(M_.km,1),'km',
-      (M_.f<1?'a esta hora: ':'objetivo: ')+_evvF(M_.objA,1)+'–'+_evvF(M_.objB,1)+' km · '+_evvF(M_.kg)+' kg · '+(M_.gm?_evvF(M_.gm,1)+' g/m ('+M_.mezcla+')':'sin gramaje'),M_.km<M_.alerta?'var(--bad)':M_.km<M_.objA?'var(--warn)':null)
-    +kpi('Disponibilidad <span class="cpz-i" title="Tiempo cortando ÷ tiempo con cortador según el rol. Misma cuenta que el OEE y la pizarra.">ⓘ</span>',den>0?_evvF(Math.min(1,cut/den)*100,1):'—',den>0?'%':'',den>0?_cvvHM(cut)+' cortando de '+_cvvHM(den)+' con cortador':'sin cortador en el rol en el período')
+    +(M_.turno?kpi('Metros del turno <span class="cpz-i" title="Metros cortados (bolsas × largo de cada bolsa) contra los metros del objetivo de las mismas horas. Es la misma cuenta que las bolsas pasada a km: no engaña con la mezcla. Kilos = bolsas × peso de cada bolsa. La jornada completa (06 a 06) se compara contra 65–75 km en el cierre de las 06:05.">ⓘ</span>',_evvF(M_.km,1),'km',
+      'objetivo a esta hora: '+_evvF(M_.objKm,1)+' km ('+(M_.objKm>0?Math.round(M_.km/M_.objKm*100)+' %':'—')+') · '+_evvF(M_.kg)+' kg · '+(M_.gm?_evvF(M_.gm,1)+' g/m ('+M_.mezcla+')':'sin gramaje'),M_.objKm>0?(M_.km/M_.objKm>=.95?null:M_.km/M_.objKm>=.8?'var(--warn)':'var(--bad)'):null)
+     :kpi('Metros '+_cvvPerTxt()+' <span class="cpz-i" title="Metros de las bobinas escaneadas. Objetivo: 65 a 75 km por jornada de 24 h, prorrateado.">ⓘ</span>',_evvF(M_.km,1),'km',
+      (M_.f<1?'a esta hora: ':'objetivo: ')+_evvF(M_.objA,1)+'–'+_evvF(M_.objB,1)+' km · '+_evvF(M_.kg)+' kg · '+(M_.gm?_evvF(M_.gm,1)+' g/m ('+M_.mezcla+')':'sin gramaje'),M_.km<M_.alerta?'var(--bad)':M_.km<M_.objA?'var(--warn)':null))
+    +kpi('Disponibilidad <span class="cpz-i" title="Tiempo cortando ÷ tiempo con cortador según el rol. Misma cuenta que el OEE y la pizarra.">ⓘ</span>',den>0?_evvF(Math.min(1,cut/den)*100,1):'—',den>0?'%':'',den>0?_cvvHM(cut)+' cortando de '+_cvvHM(den)+' con cortador':'sin cortador en el rol en el período',den>0?(cut/den>=.8?null:cut/den>=.65?'var(--warn)':'var(--bad)'):null)
     +kpi('Paradas > '+CVV_LARGA_MIN+' min',String(nL),'',_cvvHM(_cvvMin(D.ops.reduce((s,O)=>s+O.larga,0)))+' con el operario fichado',nL?'var(--warn)':null)
     +'</section>';
   h+=_cvvLeyendaUso(false);
@@ -67220,6 +67231,15 @@ function _oeeCortePersonas(t0,t1){
         // 18g: el rol dice que venía pero no fichó nada → faltó. No cuenta como «con cortador» (la máquina no puede estar «sin usar» por alguien que no estaba).
         if(_cpFalto(id,a,z)){_oeeFaltas[id+'|'+a]={id,a,z};return;}
         out.push([a,z,id,enImp]);});});}
+  // 19d: lo FICHADO también es «con cortador», aunque el rol no lo tenga (vacaciones cubiertas, cambio de turno no
+  // cargado). Sin esto el que cortó fuera del rol daba disponibilidad > 100 % (19/12: 13 h 49 cortando de 12 h 06).
+  // Solo el pasado (hasta ahora) y solo las partes que el rol de esa persona no cubre.
+  try{const F=(typeof C!=='undefined'&&C.fichajes)||[];const now=Date.now();
+    if(F.length&&t0<now){ids.forEach(id=>{const T=_cvvTurnos(F.filter(f=>f.empleado_id===id),now)[id]||[];
+      const mio=out.filter(x=>x[2]===id).map(x=>[x[0],x[1]]).sort((p,q)=>p[0]-q[0]);
+      T.forEach(([a,z])=>{a=Math.max(a,t0);z=Math.min(z,t1,now);if(z<=a)return;let cur=a;
+        mio.forEach(([ra,rz])=>{if(rz<=cur||ra>=z)return;if(ra>cur)out.push([cur,Math.min(ra,z),id,false]);cur=Math.max(cur,rz);});
+        if(cur<z)out.push([cur,z,id,false]);});});}}catch(e){}
   return out;
 }
 // 18g: faltas del rol. Solo para tramos que ya empezaron hace más de 45 min y solo si hay fichajes cargados
