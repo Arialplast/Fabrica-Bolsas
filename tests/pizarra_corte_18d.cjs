@@ -19,5 +19,5 @@ A(G.H[2].cur&&Math.round(G.H[2].minDisp)===30,'hora en curso prorrateada');
 A(G.H[3].fut,'horas futuras');
 global._corteDotacion=(t0,t1)=>({n:new Uint8Array(Math.ceil((t1-t0)/60000)).fill(1)});
 const G1=_cpzGrilla(D);A(G1.H[0].celdas[0].turno&&!G1.H[0].celdas[1].turno&&G1.H[0].celdas[1].obj==null,'con 1 cortador sólo se exige la máquina que cortó');
-A(/try\{h\+=_cpzAlarmaHTML\(AND\)\+_cpzPizarraHTML\(D\)[^;]*;\}catch/.test(s),'la pizarra nunca rompe Corte en vivo');
+A(/try\{h\+=_cpzAlarmaHTML\(AND\);\}catch/.test(s)&&/try\{h\+=_cpzPizarraHTML\(D\)\+_cpzTendenciaHTML\(D\);\}catch/.test(s),'la pizarra nunca rompe Corte en vivo');
 console.log(ok?'OK pizarra_corte_18d':'FAIL pizarra_corte_18d');process.exit(ok?0:1);
