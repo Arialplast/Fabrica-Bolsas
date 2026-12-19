@@ -2800,7 +2800,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-19b</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-19c</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8517,7 +8517,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-19b'; // antes 2026-12-19a
+const APP_BUILD='2026-12-19c'; // antes 2026-12-19b
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
 // antes const APP_BUILD='2026-12-18c';   // 18c: 🛡 Controles automáticos — revisión diaria de lo que mueve plata (costos, precios, energía, stock, ventas) con aviso; compuerta de tolerancia en el $/kWh y kWh/kg (un salto no entra al costo sin aprobación) y el mismo valor aprobado en todas las PC
@@ -19272,6 +19272,15 @@ function _cvvTile(M,D,G){
     +(()=>{try{return _cvvPstHTML(_cvvPstMaq(D,m),M.ult?M.ult.orden_corte_id:null,o&&o.pistas);}catch(e){return '';}})()   // 19b: las pistas, a la vista
     +'<div class="cvt-f">'+(empAhora!=null?'<b'+(fich?'':' class="warnTxt"')+'>'+escapeHtml(_cvvEmpNom(empAhora))+'</b>'+(fich?'':' · no fichado'):'sin operario')+' · '+_evvF(M.hoyG)+' golpes hoy</div></article>';
 }
+// 19c: qué mide cada % de tiempo (German 19/12: «esa explicación tiene que estar en el sistema, si no confunde»)
+function _cvvLeyendaUso(abierta){
+  const t='<table class="cen-m" style="margin-top:6px"><thead><tr><th class="l">Indicador</th><th class="l">Dónde está</th><th class="l">Cuenta</th><th class="l">Qué te dice</th></tr></thead><tbody>'
+    +'<tr><td class="l"><b>Uso del fichado</b> (o «uso del tiempo»)</td><td class="l">Operarios</td><td class="l">cortando ÷ horas que <b>fichó esa persona</b></td><td class="l">Si la persona estuvo en su máquina o no. Es el número para apretar a la gente.</td></tr>'
+    +'<tr><td class="l"><b>Disponibilidad</b></td><td class="l">Tarjetas de arriba, Por turno, OEE</td><td class="l">cortando ÷ horas que <b>la máquina tuvo cortador según el rol</b></td><td class="l">Si la máquina aprovechó el turno que le planificaste.</td></tr>'
+    +'<tr><td class="l"><b>Uso de las 24 h</b></td><td class="l">Análisis OEE</td><td class="l">cortando ÷ 24 h</td><td class="l">Cuánto rinde la máquina contra todo lo que podría dar.</td></tr></tbody></table>'
+    +'<div class="cvt-s" style="margin-top:6px">Dan distinto a propósito y no se contradicen: el operario ficha a su hora (por ejemplo 06:14) y el rol cuenta desde las 06:00; además el rol reparte las horas por máquina y una persona puede pasar de una máquina a otra.</div>';
+  return '<details class="cpz-det cvv-ley" data-k="ley'+(abierta?'A':'T')+'"'+(abierta||(CVV.ab&&CVV.ab['ley'+(abierta?'A':'T')])?' open':'')+' ontoggle="CVV.ab=CVV.ab||{};CVV.ab[this.dataset.k]=this.open" style="margin:8px 0 4px"><summary>¿Por qué el uso y la disponibilidad dan distinto? Qué mide cada %</summary>'+t+'</details>';
+}
 // 19b: metros y kilos de las bobinas escaneadas en el período (mismo criterio que el pulso de corte de las 7:35)
 function _cvvMetrosHoy(D){
   let m=0,kg=0;(D.cargas||[]).filter(c=>c.t>=D.t0).forEach(c=>{const b=c.bobinas_producidas||{};const mr=parseFloat(b.metros_reales)||0,mu=parseFloat(c.metros_usados)||mr,k=parseFloat(b.kg_reales)||0;m+=mu;kg+=mr>0?k*Math.min(1,mu/mr):k;});
@@ -19692,6 +19701,7 @@ function _cvvPintar(){
     +kpi('Disponibilidad <span class="cpz-i" title="Tiempo cortando ÷ tiempo con cortador según el rol. Misma cuenta que el OEE y la pizarra.">ⓘ</span>',den>0?_evvF(Math.min(1,cut/den)*100,1):'—',den>0?'%':'',den>0?_cvvHM(cut)+' cortando de '+_cvvHM(den)+' con cortador':'sin cortador en el rol en el período')
     +kpi('Paradas > '+CVV_LARGA_MIN+' min',String(nL),'',_cvvHM(_cvvMin(D.ops.reduce((s,O)=>s+O.larga,0)))+' con el operario fichado',nL?'var(--warn)':null)
     +'</section>';
+  h+=_cvvLeyendaUso(false);
   try{h+=_cpzPizarraHTML(D)+_cpzTendenciaHTML(D);}catch(e){console.warn('pizarra',e);}
   h+='<div class="cvv-nivel">Quién</div>';try{h+=_cpzOpsHTML(D);}catch(e){console.warn('ops',e);}
   h+='<div class="cvv-nivel">Cuándo</div>'+_cvvTimeline(D,maqs);
@@ -19711,11 +19721,12 @@ function _cvvPintar(){
   const aud='<section class="evx-kpis">'
     +kpi('Golpes · '+_cvvPerTxt(),_evvF(gT),'',maqs.map(M=>M.nom.replace('CORTE-','C')+' '+_evvF(M.perG)).join(' · '))
     +kpi('Bolsas cortadas',_evvF(bT),'','golpes × pistas de cada OC')
-    +kpi('Uso del fichado',fT?_evvF(cT/fT*100,1):'—','%',_cvvHM(_cvvMin(cT))+' cortando de '+_cvvHM(_cvvMin(fT))+' fichadas')
+    +kpi('Uso del fichado <span class="cpz-i" title="Horas cortando ÷ horas fichadas de las personas. Abajo, el de cada operario.">ⓘ</span>',fT?_evvF(cT/fT*100,1):'—','%',_cvvHM(_cvvMin(cT))+' cortando de '+_cvvHM(_cvvMin(fT))+' fichadas'
+      +(D.ops.filter(O=>O.fich>0).length?'<br>'+D.ops.filter(O=>O.fich>0).sort((a,b)=>a.cort/a.fich-b.cort/b.fich).map(O=>escapeHtml(String(O.nom||'').split(' ')[0])+' <b>'+_evvF(O.cort/O.fich*100,0)+' %</b> <span class="mut">('+_cvvHM(_cvvMin(O.cort))+' de '+_cvvHM(_cvvMin(O.fich))+')</span>').join(' · '):''))
     +kpi('OC que no cierran',String(malas),'',D.ocsR.filter(o=>o.decl!=null).length+' cerradas en el período',malas?'var(--bad)':null)
     +kpi('Cortado sin escanear',_evvF(sinEsc),'golpes','sin bobina cargada o escaneada después',sinEsc>=200?'var(--bad)':sinEsc>=50?'var(--warn)':null)
     +kpi('Golpes vs metros',X.total!=null?(X.total>0?'+':'')+_evvF(X.total*100,1):'—','%',X.n?X.n+' bobinas con pista · '+(Math.abs(X.total)<=0.01?'normal':'revisar'):'sin bobinas con pista terminadas',X.total!=null&&Math.abs(X.total)>0.02?'var(--warn)':null)
-    +'</section>'+_cvvCruceHTML(X)+_cvvTablaOC(D)+_cvvTablaOps(D,true)
+    +'</section>'+_cvvLeyendaUso(true)+_cvvCruceHTML(X)+_cvvTablaOC(D)+_cvvTablaOps(D,true)
     +'<footer class="evx-notes"><div><b>Golpe → OC</b> = la última bobina escaneada en esa máquina. Si se cortó antes de escanear, va a la próxima bobina (alerta «escaneo tarde»).</div>'
     +'<div><b>Golpe → operario</b> = quien escaneó la bobina; si no estaba fichado, el fichado que escaneó último en esa máquina.</div>'
     +'<div><b>Pistas</b> = bolsas que dan los metros escaneados ÷ golpes. <b>Cortadas</b> = golpes × pistas.</div>'
