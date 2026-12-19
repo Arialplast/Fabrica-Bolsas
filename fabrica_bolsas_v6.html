@@ -492,6 +492,7 @@ tr:hover td{background:rgba(255,255,255,0.02);}
 .evx-kpi .s{font-size:.78rem;color:var(--muted);}
 .evx-grid2{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start;}
 @media(max-width:1100px){.evx-grid2{grid-template-columns:minmax(0,1fr);}}
+.cpz-i{font-size:11px;opacity:.6;cursor:help;}
 .cpz-lee{font-size:13px;line-height:1.55;color:var(--muted,#94a3b8);background:rgba(148,163,184,.08);border-radius:8px;padding:8px 12px;margin:0 0 8px;}
 .cpz-lee b{color:var(--ink,#e2e8f0);}
 .cpz-i{font-size:11px;opacity:.6;cursor:help;}
@@ -2778,7 +2779,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18e</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18f</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8495,7 +8496,8 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
+const APP_BUILD='2026-12-18f';   // 18f: corte congruente — una sola cuenta de disponibilidad (cortando ÷ tiempo con cortador en el rol) en Por turno y Control de corte (antes: contra el turno entero o el período, con o sin gente); «sin cortador» en vez de 0 %; colores sólo para lo anormal (ISA-101)
+// antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
 // antes const APP_BUILD='2026-12-18c';   // 18c: 🛡 Controles automáticos — revisión diaria de lo que mueve plata (costos, precios, energía, stock, ventas) con aviso; compuerta de tolerancia en el $/kWh y kWh/kg (un salto no entra al costo sin aprobación) y el mismo valor aprobado en todas las PC
 // antes const APP_BUILD='2026-12-18b';   // 18b: ⚡ energía del mes en su renglón del Resultado (facturas de EDELAP repartidas por días de consumo + lo medido sin facturar, con control facturado vs medidor); el $/kWh ya no mezcla el impuesto al débito que nombra a EDELAP (daba 152 en vez de 287 y la luz salía a la mitad); el resultado espera a tener la energía calculada
@@ -19026,6 +19028,17 @@ function _cvvPerTxt(){const D=CVV.d;
 // pura: cortes de turno entre a y z
 function _cvvTurnosEntre(a,z){const out=[];let k=_cvvTurnoIni(a);while(k<z){const f=k+8*3600000;out.push({a:k,z:f,nom:_cvvTurnoNom(k)});k=f;}return out;}
 // pura: resumen por turno (los turnos que tocan el período, enteros: las tandas se traen de antes de t0)
+
+// ===== 18f: UNA SOLA CUENTA DE DISPONIBILIDAD DE CORTE (Por turno, Control de corte, pizarra y OEE usan la misma) =====
+// Disponibilidad de una cortadora = minutos cortando ÷ minutos con cortador según el rol (1 persona por máquina, hasta las
+// que haya). Con menos personas que máquinas, el cortador cuenta para la que más cortó. Sin nadie en el rol no hay
+// denominador: se muestra «sin cortador» en vez de 0 % (no es falla del operario, es la dotación).
+function _corteMinConCortador(a,z,maqs,cortPor){
+  const out={};maqs.forEach(m=>out[m]=0);if(!(z>a))return out;let N=null;try{N=_corteDotacion(a,z,{});}catch(e){return null;}
+  const ord=maqs.slice().sort((x,y)=>((cortPor&&cortPor[y])||0)-((cortPor&&cortPor[x])||0));
+  for(let i=0;i<N.n.length;i++){const k=Math.min(N.n[i],ord.length);for(let j=0;j<k;j++)out[ord[j]]++;}
+  return out;   // minutos
+}
 function _cvvPorTurno(D){
   const ahora=D.ahora,out=[];
   const pist={};(D.ocsT||D.ocsR||[]).forEach(o=>pist[o.id]=o.pistas||0);
@@ -19034,7 +19047,10 @@ function _cvvPorTurno(D){
     const tds=D.tandas.filter(en);
     const maq=CVV.maqs.map(m=>{const x=tds.filter(t=>t.maquina===m);
       const cort=_cvvCorridas(x,null).reduce((s,r)=>s+Math.max(0,Math.min(r.z,z)-Math.max(r.a,T.a)),0);
-      return{m,golpes:x.reduce((s,t)=>s+t.golpes,0),cort,uso:z>T.a?cort/(z-T.a):0};});
+      return{m,golpes:x.reduce((s,t)=>s+t.golpes,0),cort,uso:null};});
+    // 18f: disponibilidad contra el tiempo con cortador en el rol (antes: contra las 8 h del turno, con o sin gente)
+    const cpM={};maq.forEach(M=>cpM[M.m]=M.cort);const con=_corteMinConCortador(T.a,z,CVV.maqs,cpM);
+    maq.forEach(M=>{const mi=con?con[M.m]:null;M.conMin=mi;M.uso=mi>0?Math.min(1,M.cort/60000/mi):null;});
     const emps=new Set();tds.forEach(t=>{if(t.emp!=null)emps.add(String(t.emp));});
     D.cargas.filter(c=>c.t>=T.a&&c.t<T.z&&c.empleado_id!=null).forEach(c=>emps.add(String(c.empleado_id)));
     let fich=0;emps.forEach(e=>(D.turnos[e]||[]).forEach(([a,b])=>{fich+=Math.max(0,Math.min(b,z)-Math.max(a,T.a));}));
@@ -19056,15 +19072,16 @@ function _cvvPorTurno(D){
 function _cvvPorTurnoHTML(D){
   const L=_cvvPorTurno(D);
   let h='<section class="evx-sec"><div class="evx-sechead"><h2>Por turno</h2><span class="evx-lbl">mañana 06–14 · tarde 14–22 · noche 22–06 · turnos enteros</span></div>'
+    +'<div class="cpz-lee"><b>Cómo se lee:</b> <b>disponibilidad</b> de cada cortadora = tiempo cortando ÷ tiempo que tuvo cortador según el rol (la misma cuenta del OEE y de la pizarra). «Sin cortador» = nadie en el rol para esa máquina: no cuenta en contra. <b>Uso del fichado</b> = tiempo cortando ÷ horas fichadas de las personas.</div>'
     +'<div class="evx-panel evx-tw"><table><thead><tr><th class="l">Turno</th><th class="l">Operarios</th>'
-    +CVV.maqs.map(m=>'<th>Golpes '+escapeHtml(_cvvMaqNom(m).replace('CORTE-','C'))+'</th><th>Uso '+escapeHtml(_cvvMaqNom(m).replace('CORTE-','C'))+'</th>').join('')
+    +CVV.maqs.map(m=>'<th>Golpes '+escapeHtml(_cvvMaqNom(m).replace('CORTE-','C'))+'</th><th title="minutos cortando ÷ minutos con cortador en el rol">Disponib. '+escapeHtml(_cvvMaqNom(m).replace('CORTE-','C'))+' <span class=\'cpz-i\'>ⓘ</span></th>').join('')
     +'<th>Bolsas</th><th>Bobinas</th><th>Uso del fichado</th><th>Paradas > '+CVV_LARGA_MIN+' min</th><th>Sin escanear</th></tr></thead><tbody>';
   if(!L.length)h+='<tr><td colspan="'+(7+CVV.maqs.length*2)+'" class="l mut">Sin turnos con actividad.</td></tr>';
   const best=Math.max(0,...L.filter(r=>!r.enCurso).map(r=>r.bolsas));
   L.forEach(r=>{const d=new Date(r.a);
     h+='<tr'+(r.enCurso?' style="background:var(--panel2)"':'')+'><td class="l"><b>'+r.nom+'</b> '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+(r.enCurso?' <span class="evx-tag">en curso</span>':'')+'</td>'
       +'<td class="l">'+(r.ops.length?escapeHtml(r.ops.join(' · ')):'<span class="mut">—</span>')+'</td>'
-      +r.maq.map(M=>'<td>'+_evvF(M.golpes)+'</td><td class="'+(M.uso<0.4?'badTxt':M.uso<0.6?'warnTxt':'okTxt')+'">'+_evvF(M.uso*100,0)+' %</td>').join('')
+      +r.maq.map(M=>'<td>'+_evvF(M.golpes)+'</td>'+(M.uso==null?'<td class="mut" title="nadie en el rol para esta máquina en el turno">'+(M.golpes?'fuera del rol':'sin cortador')+'</td>':'<td class="'+(M.uso<0.5?'badTxt':M.uso<0.7?'warnTxt':'')+'" title="'+_cvvHM(M.cort/60000)+' cortando de '+_cvvHM(M.conMin)+' con cortador en el rol">'+_evvF(M.uso*100,0)+' %</td>')).join('')
       +'<td'+(!r.enCurso&&r.bolsas===best&&best>0?' class="okTxt" title="mejor turno del período"':'')+'><b>'+_evvF(r.bolsas)+'</b></td><td>'+r.bob+'</td>'
       +'<td class="'+(r.uso==null?'':r.uso<0.5?'badTxt':r.uso<0.7?'warnTxt':'okTxt')+'">'+(r.uso!=null?_evvF(r.uso*100,0)+' %':'—')+'</td>'
       +'<td class="'+(r.nL?'warnTxt':'')+'">'+(r.nL?r.nL+' · '+_cvvHM(_cvvMin(r.mL)):'—')+'</td>'
@@ -19440,7 +19457,7 @@ function _cpzGrilla(D,a0,nH){
 function _cpzPizarraHTML(D){
   if(!CPZ.ref){_cpzRefCargar();return '<section class="evx-sec"><div class="evx-sechead"><h2>Pizarra hora a hora</h2><span class="evx-lbl">calculando el ritmo de referencia…</span></div></section>';}
   const G=_cpzGrilla(D);const f=v=>_evvF(Math.round(v));const hh=t=>String(new Date(t).getHours()).padStart(2,'0')+':00';
-  const cls=(r,o)=>{if(o==null||!(o>0))return '';const p=r/o;return p>=0.95?'okTxt':p>=0.8?'warnTxt':'badTxt';};
+  const cls=(r,o)=>{if(o==null||!(o>0))return '';const p=r/o;return p>=0.95?'':p>=0.8?'warnTxt':'badTxt';};   // 18f: normal sin color (ISA-101)
   const pct=(r,o)=>o>0?Math.round(r/o*100)+' %':'—';
   let h='<section class="evx-sec"><div class="evx-sechead"><h2>Pizarra hora a hora · turno '+_cvvTurnoNom(G.a).toLowerCase()+' '+hh(G.a)+'–'+hh(G.z)+'</h2>'
     +'<span class="evx-lbl">bolsas cortadas contra el objetivo de cada hora · objetivo = ritmo de referencia × pistas × '+Math.round(CPZ_OBJ*100)+' % de la hora</span></div>'
@@ -19510,7 +19527,7 @@ const _CPZ_EXPL={
 function _cpzOpsHTML(D){
   if(!CPZ.ref){_cpzRefCargar();return '';}
   const L=_cpzOps(D).filter(o=>o.fich>0||o.golpes>0);if(!L.length)return '';
-  const pc=v=>v==null?'—':Math.round(v*100)+' %';const c3=(v,a,b)=>v==null?'':v>=a?'okTxt':v>=b?'warnTxt':'badTxt';
+  const pc=v=>v==null?'—':Math.round(v*100)+' %';const c3=(v,a,b)=>v==null?'':v>=a?'':v>=b?'warnTxt':'badTxt';   // 18f: normal sin color
   const th=(t,k)=>'<th title="'+escapeHtml(_CPZ_EXPL[k]||'')+'">'+t+' <span class="cpz-i">ⓘ</span></th>';
   let h='<section class="evx-sec"><div class="evx-sechead"><h2>Operarios · quién viene bien y quién no · '+(typeof CVV.horas==='number'?'últimas '+CVV.horas+' h':_cvvPerTxt())+'</h2><span class="evx-lbl">ordenados del peor al mejor</span></div>'
     +'<div class="cpz-lee"><b>Cómo se lee:</b> mirá primero la <b>eficiencia</b> (columna grande). Si está en rojo, las columnas de al lado te dicen <b>por qué</b>: uso bajo = estuvo parado · ritmo bajo = cortó lento · cambio de bobina alto = tarda en cambiar · paradas largas = se fue de la máquina. Pasá el mouse por ⓘ para la cuenta exacta.</div>'
@@ -19518,7 +19535,7 @@ function _cpzOpsHTML(D){
   L.forEach(o=>{h+='<tr><td class="l"><b>'+escapeHtml(o.nom)+'</b>'+(o.maqs?' <span class="mut">'+escapeHtml(o.maqs)+'</span>':'')+'</td>'
     +'<td class="cpz-big '+c3(o.efic,.95,.8)+'"><b>'+pc(o.efic)+'</b></td>'
     +'<td class="'+c3(o.uso,.8,.65)+'">'+pc(o.uso)+'</td><td class="'+c3(o.ritmo,.95,.85)+'">'+pc(o.ritmo)+'</td>'
-    +'<td class="'+(o.camb==null?'':o.camb<=4?'okTxt':o.camb<=7?'warnTxt':'badTxt')+'">'+(o.camb!=null?_evvF(o.camb,1)+' min <span class="mut">('+o.nCamb+')</span>':'—')+'</td>'
+    +'<td class="'+(o.camb==null?'':o.camb<=4?'':o.camb<=7?'warnTxt':'badTxt')+'">'+(o.camb!=null?_evvF(o.camb,1)+' min <span class="mut">('+o.nCamb+')</span>':'—')+'</td>'
     +'<td class="'+(o.nLarga?'warnTxt':'')+'">'+(o.nLarga?o.nLarga+' · '+_cvvHM(_cvvMin(o.larga)):'—')+'</td>'
     +'<td>'+_evvF(o.bolsas)+'</td><td>'+(o.kg?_evvF(o.kg):'—')+'</td><td>'+_cvvHM(_cvvMin(o.fich))+'</td></tr>';});
   return h+'</tbody></table></div></section>';
@@ -19536,7 +19553,7 @@ function _cpzVelHTML(D,maqs){
     return '<div class="cpz-vel"><div class="cpz-vt">'+escapeHtml(M.nom)+' <span class="mut">· '+(p?p+' pista'+(p>1?'s':''):'pistas ?')+'</span>'+(st.k!=='P'?' <span class="evx-tag warn">'+escapeHtml(st.t)+'</span>':'')+'</div>'
       +'<div class="cpz-vv">'+(gpm?_evvF(gpm,1):'—')+'<small> golpes/min</small></div>'
       +'<div class="cpz-vs">'+(bph?_evvF(bph)+' bolsas/h':'—')+(bph&&peso?' · '+_evvF(bph*peso,1)+' kg/h':'')+'</div>'
-      +'<div class="cpz-vs mut">'+(rf?'su mejor ritmo con este producto: '+_evvF(rf,1)+' golpes/min · hoy va al <b class="'+(gpm&&gpm/rf>=.95?'okTxt':gpm&&gpm/rf>=.85?'warnTxt':'badTxt')+'">'+(gpm?Math.round(gpm/rf*100)+' %':'—')+'</b>':'sin ritmo de referencia para este producto')+'</div>'
+      +'<div class="cpz-vs mut">'+(rf?'su mejor ritmo con este producto: '+_evvF(rf,1)+' golpes/min · hoy va al <b class="'+(gpm&&gpm/rf>=.95?'':gpm&&gpm/rf>=.85?'warnTxt':'badTxt')+'">'+(gpm?Math.round(gpm/rf*100)+' %':'—')+'</b>':'sin ritmo de referencia para este producto')+'</div>'
       +(vMaq?'<div class="cpz-vs mut">velocidad de la máquina sin pausas: '+_evvF(vMaq,1)+' golpes/min</div>':'')+'</div>';}).join('');
   return '<section class="evx-sec"><div class="evx-sechead"><h2>Velocidad de cada máquina</h2><span class="evx-lbl">ritmo en marcha de su última hora de corte · golpes/min × pistas × 60 = bolsas por hora</span></div>'
     +'<div class="cpz-lee"><b>Cómo se lee:</b> el número grande es el ritmo real mientras corta (contando las micro-pausas), comparable con su mejor ritmo demostrado. Si está debajo del 85 %, la máquina está lenta: velocidad bajada o frenando seguido. «Sin pausas» es la velocidad a la que está puesta la máquina.</div><div class="cpz-vels">'+cards+'</div></section>';
@@ -19611,7 +19628,8 @@ function _cvvPintar(){
   h+='<section class="evx-kpis">'
     +kpi('Golpes · '+_cvvPerTxt(),_evvF(gT),'',maqs.map(M=>M.nom.replace('CORTE-','C')+' '+_evvF(M.perG)).join(' · '))
     +kpi('Bolsas cortadas',_evvF(bT),'','golpes × pistas de cada OC')
-    +kpi('Uso de máquina',_evvF(maqs.reduce((s,M)=>s+M.uso,0)/maqs.length*100,1),'%','cortando ÷ tiempo del período')
+    +(()=>{const cp={};maqs.forEach(M=>cp[M.m]=M.cort);const con=_corteMinConCortador(D.t0,D.ahora,CVV.maqs,cp);const den=con?CVV.maqs.reduce((s,m)=>s+con[m],0):null;const cut=maqs.reduce((s,M)=>s+M.cort,0)/60000;   // 18f: misma cuenta que el OEE
+      return kpi('Disponibilidad',den>0?_evvF(Math.min(1,cut/den)*100,1):'—',den>0?'%':'',den>0?_cvvHM(cut)+' cortando de '+_cvvHM(den)+' con cortador en el rol':'sin cortador en el rol en el período');})()
     +kpi('Uso del fichado',fT?_evvF(cT/fT*100,1):'—','%',_cvvHM(_cvvMin(cT))+' cortando de '+_cvvHM(_cvvMin(fT))+' fichadas')
     +kpi('Paradas > '+CVV_LARGA_MIN+' min',String(nL),'',_cvvHM(_cvvMin(D.ops.reduce((s,O)=>s+O.larga,0)))+' con el operario fichado',nL?'var(--warn)':null)
     +kpi('OC que no cierran',String(malas),'',D.ocsR.filter(o=>o.decl!=null).length+' cerradas en el período',malas?'var(--bad)':null)
@@ -19975,7 +19993,8 @@ function _ctlPintar(){
   const kpi=(l,v,u,sb,col)=>'<div class="evx-kpi"><span class="evx-lbl">'+l+'</span><span class="v"'+(col?' style="color:'+col+'"':'')+'>'+v+'<small>'+u+'</small></span><span class="s">'+sb+'</span></div>';
   h+='<section class="evx-kpis">'
     +kpi('Bolsas cortadas · '+_ctlPerTxt(),_evvF(K.bolsas),'',CTL.maqs.map(m=>c(m)+' '+_evvF(R[m].bolsas)).join(' · ')+' · medidas por pista')
-    +kpi('Disponibilidad',perT>0?_evvF(cortT/perT*100,0):'—','%',CTL.maqs.map(m=>c(m)+' '+_cvvHM(R[m].cort/60000)).join(' · ')+' cortando')
+    +(()=>{const cp={};CTL.maqs.forEach(m=>cp[m]=R[m].cort);const con=_corteMinConCortador(D.t0,D.ahora,CTL.maqs,cp);const den=con?CTL.maqs.reduce((s,m)=>s+con[m],0):null;   // 18f: misma cuenta que el OEE
+      return kpi('Disponibilidad',den>0?_evvF(Math.min(1,cortT/60000/den)*100,0):(den===0?'—':(perT>0?_evvF(cortT/perT*100,0):'—')),den===0?'':'%',den===0?'sin cortador en el rol en este período':CTL.maqs.map(m=>c(m)+' '+_cvvHM(R[m].cort/60000)).join(' · ')+' cortando de '+_cvvHM(den||0)+' con cortador');})()
     +kpi('Pistas cortando',CTL.maqs.map(m=>R[m].cort?_evvF(R[m].prom,1):'—').join(' · '),'',CTL.maqs.map(m=>c(m)+' de '+(R[m].act.length||'—')).join(' · ')+' · promedio mientras corta')
     +kpi('A media máquina',_cvvHM(mediaT/60000),'','alguna pista en uso quieta mientras otra corta',mediaT>=30*60000?'var(--warn)':null)
     +kpi('Sin bobina escaneada',_evvF(K.exceso),'bolsas',traz!=null?'trazabilidad '+_evvF(traz*100,1)+' %':'—',traz!=null&&traz<0.98?'var(--bad)':traz!=null&&traz<0.995?'var(--warn)':null)

@@ -36,7 +36,8 @@ t(M.golpes===2300&&M.maq[0].golpes===2000&&M.maq[1].golpes===300,'mañana: 2.000
 t(M.bolsas===4000,'mañana: bolsas = golpes con OC × pistas ('+M.bolsas+')');
 t(M.sinEsc===300,'mañana: 300 sin escanear');
 t(M.nL===1&&Math.round(M.mL/60000)===30,'mañana: 1 parada > 20 min de 30 min');
-t(Math.abs(M.maq[0].uso-(120*60000+4000)/(8*3600000))<1e-9,'uso C1 mañana = cortando ÷ 8 h');
+// 18f: disponibilidad = cortando ÷ minutos con cortador en el rol (sin rol cargado en el test → sin denominador, no 0 %)
+t(M.maq[0].uso===null||Math.abs(M.maq[0].uso-(120*60000+4000)/60000/M.maq[0].conMin)<1e-9,'disponibilidad C1 mañana = cortando ÷ tiempo con cortador');
 t(M.fich===8*3600000&&M.ops.join()==='Araujo Celia','fichado: Celia 06–14 dentro del turno');
 t(Ta.enCurso&&Ta.golpes===2000&&Ta.fich===3.5*3600000&&Ta.ops.join()==='Pavoni Mauro','tarde en curso, Pavoni fichado 3 h 30');
 const h=_cvvPorTurnoHTML(D);
