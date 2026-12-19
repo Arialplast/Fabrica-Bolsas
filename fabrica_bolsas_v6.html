@@ -2779,7 +2779,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18h</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-19a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8496,7 +8496,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-18h'; // antes 2026-12-18g // antes 2026-12-18f   // 18f: corte congruente — una sola cuenta de disponibilidad (cortando ÷ tiempo con cortador en el rol) en Por turno y Control de corte (antes: contra el turno entero o el período, con o sin gente); «sin cortador» en vez de 0 %; colores sólo para lo anormal (ISA-101)
+const APP_BUILD='2026-12-19a'; // antes 2026-12-18h // antes 2026-12-18f   // 18f: corte congruente — una sola cuenta de disponibilidad (cortando ÷ tiempo con cortador en el rol) en Por turno y Control de corte (antes: contra el turno entero o el período, con o sin gente); «sin cortador» en vez de 0 %; colores sólo para lo anormal (ISA-101)
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
 // antes const APP_BUILD='2026-12-18c';   // 18c: 🛡 Controles automáticos — revisión diaria de lo que mueve plata (costos, precios, energía, stock, ventas) con aviso; compuerta de tolerancia en el $/kWh y kWh/kg (un salto no entra al costo sin aprobación) y el mismo valor aprobado en todas las PC
@@ -19419,7 +19419,7 @@ const CPZ_OBJ=0.80,CPZ_ALARMA_MIN=10;
 const CPZ={ref:null,refT:0,refP:null,mot:[],motT:0,motP:null,avisado:{}};
 function _cpzRefCargar(){
   if(CPZ.refP)return CPZ.refP;if(CPZ.ref&&Date.now()-CPZ.refT<3600000)return Promise.resolve(CPZ.ref);
-  CPZ.refP=(async()=>{try{await _oeeCorteCargar();const R=_oeeCorte();if(R&&R.REF){CPZ.ref={REF:R.REF,refM:R.refM||{}};CPZ.refT=Date.now();}}catch(e){}finally{CPZ.refP=null;}
+  CPZ.refP=(async()=>{try{await _oeeCorteCargar();const R=_oeeCorte();_bphGuardar(R);if(R&&R.REF){CPZ.ref={REF:R.REF,refM:R.refM||{}};CPZ.refT=Date.now();}}catch(e){}finally{CPZ.refP=null;}
     try{if(document.getElementById('page-corte-vivo')?.classList.contains('active'))_cvvPintar();}catch(e){}return CPZ.ref;})();
   return CPZ.refP;
 }
@@ -24416,6 +24416,7 @@ function go(name){
   try{if(!window._adhFotoHecha&&(C.ord_corte||[]).length){window._adhFotoHecha=true;setTimeout(()=>{try{_adhFotoAuto();}catch(e){}},4000);}}catch(e){}   // 13e: foto del programa del día
   try{_cpzVigiaIniciar();}catch(e){}   // 18e: 🔔 alarma de corte en segundo plano (oficina/admin)
   try{_cauDiario();}catch(e){}   // 18c: 🛡 controles automáticos una vez por día
+  try{if(window._estOficina!==false)_bphDiario();}catch(e){}   // 18h: ritmo real de corte para la fecha prometida y el programa
   try{_eneAutoCargar();}catch(e){}   // 07n: energía automática (una vez por día, oficina): aviso de aumentos programados vencidos (sólo oficina)
   try{_qaRegistrarUso(name);}catch(e){}   // 29a: ⭐ más usados (solo cuenta, nunca frena la navegación)
   if(name==='nueva'){poblarSelects();limpiarFormOrden();}
@@ -56966,7 +56967,7 @@ function computeScheduleCorteTeorico(){
   const sched={};
   activas.forEach(o=>{
     if(!o.orden_corte_maquinas||!o.productos)return;
-    const capT=o.orden_corte_maquinas.reduce((s,om)=>s+(om.maquinas_corte?om.maquinas_corte.bolsas_por_hora:0),0);
+    const capT=_bphOC(o);   // 18h
     if(capT===0)return;
     const hs=(o.unidades_a_producir||0)/capT;
     let iniMax=null;
@@ -57815,7 +57816,7 @@ function _ordDuracion(tipo,o,sched){
       out.realHs=hm/3600000/Math.max(1,maqs.length);
     }
   }else{
-    const cap=(o.orden_corte_maquinas||[]).reduce((s,x)=>s+(parseFloat(x.maquinas_corte?.bolsas_por_hora)||0),0);
+    const cap=_bphOC(o);   // 18h
     out.estHs=cap>0&&o.unidades_a_producir?o.unidades_a_producir/cap:null;
     const ts=(o.orden_corte_bobinas||[]).map(x=>x.fecha_asignacion?new Date(x.fecha_asignacion).getTime():NaN).filter(isFinite).sort((a,b)=>a-b);
     if(ts.length){
@@ -66037,7 +66038,7 @@ function _dependenciaMaterialOC(oc){
   // Velocidad OC en metros/hora: (suma bolsas/h de sus máquinas) * (metros por bolsa)
   const prod=oc.productos||C.productos.find(p=>p.id===oc.producto_id);
   const mtsPorBolsa=prod?.metros_por_bolsa||0;
-  const bphOC=(oc.orden_corte_maquinas||[]).reduce((s,m)=>s+(m.maquinas_corte?.bolsas_por_hora||0),0);
+  const bphOC=_bphOC(oc);   // 18h
   const velOCmh=bphOC*mtsPorBolsa;            // metros/hora que consume la OC
   // La OE "le gana" a la OC si produce metros/hora >= a lo que la OC consume
   const velOK=velOEmh>0&&velOCmh>0&&velOEmh>=velOCmh;
@@ -66312,7 +66313,7 @@ function _corteEnMaquina(ahora){
   (C.ord_corte||[]).forEach(o=>{const mN=parseFloat(o.metros_necesarios)||0,u=parseFloat(o.unidades_a_producir)||0;if(!(mN>0&&u>0))return;
     let viva=o.estado==='En proceso';if(viva){try{if(typeof _ocFinCorteMs==='function'&&_ocFinCorteMs(o))viva=false;}catch(e){}}
     (o.orden_corte_bobinas||[]).forEach(b=>{if(b.maquina_id==null)return;const t=new Date(b.fecha_asignacion||b.pista_en||0).getTime();if(!(t>=desde))return;
-      const om=(o.orden_corte_maquinas||[]).find(x=>x.maquina_id===b.maquina_id)||(o.orden_corte_maquinas||[])[0];const bph=(om&&om.maquinas_corte&&om.maquinas_corte.bolsas_por_hora)||0;if(!(bph>0))return;
+      const bph=_bphCorte(o,b.maquina_id);if(!(bph>0))return;   // 18h: ritmo real
       const mts=parseFloat(b.metros_usados)||parseFloat(b.bobinas_producidas&&b.bobinas_producidas.metros_reales)||0;if(!(mts>0))return;
       filas.push({t,maq:b.maquina_id,emp:b.empleado_id,oc:o.id,h:(mts/mN*u)/bph,viva});});});
   return _corteCargaEnCurso(filas,ahora);
@@ -66427,7 +66428,7 @@ function calcScheduleCorteReal(modo){
     .sort(ordenCola);
   completadas.forEach(o=>{
     if(!o.orden_corte_maquinas)return;
-    const capT=o.orden_corte_maquinas.reduce((s,om)=>s+(om.maquinas_corte?.bolsas_por_hora||0),0);
+    const capT=_bphOC(o);   // 18h: ritmo real del producto en esas máquinas
     if(capT===0)return;
     // Una OC completada SIN fecha de inicio conocida ya ocurrió en el pasado:
     // no debe ocupar la máquina hacia el futuro (si no, bloquea el día de hoy).
@@ -66463,7 +66464,7 @@ function calcScheduleCorteReal(modo){
   const sched={};
   activas.forEach(o=>{
     if(!o.orden_corte_maquinas||!o.productos)return;
-    const capT=o.orden_corte_maquinas.reduce((s,om)=>s+(om.maquinas_corte?.bolsas_por_hora||0),0);
+    const capT=_bphOC(o);   // 18h: ritmo real del producto en esas máquinas
     if(capT===0)return;
 
     // ── AVANCE REAL: metros de bobinas ya consumidas por esta OC ──
@@ -66537,7 +66538,7 @@ function calcScheduleCorteReal(modo){
       }
     }
     if(ini>iniLibre)frenoMaterial=true;
-    _finoOC.push({id:o.id,fam:(typeof _polFamilia==='function'?_polFamilia(o):null),rest:unidadesRestantes,maqs:o.orden_corte_maquinas.map(om=>({id:om.maquina_id,bph:om.maquinas_corte?.bolsas_por_hora||0})),rel:(frenoMaterial?ini:E0).getTime()});
+    _finoOC.push({id:o.id,fam:(typeof _polFamilia==='function'?_polFamilia(o):null),rest:unidadesRestantes,maqs:o.orden_corte_maquinas.map(om=>({id:om.maquina_id,bph:_bphCorte(o,om.maquina_id)})),rel:(frenoMaterial?ini:E0).getTime()});
 
     // El inicio siempre debe caer dentro de la jornada de corte
     ini=ajustarAJornada(ini,'corte');
@@ -67213,6 +67214,11 @@ function _oeeCorte(){
   const refDe=(m,pid)=>ref[m+'|'+pid]||refM[m]||null;
   // 14e: bolsas por minuto en marcha, por producto (para la mezcla del Plan de mediano plazo)
   const gpmP={};let gpmAll=null;{const por={};let G=0,Mi=0;OEEC_MAQS.forEach(m=>runs[m].filter(r=>r.min>=5).forEach(r=>{G+=r.g;Mi+=r.min;if(r.pid){const o=por[r.pid]||(por[r.pid]=[0,0]);o[0]+=r.g;o[1]+=r.min;}}));if(Mi>=60)gpmAll=G/Mi;Object.keys(por).forEach(pid=>{if(por[pid][1]>=30&&por[pid][0]>0)gpmP[pid]=por[pid][0]/por[pid][1];});}
+  // 18h: BOLSAS por minuto en marcha por máquina×producto (golpes × bolsas por golpe del día, de vel_corte_pistas_dias).
+  // Es el ritmo REAL que usan la fecha prometida, el Gantt y la capacidad (ver _bphCorte).
+  const BPM={};{const bpg={};(D.pistas||[]).forEach(r=>{const gg=parseFloat(r.golpes)||0,bb=parseFloat(r.bolsas)||0;if(gg>0&&bb>0)bpg[r.maquina+'|'+String(r.dia).slice(0,10)]=bb/gg;});
+    const acc=(k,b,mi)=>{const o=BPM[k]||(BPM[k]=[0,0]);o[0]+=b;o[1]+=mi;};
+    OEEC_MAQS.forEach(m=>runs[m].filter(r=>r.min>=5).forEach(r=>{const f=bpg[m+'|'+localDate(new Date(r.a))];if(!f)return;const b=r.g*f;acc('m'+m,b,r.min);if(r.pid){acc(m+'|'+r.pid,b,r.min);acc('p'+r.pid,b,r.min);}}));}
   // grilla por minuto del período: personas presentes y segundos cortando por máquina
   const N=Math.max(1,Math.ceil((Math.min(ahora,t0+OEE.dias*86400000)-t0)/60000));
   const IC=_impCiclos(D.imp,ahora);const DOT=_corteDotacion(t0,t0+N*60000,_impIntervalos(IC.L));const n=DOT.n;let impMin=0;for(let i=0;i<N;i++)impMin+=DOT.imp[i];   // 07w: el que imprime no corta
@@ -67256,7 +67262,7 @@ function _oeeCorte(){
   const cal=N*OEEC_MAQS.length,U=cal>0?(disp+fal)/cal:null,asis=(disp+fal)>0?disp/(disp+fal):null;
   const oee=(A!=null&&P!=null&&Q!=null)?A*Math.min(1,P)*Q:null;
   const teep=(U!=null&&oee!=null)?U*(asis==null?1:asis)*oee:null;   // TEEP = carga del plan × asistencia × OEE
-  return {REF:ref,gpmP,gpmAll,impMin,IC,t0,N,disp,pres,cut,cutFuera:OEEC_MAQS.reduce((s,m)=>s+M[m].cutFuera,0),g,gRef,A,P,Q,oee,M,PAR:PAR.sort((a,b)=>b.min-a.min),micro,kgOK,kgScrap,porDia,refM,cal,U,teep,fal,asis,
+  return {REF:ref,gpmP,gpmAll,impMin,IC,t0,N,disp,pres,cut,cutFuera:OEEC_MAQS.reduce((s,m)=>s+M[m].cutFuera,0),g,gRef,A,P,Q,oee,M,PAR:PAR.sort((a,b)=>b.min-a.min),micro,kgOK,kgScrap,porDia,refM,cal,U,teep,fal,asis,BPM,
     RUNS,MIC,nGrid:n,impGrid:DOT.imp};
 }
 function _oeeMotivoCorte(p){return _parMotivoDe((OEE.c&&OEE.c.mot)||[],'corte',p);}
@@ -67409,6 +67415,42 @@ const CGD_EST={cut:['#16a34a','Cortando'],cutF:['#86efac','Cortando fuera del ro
 function oeeDiaSel(fs){OEE.diaSel=OEE.diaSel===fs?null:fs;renderOEE();setTimeout(()=>{const e=document.querySelector('.cgd');if(e)e.scrollIntoView({behavior:'smooth',block:'nearest'});},50);}
 let _cgParC=null;
 function _cgMot(p){if(p._mot!==undefined)return p._mot;try{const r=_oeeMotivoCorte(p);return r?r.motivo:null;}catch(e){return null;}}
+// ============================================================
+// 18h: RITMO REAL DE CORTE — una sola cuenta para fecha prometida, Gantt, capacidad y programa (P1).
+// bolsas/h = bolsas por minuto EN MARCHA de esa máquina con ese producto (últimos 14 días, de los golpes y las
+// pistas del PLC) × 60 × DISPONIBILIDAD de la máquina (cortando ÷ con cortador, sin las faltas).
+// Así la hora planificada ya trae las paradas típicas del turno. Las horas sin gente las pone aparte el factor de
+// dotación (rol). Si no hay 30 min de historia de ese producto en esa máquina: el producto en cualquier máquina;
+// si tampoco, la máquina con cualquier producto; si no hay nada, la velocidad de ficha (maquinas_corte.bolsas_por_hora).
+// La tabla se guarda en el navegador (corte_ritmos_v1) y se rehace una vez por día con los datos del OEE.
+// ============================================================
+const CORTE_RITMO_KEY='corte_ritmos_v1';let _bphTab=null;
+function _bphTabla(){if(_bphTab)return _bphTab;try{const x=JSON.parse(localStorage.getItem(CORTE_RITMO_KEY)||'null');if(x&&x.bpm)_bphTab=x;}catch(e){}return _bphTab;}
+function _bphGuardar(R){
+  try{if(!R||!R.BPM)return;const bpm={};Object.keys(R.BPM).forEach(k=>{const v=R.BPM[k];if(v[1]>=30&&v[0]>0)bpm[k]=v[0]/v[1];});
+    const A={};OEEC_MAQS.forEach(m=>{const X=R.M&&R.M[m];if(X&&X.con>=600)A[m]=Math.max(.4,Math.min(1,X.cut/X.con));});
+    if(!Object.keys(bpm).length)return;_bphTab={t:Date.now(),dia:localDate(),bpm,A};localStorage.setItem(CORTE_RITMO_KEY,JSON.stringify(_bphTab));
+    try{if(typeof PRG!=='undefined')PRG.base=null;}catch(e){}
+  }catch(e){}
+}
+// o = orden de corte (para el producto), maqId = cortadora. Devuelve bolsas por hora planificable.
+function _bphCorte(o,maqId,info){
+  const mq=(C.maq_corte||[]).find(m=>m.id===maqId);const nom=parseFloat(mq&&mq.bolsas_por_hora)||0;
+  if(window._bphModo==='nominal')return nom;
+  const T=_bphTabla();const pid=o&&(o.producto_id||(o.productos&&o.productos.id));
+  if(!T||!T.bpm)return nom;const A=T.A&&T.A[maqId]?T.A[maqId]:.7;
+  let b=null,src='';if(pid&&T.bpm[maqId+'|'+pid]){b=T.bpm[maqId+'|'+pid];src='prod_maq';}else if(pid&&T.bpm['p'+pid]){b=T.bpm['p'+pid];src='prod';}else if(T.bpm['m'+maqId]){b=T.bpm['m'+maqId];src='maq';}
+  if(!b){if(info)info.src='ficha';return nom;}
+  if(info){info.src=src;info.bpm=b;info.A=A;}
+  return b*60*A;
+}
+// suma de las máquinas asignadas a la OC (como hacía capT con la ficha)
+function _bphOC(o){return (o&&o.orden_corte_maquinas||[]).reduce((s,om)=>s+_bphCorte(o,om.maquina_id),0);}
+// una vez por día, en las PC de oficina, rehace la tabla (lee 14 días de tandas, lo mismo que Corte en vivo)
+function _bphDiario(){
+  const T=_bphTabla();if(T&&T.dia===localDate())return;
+  setTimeout(async()=>{try{await _oeeCorteCargar();const R=_oeeCorte();_bphGuardar(R);}catch(e){}},90000);
+}
 // 18g: las seis grandes pérdidas (TPM) del corte, en horas-máquina, con la cuenta en palabras.
 function _oeeGrupoPerdida(k){
   if(/Descanso|comida|Baño|necesidad/i.test(k))return 'pau';
@@ -71049,7 +71091,7 @@ function simularPromesaPedido(){
       if(cortLibre===null||libreCorte[m.id]<cortLibre){cortLibre=libreCorte[m.id];cortId=m.id;}
     });
     if(cortId===null){r.avisos.push('No hay cortadoras con bolsas/h definidas');continue;}
-    const velC=C.maq_corte.find(m=>m.id===cortId).bolsas_por_hora;
+    const velC=_bphCorte({producto_id:prod&&prod.id},cortId)||C.maq_corte.find(m=>m.id===cortId).bolsas_por_hora;   // 18h: ritmo real del producto
     const _dot=typeof _corteFactorDotacion==='function'?_corteFactorDotacion(7):{f:1};   // 07w: cortadores disponibles vs cortadoras activas
     const hsOC=r2(unidades/velC/(_dot.f||1));
     // 13c: es una NOTA, no un problema. En r.avisos invalidaba la fecha calculada (el pedido quedaba sin fecha sugerida).
@@ -71605,8 +71647,8 @@ function _cargaSemanalPlanta(nSemanas){
       if(z>a){const act=typeof _prmCortActivas==='function'?_prmCortActivas():null;const Mx=Math.max(1,act&&act.size?act.size:cortadoras.length);
         const D=_corteDotacion(a,z,null);let hm=0,hi=0,hp=0;for(let k=0;k<D.N;k++){hm+=Math.min(D.n[k],Mx);hi+=D.imp[k];if(D.n[k]>0)hp++;}
         if(hp>0){const fG=_dotFG==null?(_dotFG=(_corteFactorDotacion(7,Mx).f||1)):_dotFG;
-          const capD=hm/60*FAC.cor,cargaD=cC*fG;   // 22l: horas con cortador × rendimiento demostrado   // la carga del programa viene estirada por la dotación: se vuelve a horas de trabajo
-          const maqsAct=cortadoras.filter(m=>!act||!act.size||act.has(m.id));const bph=maqsAct.length?maqsAct.reduce((t,m)=>t+(parseFloat(m.bolsas_por_hora)||0),0)/maqsAct.length:0;
+          const capD=hm/60*(_bphTabla()?1:FAC.cor),cargaD=cC*fG;   /* 18h: con ritmo real la carga ya viene en horas reales: no se descuenta dos veces */   // 22l: horas con cortador × rendimiento demostrado   // la carga del programa viene estirada por la dotación: se vuelve a horas de trabajo
+          const maqsAct=cortadoras.filter(m=>!act||!act.size||act.has(m.id));const bph=maqsAct.length?maqsAct.reduce((t,m)=>t+(_bphCorte(null,m.id)||0),0)/maqsAct.length:0;
           dot={cap:r1(capD),carga:r1(cargaD),libre:Math.round(Math.max(0,capD-cargaD)*bph),hImp:r1(hi/60),maqs:Mx,capCal:r1(capC)};}}
     }}catch(e){dot=null;}
     return{sem,
@@ -72865,7 +72907,7 @@ function _prgCapCorte(v){
     const fin=new Date(Math.min(sc.fin.getTime(),v.hasta.getTime()));
     if(fin<=ini)return;
     let hIn=0; try{ hIn=hsLaboralesEntre(ini,fin,'corte'); }catch(e){}
-    const bphOC=(oc.orden_corte_maquinas||[]).reduce((a,om)=>a+((om.maquinas_corte&&om.maquinas_corte.bolsas_por_hora)||((C.maq_corte||[]).find(m=>m.id===om.maquina_id)||{}).bolsas_por_hora||0),0);
+    const bphOC=_bphOC(oc);   // 18h
     comprometido+=hIn*(bphOC>0?bphOC:bph);   // 25o: antes hIn×bph de TODA la planta: una orden contaba como si usara las 3 máquinas
   });
   return {bph:r2(bph), hs:r2(hs), total:r2(hs*bph), comprometido:r2(comprometido),
