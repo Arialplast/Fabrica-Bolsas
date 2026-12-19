@@ -2531,7 +2531,7 @@ td.dk-red{color:var(--red);font-weight:500;}
 @media (max-width:1100px){.vel-g2,.vel-g3{grid-template-columns:minmax(0,1fr);}}
 .vel-mini{border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
 .vel-svg{width:100%;height:auto;display:block;}
-.cg-chain{display:grid;grid-template-columns:1fr auto 1fr auto 1.25fr auto 1fr;gap:8px;align-items:stretch}
+.cg-chain{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1.25fr auto 1fr;gap:8px;align-items:stretch}
 .cg-box{border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:12px 14px;background:#fff}
 .cg-n{width:20px;height:20px;border-radius:50%;background:#0f172a;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-bottom:6px}
 .cg-t{font-size:12px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:.04em}
@@ -2779,7 +2779,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18g</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-18h</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8496,7 +8496,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-18g'; // antes 2026-12-18f   // 18f: corte congruente — una sola cuenta de disponibilidad (cortando ÷ tiempo con cortador en el rol) en Por turno y Control de corte (antes: contra el turno entero o el período, con o sin gente); «sin cortador» en vez de 0 %; colores sólo para lo anormal (ISA-101)
+const APP_BUILD='2026-12-18h'; // antes 2026-12-18g // antes 2026-12-18f   // 18f: corte congruente — una sola cuenta de disponibilidad (cortando ÷ tiempo con cortador en el rol) en Por turno y Control de corte (antes: contra el turno entero o el período, con o sin gente); «sin cortador» en vez de 0 %; colores sólo para lo anormal (ISA-101)
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
 // antes const APP_BUILD='2026-12-18c';   // 18c: 🛡 Controles automáticos — revisión diaria de lo que mueve plata (costos, precios, energía, stock, ventas) con aviso; compuerta de tolerancia en el $/kWh y kWh/kg (un salto no entra al costo sin aprobación) y el mismo valor aprobado en todas las PC
@@ -67217,7 +67217,11 @@ function _oeeCorte(){
   const N=Math.max(1,Math.ceil((Math.min(ahora,t0+OEE.dias*86400000)-t0)/60000));
   const IC=_impCiclos(D.imp,ahora);const DOT=_corteDotacion(t0,t0+N*60000,_impIntervalos(IC.L));const n=DOT.n;let impMin=0;for(let i=0;i<N;i++)impMin+=DOT.imp[i];   // 07w: el que imprime no corta
   const dia=i=>Math.floor(i/1440);const nd=Math.ceil(N/1440);
-  const porDia=Array.from({length:nd},(_,k)=>({fs:localDate(new Date(t0+k*86400000+12*3600000)),cal:0,disp:0,cut:0,g:0,gRef:0}));
+  const porDia=Array.from({length:nd},(_,k)=>({fs:localDate(new Date(t0+k*86400000+12*3600000)),cal:0,disp:0,fal:0,cut:0,g:0,gRef:0}));
+  // 18g2: faltas del rol. La capacidad que planificaste y no estuvo SÍ se pierde: no baja el OEE del que vino,
+  // pero entra en la carga del plan y en el TEEP como «asistencia» (TEEP = carga × asistencia × OEE).
+  const nF=new Uint8Array(N);_oeeFaltasEn(t0,t0+N*60000).forEach(x=>{const a=Math.max(0,Math.ceil((x.a-t0)/60000)),z=Math.min(N,Math.ceil((x.z-t0)/60000));for(let i=a;i<z;i++)nF[i]++;});
+  let fal=0;for(let i=0;i<N;i++){if(!nF[i])continue;const Mx=OEEC_MAQS.length;const v=Math.min(n[i]+nF[i],Mx)-Math.min(n[i],Mx);fal+=v;porDia[Math.floor(i/1440)].fal+=v;}
   let disp=0;for(let i=0;i<N;i++){const v=Math.min(n[i],OEEC_MAQS.length);disp+=v;porDia[dia(i)].disp+=v;porDia[dia(i)].cal+=OEEC_MAQS.length;}
   const M={};const PAR=[];let micro=0;const MIC=[],RUNS={};   // 17i: para el análisis de un día
   const CM={};   // 18g: minutos cortando por máquina y minuto (para repartir el cortador entre máquinas)
@@ -67249,10 +67253,10 @@ function _oeeCorte(){
   let pres=0;for(let i=0;i<N;i++)if(n[i]>0)pres++;
   typeof _parSincMin==='function'&&_parSincMin(D.mot,'corte',PAR);
   // 17e: TEEP — el mismo OEE medido contra las 24 h de las dos cortadoras (calendario), no contra el turno
-  const cal=N*OEEC_MAQS.length,U=cal>0?disp/cal:null;
+  const cal=N*OEEC_MAQS.length,U=cal>0?(disp+fal)/cal:null,asis=(disp+fal)>0?disp/(disp+fal):null;
   const oee=(A!=null&&P!=null&&Q!=null)?A*Math.min(1,P)*Q:null;
-  const teep=(U!=null&&oee!=null)?U*oee:null;   // TEEP = carga del plan × OEE
-  return {REF:ref,gpmP,gpmAll,impMin,IC,t0,N,disp,pres,cut,cutFuera:OEEC_MAQS.reduce((s,m)=>s+M[m].cutFuera,0),g,gRef,A,P,Q,oee,M,PAR:PAR.sort((a,b)=>b.min-a.min),micro,kgOK,kgScrap,porDia,refM,cal,U,teep,
+  const teep=(U!=null&&oee!=null)?U*(asis==null?1:asis)*oee:null;   // TEEP = carga del plan × asistencia × OEE
+  return {REF:ref,gpmP,gpmAll,impMin,IC,t0,N,disp,pres,cut,cutFuera:OEEC_MAQS.reduce((s,m)=>s+M[m].cutFuera,0),g,gRef,A,P,Q,oee,M,PAR:PAR.sort((a,b)=>b.min-a.min),micro,kgOK,kgScrap,porDia,refM,cal,U,teep,fal,asis,
     RUNS,MIC,nGrid:n,impGrid:DOT.imp};
 }
 function _oeeMotivoCorte(p){return _parMotivoDe((OEE.c&&OEE.c.mot)||[],'corte',p);}
@@ -67329,8 +67333,8 @@ function _cgLectura(disp,U,oee){
 function _cgDias(R){
   const q=R.Q==null?1:R.Q;
   return (R.porDia||[]).map(d=>{const a=d.disp>30?Math.min(1,d.cut/d.disp):null;const p=d.gRef>0?d.g/d.gRef:(d.cut>0?R.P:null);
-    const oee=a!=null&&p!=null?a*Math.min(1,p)*q:null;const U=d.cal>0?d.disp/d.cal:null;
-    return {fs:d.fs,calH:d.cal/60,dispH:d.disp/60,cutH:d.cut/60,U,oee,teep:U!=null&&oee!=null?U*oee:(d.cal>0&&!(d.disp>30)?0:null),lec:_cgLectura(d.disp,U,oee)};});
+    const oee=a!=null&&p!=null?a*Math.min(1,p)*q:null;const fal=d.fal||0;const U=d.cal>0?(d.disp+fal)/d.cal:null;const asis=(d.disp+fal)>0?d.disp/(d.disp+fal):null;
+    return {fs:d.fs,calH:d.cal/60,dispH:d.disp/60,falH:fal/60,cutH:d.cut/60,U,asis,oee,teep:d.cal>0&&oee!=null?d.disp/d.cal*oee:(d.cal>0&&!(d.disp>30)?0:null),lec:fal>60&&!(d.disp>30)?{t:'Faltó el cortador',c:'cg-rojo',d:'Había cortador en el rol y no vino: esa capacidad se perdió.'}:_cgLectura(d.disp,U,oee)};});
 }
 // 17g: (1) META de OEE = lo que ya lograron en sus mejores días (80 % de los días con turno ≥ 8 h), entre 55 y 85 %:
 // el 85 % «de manual» es de plantas automáticas; prometer +80 % de bolsas con cambios de bobina a mano engaña.
@@ -67371,25 +67375,27 @@ function _corteGestion(R,opt){
   const fl='<div class="cg-fl">→</div>';
   let h='<div class="cg-chain">'
     +box(1,'Capacidad',h1(24*nM),'por día · 24 h × '+nM+' cortadoras',null,'')+fl
-    +box(2,'Carga del plan',pc(R.U),h1(R.disp/60/nd)+' por día con cortador','<b>Lo decidís vos:</b> cuántos turnos y personas','')+fl
-    +box(3,'OEE · cómo se trabaja en el turno',pc(R.oee),'disponibilidad '+pc(R.A)+' · ritmo '+pc(R.P)+' · calidad '+pc(R.Q),'<b>Se le exige al encargado</b>',R.oee==null?'':R.oee>=.6?'cg-okb':R.oee>=.4?'cg-wb':'cg-bad')+fl
-    +box(4,'TEEP · resultado',pc(R.teep),'de toda la capacidad, salió producto bueno','= carga × OEE','cg-res')
+    +box(2,'Carga del plan',pc(R.U),h1((R.disp+(R.fal||0))/60/nd)+' por día con cortador en el rol','<b>Lo decidís vos:</b> cuántos turnos y personas','')+fl
+    +box(3,'Asistencia',pc(R.asis),(R.fal>0?h1(R.fal/60)+' de máquina sin cortador porque faltó':'no faltó nadie del rol'),'<b>Se le exige a la gente:</b> venir y fichar',R.asis==null?'':R.asis>=.97?'cg-okb':R.asis>=.9?'cg-wb':'cg-bad')+fl
+    +box(4,'OEE · cómo se trabaja en el turno',pc(R.oee),'disponibilidad '+pc(R.A)+' · ritmo '+pc(R.P)+' · calidad '+pc(R.Q),'<b>Se le exige al encargado</b>',R.oee==null?'':R.oee>=.6?'cg-okb':R.oee>=.4?'cg-wb':'cg-bad')+fl
+    +box(5,'TEEP · resultado',pc(R.teep),'de toda la capacidad, salió producto bueno','= carga × asistencia × OEE','cg-res')
     +'</div>';
   // qué conviene hacer: palancas con su efecto en producción (la producción es proporcional al TEEP)
   const lev=[];const MT=_cgMeta(DD),X=_cgPlanCtx();
   if(R.oee!=null&&R.oee<MT.m-0.01)lev.push(_cgPalanca('Llevar el OEE de '+pc(R.oee)+' a <b>'+pc(MT.m)+'</b> ('+MT.txt+'), con la misma gente y los mismos turnos',MT.m/R.oee-1,X));
+  if(R.asis!=null&&R.asis<.995&&R.oee!=null)lev.push(_cgPalanca('Que no falte nadie del rol (asistencia de '+pc(R.asis)+' a 100 %)',1/R.asis-1,X));
   if(R.U!=null&&R.U<.98&&R.oee!=null)lev.push(_cgPalanca('Tener cortador las 24 h en las '+nM+' máquinas (carga 100 %) con el OEE de hoy, sin comprar máquinas',1/R.U-1,X));
   const notaX=X?'':'<div class="dk-mut" style="font-size:12px;margin-top:4px">Para ver hasta dónde sirve cada mejora (cuándo frena extrusión o se acaban los pedidos) y cuánta plata es, abrí una vez el <a href="#" onclick="go(\'plan-medio\');return false">Plan de 8 semanas</a>.</div>';
   h+='<div class="cg-diag '+L.c+'"><div class="cg-dt"><span class="cg-tag '+L.c+'">'+L.t+'</span> '+L.d+'</div>'+(lev.length?'<div class="cg-lev"><b>Qué rinde más:</b><ul>'+lev.map(x=>'<li>'+x+'</li>').join('')+'</ul>'+notaX+'</div>':'')+'</div>';
   // día por día
   const sel=opt.dia&&OEE.diaSel;
-  const fila=(lbl,d,tot)=>'<tr'+(tot?' class="cg-tot"':opt.dia?' class="cg-clk'+(sel===d.fs?' cg-sel':'')+'" onclick="oeeDiaSel(\''+d.fs+'\')" title="Ver el día: línea de tiempo, turnos y paradas"':'')+'><td class="l">'+(opt.dia&&!tot?(sel===d.fs?'▾ ':'▸ '):'')+lbl+'</td><td>'+h1(d.calH)+'</td><td>'+h1(d.dispH)+'</td><td><b>'+pc(d.U)+'</b></td><td>'+h1(d.cutH)+'</td><td><b class="'+(d.oee==null?'':d.oee>=.6?'cg-okt':d.oee>=.4?'cg-wt':'cg-badt')+'">'+pc(d.oee)+'</b></td><td><b>'+pc(d.teep)+'</b></td><td class="l">'+(d.lec?'<span class="cg-tag '+d.lec.c+'" title="'+escapeHtml(d.lec.d)+'">'+d.lec.t+'</span>':'')+'</td></tr>';
-  const tot={calH:R.cal/60,dispH:R.disp/60,cutH:R.cut/60,U:R.U,oee:R.oee,teep:R.teep,lec:L};
+  const fila=(lbl,d,tot)=>'<tr'+(tot?' class="cg-tot"':opt.dia?' class="cg-clk'+(sel===d.fs?' cg-sel':'')+'" onclick="oeeDiaSel(\''+d.fs+'\')" title="Ver el día: línea de tiempo, turnos y paradas"':'')+'><td class="l">'+(opt.dia&&!tot?(sel===d.fs?'▾ ':'▸ '):'')+lbl+'</td><td>'+h1(d.calH)+'</td><td>'+h1(d.dispH)+(d.falH>0.05?'<div style="font-size:11px;color:#b45309">faltó '+h1(d.falH)+'</div>':'')+'</td><td><b>'+pc(d.U)+'</b></td><td>'+h1(d.cutH)+'</td><td><b class="'+(d.oee==null?'':d.oee>=.6?'cg-okt':d.oee>=.4?'cg-wt':'cg-badt')+'">'+pc(d.oee)+'</b></td><td><b>'+pc(d.teep)+'</b></td><td class="l">'+(d.lec?'<span class="cg-tag '+d.lec.c+'" title="'+escapeHtml(d.lec.d)+'">'+d.lec.t+'</span>':'')+'</td></tr>';
+  const tot={calH:R.cal/60,dispH:R.disp/60,falH:(R.fal||0)/60,cutH:R.cut/60,U:R.U,oee:R.oee,teep:R.teep,lec:L};
   h+='<div style="overflow-x:auto;margin-top:14px"><table class="cg-tbl"><thead><tr><th class="l">Día</th><th title="24 h × '+nM+' cortadoras (hoy: las horas que van)">Capacidad</th><th title="horas-máquina con cortador planificado (rol y turnos; 1 máquina por persona)">Con cortador</th><th title="con cortador ÷ capacidad">Carga del plan</th><th>Cortando</th><th title="cómo se aprovechó el turno: disponibilidad × ritmo × calidad">OEE</th><th title="carga × OEE: producto bueno sobre toda la capacidad">TEEP</th><th class="l">Lectura</th></tr></thead><tbody>'
     +DD.slice().reverse().map(d=>fila(_dkFecha(d.fs)+(d.fs===localDate()?' <span class="dk-mut">(hoy)</span>':''),d,false)).join('')
     +fila('Total '+DD.length+' días',tot,true)+'</tbody></table></div>'
     +(opt.dia?(sel&&DD.some(d=>d.fs===sel)?_cgDiaDetalle(R,sel):'<div class="dk-mut" style="font-size:12px;margin-top:6px">▸ Tocá un día para ver su línea de tiempo por máquina, cada turno y sus paradas.</div>'):'')
-    +'<div class="vel-note">Cómo leerlo: <b>Carga</b> = cuánto de las 24 h hay cortador (decisión de turnos). <b>OEE</b> = cómo se trabajó mientras hubo cortador. <b>TEEP</b> = carga × OEE: cuánto de todo lo que pueden dar las máquinas salió como producto bueno; la producción sube o baja con él. Calidad: scrap pesado al cerrar las órdenes del período, igual para todos los días.'+(opt.link?' <a href="#" onclick="go(\'oee\');return false">Ver dónde se pierde el turno en 📊 OEE →</a>':'')+'</div>';
+    +'<div class="vel-note">Cómo leerlo: <b>Carga</b> = cuánto de las 24 h hay cortador (decisión de turnos). <b>OEE</b> = cómo se trabajó mientras hubo cortador. <b>Asistencia</b> = de las horas del rol, cuántas estuvo el cortador (las faltas son capacidad perdida). <b>TEEP</b> = carga × asistencia × OEE: cuánto de todo lo que pueden dar las máquinas salió como producto bueno; la producción sube o baja con él. Calidad: scrap pesado al cerrar las órdenes del período, igual para todos los días.'+(opt.link?' <a href="#" onclick="go(\'oee\');return false">Ver dónde se pierde el turno en 📊 OEE →</a>':'')+'</div>';
   return h;
 }
 // ===== 17i: ANÁLISIS DE UN DÍA (como los sistemas de planta: línea de tiempo por máquina, turnos, paradas) =====
@@ -67420,14 +67426,15 @@ function _oeeSeisPerdidasHTML(R,por){
       ['Disponibilidad','Pausas de la gente','descanso, comida, baño',G.pau,'Se toca poco; que no se superpongan los dos cortadores.'],
       ['Rendimiento','Velocidad baja','golpes por debajo del mejor ritmo del producto',vel,'Revisar ajuste de velocidad y pistas por producto (tabla «Ritmo por producto»).'],
       ['Calidad','Scrap','kilos tirados al cerrar las órdenes, pasados a horas',cal,'Pesar el scrap por orden y ver qué medida lo genera.']];
+    if(R.fal>0)L.unshift(['Asistencia','Faltas del rol','había cortador en el rol y no vino ni fichó',R.fal,'Hablar con quien faltó; si es seguido, prever reemplazo en el rol.']);
     const tot=L.reduce((a,x)=>a+x[3],0)||1;const mx=Math.max(...L.map(x=>x[3]))||1;
     const hm=x=>x>=60?(Math.round(x/6)/10).toLocaleString('es-AR')+' h':Math.round(x)+' min';
     const top=L.slice().sort((a,b)=>b[3]-a[3])[0];
-    return '<div class="card vel-c"><div class="vel-ct">Las seis grandes pérdidas <span class="dk-mut" style="font-weight:400;font-size:12.5px">— horas-máquina perdidas en el período, agrupadas como en TPM</span></div>'
+    return '<div class="card vel-c"><div class="vel-ct">Las grandes pérdidas <span class="dk-mut" style="font-weight:400;font-size:12.5px">— horas-máquina perdidas en el período: las faltas y las seis de TPM</span></div>'
       +'<div style="font-size:13.5px;margin:2px 0 10px"><b>La pérdida más grande: '+escapeHtml(top[1])+'</b> ('+hm(top[3])+', '+Math.round(top[3]/tot*100)+' % de lo perdido). '+escapeHtml(top[4])+'</div>'
       +'<table class="cen-m"><thead><tr><th class="l" title="Qué factor del OEE baja">Factor</th><th class="l">Pérdida</th><th class="l" style="min-width:220px"></th><th title="Horas-máquina en el período">Horas</th><th title="Parte de todo lo perdido">%</th></tr></thead><tbody>'
       +L.map(x=>'<tr><td class="l dk-mut">'+x[0]+'</td><td class="l"><b>'+x[1]+'</b><div class="dk-mut" style="font-size:11.5px">'+x[2]+'</div></td><td class="l"><div class="oee-wb"><div style="width:'+(x[3]/mx*100).toFixed(1)+'%;background:'+(x===top?'#eb6834':'#94a3b8')+'"></div></div></td><td><b>'+hm(x[3])+'</b></td><td>'+Math.round(x[3]/tot*100)+' %</td></tr>').join('')
-      +'</tbody></table><div class="dk-mut" style="font-size:12px;margin-top:8px;line-height:1.5">Cómo se lee: es todo el tiempo que se perdió mientras había cortador, partido en seis causas. Las cuatro primeras son horas paradas (bajan la disponibilidad); «velocidad baja» son las horas que se habrían ahorrado cortando al mejor ritmo de cada producto; «scrap» son las horas que se usaron para hacer bolsas que se tiraron. Solo la más grande va en naranja: es por dónde empezar.</div></div>';
+      +'</tbody></table><div class="dk-mut" style="font-size:12px;margin-top:8px;line-height:1.5">Cómo se lee: es todo el tiempo que se perdió de lo que tenías planificado en el rol. «Faltas» es capacidad que no estuvo porque no vino el cortador. Las cuatro de disponibilidad son horas con el cortador presente y la máquina parada (bajan la disponibilidad); «velocidad baja» son las horas que se habrían ahorrado cortando al mejor ritmo de cada producto; «scrap» son las horas que se usaron para hacer bolsas que se tiraron. Solo la más grande va en naranja: es por dónde empezar.</div></div>';
   }catch(e){return '';}
 }
 // 18g: de dónde sale «Máquina sin usar» (bloques de 30 min o más, por día y máquina) y quién faltó del rol.
@@ -67449,7 +67456,7 @@ function _oeeSinUsarHTML(R){
       +B.slice(0,12).map(b=>'<tr><td class="l">'+dia(b.a)+'</td><td class="l">'+escapeHtml(_cvvMaqNom(b.m))+'</td><td class="l">'+hh(b.a)+' – '+hh(b.z)+'</td><td><b>'+hm(b.min)+'</b></td></tr>').join('')+'</tbody></table>'
       :'<div class="dk-mut" style="font-size:12.5px;margin-top:6px">No hubo tramos largos: lo que queda son ratos cortos entre corridas.</div>';
     h+='<div class="dk-mut" style="font-size:12px;margin-top:6px;line-height:1.5">Cómo se lee: había un cortador en el rol, la máquina no cortó y nadie cargó un motivo. Andá a ese día y esa hora: si fue empaque, espera de bobinas o falta de material, pedí que lo anoten en la tablet así sale con su nombre.</div>';
-    if(FA.length)h+='<div style="font-size:12.5px;margin-top:8px;padding:8px 10px;background:#f8fafc;border-radius:8px;line-height:1.5"><b>Faltaron del rol</b> (no ficharon; esas horas no cuentan como «con cortador» ni bajan la disponibilidad): '
+    if(FA.length)h+='<div style="font-size:12.5px;margin-top:8px;padding:8px 10px;background:#f8fafc;border-radius:8px;line-height:1.5"><b>Faltaron del rol</b> (no ficharon). Esa capacidad se perdió: está en «Asistencia» arriba y en la tabla de pérdidas. No baja la disponibilidad del que sí vino: '
       +FA.map(x=>nom(x.id)+' '+dia(x.a)+' '+hh(x.a)+'–'+hh(x.z)).join(' · ')+'.</div>';
     return h+'</details>';
   }catch(e){return '';}
@@ -67556,11 +67563,11 @@ function _oeeRenderCorte(body,tabs){
     {l:'Rendimiento',v:pc(R.P),s:'golpes dados contra el mejor ritmo de cada máquina y producto'},
     {l:'Calidad',v:pc(R.Q),s:f1(R.kgScrap,0)+' kg de scrap sobre '+f1(R.kgOK+R.kgScrap,0)+' kg cortados'},
     {l:'Horas-máquina sin cortar',v:f1(sinCortar/60,0)+' h',cls:'dk-warn',s:'con cortador presente · ≈ '+f1(sinCortar/60*gph,0)+' golpes'}]);
-  const esc=[['Horas-máquina del calendario (24 h × '+OEEC_MAQS.length+' cortadoras)',R.cal/60,'#cbd5e1'],['Horas-máquina con cortador (1 por persona, hasta 2)',R.disp/60,'#94a3b8'],['Horas-máquina cortando',R.cut/60,'#2a78d6'],['Horas equivalentes al mejor ritmo',R.cut/60*Math.min(1,R.P||0),'#6250d6'],['Horas de producto bueno',R.cut/60*Math.min(1,R.P||0)*(R.Q==null?1:R.Q),'#008300']];
+  const esc=[['Horas-máquina del calendario (24 h × '+OEEC_MAQS.length+' cortadoras)',R.cal/60,'#cbd5e1'],['Horas-máquina con cortador en el rol (1 por persona, hasta 2)',(R.disp+(R.fal||0))/60,'#a8b4c4'],['Horas-máquina con el cortador presente (sin las faltas)',R.disp/60,'#94a3b8'],['Horas-máquina cortando',R.cut/60,'#2a78d6'],['Horas equivalentes al mejor ritmo',R.cut/60*Math.min(1,R.P||0),'#6250d6'],['Horas de producto bueno',R.cut/60*Math.min(1,R.P||0)*(R.Q==null?1:R.Q),'#008300']];
   const mx=Math.max(R.cal/60,R.disp/60,1);
   h+='<div class="vel-g2"><div class="card vel-c"><div class="vel-ct">Cascada de capacidad de corte</div>'
     +esc.map((e,i)=>'<div class="oee-wr"><div class="oee-wl">'+e[0]+'</div><div class="oee-wb"><div style="width:'+Math.max(1,e[1]/mx*100).toFixed(1)+'%;background:'+e[2]+'"></div></div><div class="oee-wv"><b>'+f1(e[1],0)+' h</b>'+(i>0?'<span>− '+f1(Math.max(0,esc[i-1][1]-e[1]),0)+' h</span>':'<span>&nbsp;</span>')+'</div></div>').join('')
-    +'<div class="oee-cas-k"><span>Carga del plan <b>'+pc(R.U)+'</b></span><span>Disponibilidad <b>'+pc(R.A)+'</b></span><span>Rendimiento <b>'+pc(R.P)+'</b></span><span>Calidad <b>'+pc(R.Q)+'</b></span></div><div class="dk-mut" style="font-size:12px;margin-top:8px;line-height:1.5">El primer escalón son las horas sin turno planificado: es lo que separa el TEEP del OEE. En corte cada cortador presente debería tener una máquina en marcha. El escalón grande —horas con cortador que la máquina no corta— es empaque, espera de bobinas, cambios de pedido y paradas.'+(R.cutFuera>60?' Se cortaron además '+f1(R.cutFuera/60,0)+' h fuera del horario del rol (no cuentan).':'')+(R.impMin>30?' <b>🖨 '+f1(R.impMin/60,1)+' h de cortadores en la impresora</b>: no cuentan como tiempo disponible de corte (<a href="#" onclick="oeeTab(\'imp\');return false">ver impresión</a>).':'')+'</div></div>';
+    +'<div class="oee-cas-k"><span>Carga del plan <b>'+pc(R.U)+'</b></span><span>Asistencia <b>'+pc(R.asis)+'</b></span><span>Disponibilidad <b>'+pc(R.A)+'</b></span><span>Rendimiento <b>'+pc(R.P)+'</b></span><span>Calidad <b>'+pc(R.Q)+'</b></span></div><div class="dk-mut" style="font-size:12px;margin-top:8px;line-height:1.5">El primer escalón son las horas sin turno planificado; el segundo, las faltas (había cortador en el rol y no vino). Los dos separan el TEEP del OEE: son capacidad perdida, pero no culpa del que estaba trabajando. En corte cada cortador presente debería tener una máquina en marcha. El escalón grande —horas con cortador que la máquina no corta— es empaque, espera de bobinas, cambios de pedido y paradas.'+(R.cutFuera>60?' Se cortaron además '+f1(R.cutFuera/60,0)+' h fuera del horario del rol (no cuentan).':'')+(R.impMin>30?' <b>🖨 '+f1(R.impMin/60,1)+' h de cortadores en la impresora</b>: no cuentan como tiempo disponible de corte (<a href="#" onclick="oeeTab(\'imp\');return false">ver impresión</a>).':'')+'</div></div>';
   const DD=R.porDia.map(d=>{const a=d.disp>30?Math.min(1,d.cut/d.disp):null,p=d.gRef>0?d.g/d.gRef:null,q=R.Q==null?1:R.Q;
     const oee=a!=null&&p!=null?a*Math.min(1,p)*q:null;const teep=d.cal>0&&p!=null?d.cut/d.cal*Math.min(1,p)*q:null;return {fs:d.fs,oee,teep,u:d.cal>0?d.disp/d.cal:null};});
   h+='<div class="card vel-c"><div class="vel-ct">OEE y TEEP de corte por día</div>'+_oeeSvgDias(DD)+'</div></div>';

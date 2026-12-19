@@ -4,7 +4,7 @@ let ok=0,bad=0;const t=(n,c)=>{if(c){ok++;console.log('ok  '+n);}else{bad++;cons
 // cálculo: el bloque de _oeeCorte trae cal/U/teep
 const cuerpo=src.slice(src.indexOf('function _oeeCorte(){'),src.indexOf('function _oeeMotivoCorte'));
 t('calendario por día',/porDia\[dia\(i\)\]\.cal\+=OEEC_MAQS\.length/.test(cuerpo));
-t('TEEP = carga × OEE',cuerpo.includes('const teep=(U!=null&&oee!=null)?U*oee:null'));
+t('TEEP = carga × OEE',/const teep=\(U!=null&&oee!=null\)\?U\*(\(asis==null\?1:asis\)\*)?oee:null/.test(cuerpo));
 // render con un resultado armado a mano
 Object.assign(global,{escapeHtml:x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;'),localDate:()=>'2026-12-16',
   _dkFecha:d=>String(d).slice(8,10)+'/'+String(d).slice(5,7),_cvvMaqNom:m=>'CORTE-0'+m,OEEC_MAQS:[1,2],OEEC_REF_DIAS:14,
