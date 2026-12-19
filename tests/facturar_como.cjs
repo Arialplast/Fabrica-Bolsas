@@ -41,4 +41,9 @@ const h2=_eprFacturarComoHTML(P433);A(!/epr-factcomo/.test(h2)&&/00433B/.test(h2
 A(/return \{prod:_prodDoc\(prod\),paq,bultos/.test(src),'el remito impreso usa el comercial (bultos con la ficha física)');
 A(/if\(_fcSel\)\{/.test(src)&&/upd\.facturar_como_id=fc;/.test(src),'guardar producto escribe facturar_como_id');
 A(/const gruposRV=_facConsolidarRemitos/.test(src),'el RV usa la misma consolidación');
+// 19e: etiqueta de bulto
+A(/const d=_etqBultoDatos\(_prodDoc\(prod\),emp,oc,paqPorBolson\);/.test(src),'la etiqueta de bulto usa el producto comercial');
+try{global._ETQ_COLORES=['NEGRA','ROJA','VERDE'];global._ETQ_MARCAS=['BIO'];def('_etqBultoDatos');
+  const d=_etqBultoDatos(_prodDoc(P433B),{unidades:1},{cliente:'BIO'},1000);
+  A(d.medida==='45×60'&&d.codigo==='00433'&&d.granel&&d.cantNum===1000,'etiqueta: 45×60, código 00433, granel x1000 (no 45×48)');}catch(e){A(false,'etiqueta: '+e.message);}
 console.log('✓ facturar_como: '+n+' asserts');
