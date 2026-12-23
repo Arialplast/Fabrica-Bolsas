@@ -2800,7 +2800,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-19e</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-23a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8517,7 +8517,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-19e';   // 19e: 🏷 etiqueta de bulto con el producto comercial («facturar como»): BIO ve 45x60 / 60x80 / 80x100, no el largo corto.
+const APP_BUILD='2026-12-23a';   // 23a: ⏱ Uso del tiempo del corte (OEE de corte, G1) en la ficha Producción y costos   // 19e: 🏷 etiqueta de bulto con el producto comercial («facturar como»): BIO ve 45x60 / 60x80 / 80x100, no el largo corto.
 // 19d anterior: // antes 2026-12-19c
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
@@ -70439,6 +70439,59 @@ function _pfEntregas(hoy){
   h+='<div class="dk-mut" style="font-size:11.5px;line-height:1.5;margin-top:6px">Cómo se calcula: entregado = remitos (sin bobinas sueltas), por fecha del remito; cortado = órdenes de corte completadas; extruido = bobinas producidas; pendiente = pedido − remitido, renglón por renglón (el campo «entregado» del pedido no se usa porque no se actualiza); a tiempo = misma regla que 🎯 Cumplimiento (contra la promesa original).</div>';
   return h;
 }
+// ===== ⏱ USO DEL TIEMPO DEL CORTE — OEE de corte, objetivo de área G1 (11d) =====
+// German 23/12: «el indicador que más me preocupa: minutos cortando ÷ minutos fichados». Mismas reglas que ✂ Corte en vivo
+// y que el informe semanal de operarios (_cvvTurnos → _cvvAsignar → _cvvOperarios). Metas del plan 2027 (base dic-2026: 65 %).
+const PF_USO_META=[['2026-12-01',0.70],['2027-03-01',0.75],['2027-06-01',0.80]],PF_USO_ARR=5,PF_USO_CIE=10,PF_USO_SEM=8;
+function _pfUsoMeta(fs){let v=PF_USO_META[0][1];PF_USO_META.forEach(([d,x])=>{if(String(fs)>=d)v=x;});return v;}   // pura
+// Pura: por cortador y semana → fichado, cortando, al entrar, al salir (minutos) y turnos
+function _pfUsoSemanas(tandas,cargas,turnos,lunes,emps){
+  const out={};emps.forEach(e=>{out[e]=lunes.map(l=>{const a=new Date(l+'T00:00:00-03:00').getTime(),z=a+7*86400000;
+    const ints=(turnos[e]||[]).filter(([x])=>x>=a&&x<z);
+    if(!ints.length)return {l,n:0,fich:0,cort:0,arr:0,cie:0};
+    const O=_cvvOperarios(tandas,cargas,{[e]:ints},a-1,z+86400000).find(o=>String(o.emp)===String(e));
+    const fich=ints.reduce((s,[x,y])=>s+(y-x),0)/60000;
+    return {l,n:ints.length,fich,cort:O?O.cort/60000:0,arr:O?O.arr/60000:0,cie:O?O.cie/60000:0};});});
+  return out;
+}
+// 11d: la foto semanal la guarda el informe semanal de operarios (lunes) en configuracion «uso_corte_semanas»
+// (fichado, cortando, al entrar y al salir en minutos, por cortador y semana). Calcularlo acá serían ~12.000 tandas por semana.
+async function _pfUsoCargar(hoy){
+  const r=await sb.from('configuracion').select('valor').eq('clave','uso_corte_semanas').maybeSingle();
+  if(r.error)throw r.error;
+  let J=null;try{J=r.data&&r.data.valor?JSON.parse(r.data.valor):null;}catch(e){J=null;}
+  if(!J||!J.sem)throw new Error('todavía no hay semanas guardadas (las guarda el informe semanal de operarios los lunes)');
+  const lunes=Object.keys(J.sem).sort().slice(-PF_USO_SEM);const emps=[...new Set(lunes.flatMap(l=>Object.keys(J.sem[l])))];
+  const S={};emps.forEach(e=>{S[e]=lunes.map(l=>{const x=J.sem[l][e];return x?{l,n:x.n,fich:x.fich,cort:x.cort,arr:x.arr,cie:x.cie}:{l,n:0,fich:0,cort:0,arr:0,cie:0};});});
+  PE._pfUso={k:hoy,lunes,emps,S,act:J.act};
+}
+function _pfUsoHtml(hoy){
+  const U=PE._pfUso;
+  if(!U||U.k!==hoy){if(!PE._pfUsoCargando){PE._pfUsoCargando=true;_pfUsoCargar(hoy).catch(e=>{console.warn('uso corte',e);PE._pfUso={k:hoy,err:String(e&&e.message||e)};}).finally(()=>{PE._pfUsoCargando=false;if(document.getElementById('page-plan-empresa')?.classList.contains('active')&&PE.tab==='fichas')renderPlanEmpresa();});}
+    return '<div class="card vel-c"><div class="vel-ct">⏱ Uso del tiempo del corte</div><div class="dk-mut" style="font-size:12.5px"><span class="spinner" style="display:inline-block;width:14px;height:14px;vertical-align:middle"></span> Leyendo las semanas guardadas…</div></div>';}
+  if(U.err)return '<div class="card vel-c"><div class="vel-ct">⏱ Uso del tiempo del corte</div><div class="dk-mut">No se pudo leer: '+escapeHtml(U.err)+'</div></div>';
+  const pc=v=>v==null||!isFinite(v)?'—':Math.round(v*100)+' %';const fd=x=>String(x).split('-').reverse().slice(0,2).join('/');
+  const nom=e=>{const s=_cvvEmpNom(e);return typeof _oeeNomCorto==='function'?_oeeNomCorto(s):s;};
+  const W=U.lunes,cur=-1,prev=W.length-1;   // sólo semanas cerradas (la en curso: ✂ Corte en vivo)
+  const col=(u,m)=>u==null?'#94a3b8':u>=m?'#15803d':u>=m-0.05?'#b45309':'#b91c1c';
+  const sec=W.map((l,i)=>{let f=0,c=0;U.emps.forEach(e=>{const s=U.S[e][i];if(s.fich>0&&s.cort/s.fich<0.05)return;f+=s.fich;c+=s.cort;});return {f,c,u:f>0?c/f:null};});
+  const filas=U.emps.map(e=>{const S=U.S[e];const p=S[prev];
+    return '<tr><td class="l"><b>'+escapeHtml(nom(e))+'</b></td>'+S.map((s,i)=>{const u=s.fich>0&&s.cort/s.fich>=0.05?s.cort/s.fich:null;const m=_pfUsoMeta(s.l);return '<td title="'+(s.n?(s.fich>0&&s.cort/s.fich<0.05?'sin datos del registrador de golpes':s.n+' turnos · '+Math.round(s.cort/60)+' de '+Math.round(s.fich/60)+' h'):'sin turnos')+'" style="font-weight:600;color:'+col(u,m)+(i===cur?';opacity:.6':'')+'">'+pc(u)+'</td>';}).join('')
+      +'<td>'+(p.n?Math.round(p.fich/60)+' h':'—')+'</td><td style="color:'+(p.n&&p.arr/p.n>PF_USO_ARR?'#b91c1c':'#15803d')+'">'+(p.n?Math.round(p.arr/p.n)+' min':'—')+'</td><td style="color:'+(p.n&&p.cie/p.n>PF_USO_CIE?'#b91c1c':'#15803d')+'">'+(p.n?Math.round(p.cie/p.n)+' min':'—')+'</td></tr>';}).join('');
+  const sp=sec[prev],mP=_pfUsoMeta(W[prev]);const h10=sp.f*0.1/60;
+  const AL=[];U.emps.forEach(e=>{const S=U.S[e];const a=S[prev],b=S[prev-1];const uu=x=>x&&x.fich>0&&x.cort/x.fich>=0.05?x.cort/x.fich:null;const ua=uu(a),ub=uu(b);
+    if(ua!=null&&ub!=null&&ua<_pfUsoMeta(a.l)&&ub<_pfUsoMeta(b.l))AL.push(nom(e)+': 2 semanas abajo de la meta ('+pc(ub)+' y '+pc(ua)+') → hablar con datos (informe semanal).');
+    if(a.n&&a.cie/a.n>PF_USO_CIE*2)AL.push(nom(e)+': deja de cortar '+Math.round(a.cie/a.n)+' min antes de irse (meta ≤ '+PF_USO_CIE+').');});
+  return '<div class="card vel-c"><div class="vel-ct" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><span>⏱ Uso del tiempo del corte <span class="dk-mut" style="font-weight:400;font-size:12.5px">— minutos cortando ÷ minutos fichados · OEE de corte, objetivo de área G1</span></span><button class="btn btn-sm" onclick="go(\'corte-vivo\')">✂ Corte en vivo</button></div>'
+    +'<div style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 10px"><div><div class="dk-mut" style="font-size:11.5px">Sector, semana del '+fd(W[prev])+'</div><div style="font-size:26px;font-weight:700;color:'+col(sp.u,mP)+'">'+pc(sp.u)+'</div><div class="dk-mut" style="font-size:11.5px">meta '+pc(mP)+' · '+Math.round(sp.c/60)+' de '+Math.round(sp.f/60)+' h fichadas</div></div>'
+    +'<div style="font-size:12.5px;line-height:1.55;max-width:560px"><b>Por qué importa:</b> cada 10 puntos de uso son <b>'+h10.toLocaleString('es-AR',{maximumFractionDigits:0})+' h cortando por semana</b> ≈ <b>'+(h10*76/1000).toLocaleString('es-AR',{maximumFractionDigits:1})+' t</b> (a 76 kg/h) <b>sin una hora extra</b>. Metas: 70 % hasta febrero · 75 % desde marzo · 80 % desde junio (base dic-2026: 65 %). Al entrar ≤ '+PF_USO_ARR+' min y al salir ≤ '+PF_USO_CIE+' min por turno.</div></div>'
+    +'<div class="cen-wrap"><table class="cen-m"><thead><tr><th class="l">Cortador</th>'+W.map((l,i)=>'<th'+(i===cur?' style="opacity:.6" title="semana en curso, incompleta"':'')+'>'+fd(l)+'</th>').join('')+'<th>Fichado*</th><th>Al entrar*</th><th>Al salir*</th></tr></thead><tbody>'+filas
+    +'<tr><td class="l"><b>Sector</b></td>'+sec.map((s,i)=>'<td style="font-weight:700;color:'+col(s.u,_pfUsoMeta(W[i]))+(i===cur?';opacity:.6':'')+'">'+pc(s.u)+'</td>').join('')+'<td>'+Math.round(sp.f/60)+' h</td><td></td><td></td></tr>'
+    +'<tr><td class="l dk-mut">Meta</td>'+W.map(l=>'<td class="dk-mut">'+pc(_pfUsoMeta(l))+'</td>').join('')+'<td></td><td></td><td></td></tr></tbody></table></div>'
+    +'<div class="dk-mut" style="font-size:11.5px;margin-top:4px">* semana del '+fd(W[prev])+', por turno. Verde: cumple la meta · ámbar: hasta 5 puntos abajo · rojo: más. Semanas cerradas (la que corre se ve en ✂ Corte en vivo); las guarda el informe semanal de operarios los lunes'+(U.act?' · última: '+fd(U.act):'')+'. Mismo cálculo que ✂ Corte en vivo.</div>'
+    +(AL.length?'<div style="margin-top:8px">'+AL.map(a=>'<div style="font-size:12.5px;padding:3px 0"><span style="color:#b91c1c">●</span> '+escapeHtml(a)+'</div>').join('')+'</div>':'')
+    +'</div>';
+}
 function peFicha(k){PE.ficha=k;renderPlanEmpresa();}
 function peDecAdd(cliId){const t=prompt('¿Qué decidiste? (ej.: Quilplast +6 % desde el 04/01)');if(!t||!String(t).trim())return;
   const dato=prompt('¿Con qué dato del sistema? (ej.: le queda $ 750/kg, debajo de la estructura $ 858)','')||'';
@@ -70738,6 +70791,7 @@ function _pfProduccion(hoy){
     +'<div class="card vel-c"><div class="vel-ct">✂ Corte · dónde se va el tiempo <span class="dk-mut" style="font-weight:400;font-size:12px">· últimas 4 semanas · Guaraz</span></div>'+tabla(PC,'corte')
     +(PC.length&&PC[0].evitable&&kgH&&mkg?'<div style="font-size:12.5px;margin-top:6px">Recuperar la mitad de las 3 primeras = <b>'+f1(PC.filter(x=>x.evitable).slice(0,3).reduce((a,x)=>a+x.hSem/2,0))+' h/semana</b> ≈ <b>'+f0(PC.filter(x=>x.evitable).slice(0,3).reduce((a,x)=>a+x.hSem/2,0)*4.33*kgH)+' kg/mes</b> ≈ <b>'+fM(PC.filter(x=>x.evitable).slice(0,3).reduce((a,x)=>a+x.hSem/2,0)*4.33*kgH*mkg)+'/mes</b> de margen, si se venden (ficha Comercial).</div>':'')+'</div>'
     +'<div class="card vel-c"><div class="vel-ct">📏 Extrusión · dónde se va el tiempo <span class="dk-mut" style="font-weight:400;font-size:12px">· últimas 4 semanas, suma de las extrusoras · Cordova</span></div>'+tabla(PX,'ext')+'</div></div>';
+  try{h+=_pfUsoHtml(hoy);}catch(e){console.warn('uso corte',e);}
   try{h+=_pfMaquinasHtml(X);}catch(e){console.warn('máquinas',e);}
   try{h+=_pfPinchHtml(X);}catch(e){console.warn('pinchaduras',e);}
   // palancas de costo
