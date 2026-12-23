@@ -100,7 +100,7 @@ def agg(rs, ext):
         w['trab'] += 1; w['sab'] += dt(r['a']).weekday() == 5
         if r['excl']: continue
         w['dias'] += 1
-        for k in ['fich', 'cort', 'golpes', 'cargas', 'nLarga', 'larga', 'arr', 'cie', 'sinG', 'cbN', 'cbT', 'ocN', 'ocT',
+        for k in ['fich', 'cort', 'golpes', 'bolsas', 'cargas', 'nLarga', 'larga', 'arr', 'cie', 'sinG', 'cbN', 'cbT', 'ocN', 'ocT',
                   'n', 'np', 'nm', 'kg', 'fino', 'grueso', 'adv', 'resp', 'nocorr', 'rech']:
             v = r.get(k, 0)
             if isinstance(v, (int, float)): w[k] += v
@@ -321,6 +321,7 @@ def render(args):
                    txt_row(e, 'Paradas largas, más de 20 min (cuántas · tiempo)', lambda w: f"{int(w['nLarga'])} · {hm(w['larga'])}" if w.get('dias') else '—'),
                    cmp_row(e, 'Fichado sin cortar (al entrar, al salir o el día entero)', lambda w: w['arr']+w['cie']+w['sinG'], hm, 'down'),
                    cmp_row(e, 'Golpes por hora cortando', lambda w: w['golpes']/(w['cort']/60), lambda v: n(v), 'up'),
+                   cmp_row(e, 'Bolsas por hora fichada (golpes × pistas ÷ horas pagadas)', lambda w: w['bolsas']/(w['fich']/60) if w.get('bolsas') else None, lambda v: n(v), 'up'),
                    cmp_row(e, 'Bobinas cargadas a mano', lambda w: w['mano'] if w.get('hayOrigen') else None, lambda v: n(v), 'down'),
                    cmp_row(e, 'Bobinas cortadas sin escanear', lambda w: w['sinEsc'] if w.get('hayOrigen') else None, lambda v: n(v), 'down')]
             extra = largas_html(x['turnos'], x['nombre']) + cierres_html(x.get('cierres', []))
