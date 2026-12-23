@@ -81,6 +81,13 @@ def rango(tipo, fecha):
 
 
 # ---------------- agregados ----------------
+def meta_uso(fecha_iso):
+    v = None
+    for d, x in CFG.get('metas', {}).get('uso_corte', []):
+        if str(fecha_iso)[:10] >= d: v = x
+    return v
+
+
 def jor(r, ext):
     a = dt(r['a'])
     if ext: return 8 if (a.hour >= 20 or a.hour < 4) else 9
@@ -159,6 +166,8 @@ def calc(args):
             w = x['agg'].get(k)
             if not w or not w.get('dias'): print(f"  {k} {et}: sin datos ({int(w['trab']) if w else 0} turnos)"); continue
             if x['area'] == 'Corte':
+                mu = meta_uso(P[0][2]); mt = CFG.get('metas', {})
+                print(f"  {k} {et}: USO {100*w['cort']/w['fich']:.0f}% (meta {100*mu:.0f}% → {'CUMPLE' if w['cort']/w['fich'] >= mu else 'NO CUMPLE'}) · al entrar {w['arr']/w['dias']:.0f} min/turno (meta ≤ {mt.get('arranque_min')}) · al salir {w['cie']/w['dias']:.0f} min/turno (meta ≤ {mt.get('cierre_min')})")
                 print(f"  {k} {et}: turnos {int(w['dias'])}/{int(w['trab'])} fich {w['fich']/60:.1f}h cort {100*w['cort']/w['fich']:.0f}% parado/jornada {hm(w['pj'])} (ref {w['ref']}h) "
                       f"cambios {int(w['cbN'])} ({w['cbMed'] and round(w['cbMed'],1)} min c/u) otras {int(w['ocN'])}·{hm(w['ocT'])} largas {int(w['nLarga'])}·{hm(w['larga'])} "
                       f"sin cortar {hm(w['arr']+w['cie']+w['sinG'])} golpes {int(w['golpes'])} mano {w.get('mano')} sinEsc {w.get('sinEsc')}")
@@ -186,6 +195,7 @@ def render(args):
     M = json.load(open(os.path.join(W, 'metricas.json'))); T = json.load(open(os.path.join(W, 'textos.json')))
     P = M['periodos']; k0 = P[0][0]; dia = M['tipo'] == 'dia'
     kcomp = 'ANT' if dia else P[1][0]
+    MU = meta_uso(P[0][2]) or 0.7; MT = CFG.get('metas', {})
 
     def delta(e, f, better, fmt):
         a = M['emp'][e]['agg'].get(k0); b = M['emp'][e]['agg'].get(kcomp)
@@ -294,13 +304,15 @@ def render(args):
         if not w.get('dias'): w = w
         if not ext:
             tiles = [tile('Horas fichadas', n(w.get('fich', 0)/60, 1) + ' h', f"{int(w.get('dias',0))} turno(s)" + (' con sábado' if w.get('sab') else ''), ('', '')),
-                     tile('Cortando', pct(w['cort']/w['fich']) if w.get('fich') else '—', n(w.get('cort',0)/60, 1) + ' h', delta(e, lambda w: w['cort']/w['fich'], 'up', pct)),
+                     tile('Uso del tiempo (cortando ÷ fichado)', pct(w['cort']/w['fich']) if w.get('fich') else '—', n(w.get('cort',0)/60, 1) + ' h cortando · meta ' + pct(MU), (('good' if w['cort']/w['fich'] >= MU else 'bad') if w.get('fich') else '', delta(e, lambda w: w['cort']/w['fich'], 'up', pct)[1])),
                      tile('Parado por jornada', hm(w.get('pj')), f"jornada de {n(w.get('ref',9))} h", delta(e, lambda w: w['pj'], 'down', hm)),
                      tile('Cambio de bobina', (n(w['cbMed'], 1) + ' min') if w.get('cbMed') else '—', f"{int(w.get('cbN',0))} cambios", delta(e, lambda w: w['cbMed'], 'down', lambda v: n(v, 1) + ' min'))]
             head = '<tr><th>Día</th><th>Fichó</th><th>Fichado</th><th>Cortando</th><th>%</th><th>Tiempo muerto</th><th>Cambios de bobina</th><th>Otras cortas</th><th>Paradas largas</th><th>Al entrar / salir</th><th>Golpes</th></tr>'
             cmp = [txt_row(e, 'Días trabajados' if not dia else 'Turnos', dtrab),
                    cmp_row(e, 'Horas fichadas', lambda w: w['fich']/60, lambda v: n(v, 1) + ' h', 'up'),
-                   cmp_row(e, 'Cortando, % del fichado', lambda w: w['cort']/w['fich'], pct, 'up'),
+                   cmp_row(e, f'Uso del tiempo: cortando ÷ fichado (meta {pct(MU)})', lambda w: w['cort']/w['fich'], pct, 'up'),
+                   cmp_row(e, f"Al entrar: del fichaje al primer golpe, por turno (meta ≤ {MT.get('arranque_min')} min)", lambda w: w['arr']/w['dias'], lambda v: n(v) + ' min', 'down'),
+                   cmp_row(e, f"Al salir: del último golpe a la salida, por turno (meta ≤ {MT.get('cierre_min')} min)", lambda w: w['cie']/w['dias'], lambda v: n(v) + ' min', 'down'),
                    cmp_row(e, 'Tiempo parado (total)', lambda w: w['fich']-w['cort'], hm, 'down'),
                    cmp_row(e, 'Tiempo parado por jornada (9 h; 12 h turnos largos)', lambda w: w['pj'], hm, 'down'),
                    txt_row(e, 'Cambios de bobina (cuántos · tiempo)', lambda w: f"{int(w['cbN'])} · {hm(w['cbT'])}" if w.get('dias') else '—'),
@@ -361,7 +373,7 @@ def render(args):
             if area == 'Corte':
                 cs = [c for c in M['emp'][e].get('cierres', []) if not c.get('sinPlc')]
                 ci = sum(1 for c in cs if abs(c['pct']) <= 0.01); fa = [c for c in cs if c['pct'] > 0.01]; so = [c for c in cs if c['pct'] < -0.01]
-                rows.append(f"<tr><th>{esc(M['emp'][e]['nombre'])}</th><td>{n(w['fich']/60,1)} h</td><td class='{d(lambda w:w['cort']/w['fich'],'up')}'>{pct(w['cort']/w['fich'])}</td>"
+                rows.append(f"<tr><th>{esc(M['emp'][e]['nombre'])}</th><td>{n(w['fich']/60,1)} h</td><td class='{'good' if w['cort']/w['fich'] >= MU else 'bad'}'>{pct(w['cort']/w['fich'])}<span class='j'><br>al entrar {n(w['arr']/w['dias'])} · al salir {n(w['cie']/w['dias'])} min</span></td>"
                             f"<td class='{d(lambda w:w['pj'],'down')}'>{hm(w['pj'])}<span class='j'> /{n(w['ref'])} h</span></td><td>{int(w['cbN'])} · <span class='{d(lambda w:w['cbMed'],'down')}'>{n(w['cbMed'] or 0,1)} min</span></td>"
                             f"<td>{int(w['ocN'])} · {hm(w['ocT'])}</td><td class='{d(lambda w:w['nLarga'],'down')}'>{int(w['nLarga'])} · {hm(w['larga'])}{(lambda sx: f"<span class='j'><br>{sx} sin explicar</span>" if sx else '')(sin_explicar(M['emp'][e]['turnos'], M['emp'][e]['nombre']))}</td><td>{hm(w['arr']+w['cie']+w['sinG'])}</td><td>{n(w['golpes'])}</td>"
                             f"<td>{len(cs)}: {ci} justas · {len(fa)} faltan ({n(sum(c['faltan'] for c in fa))}) · {len(so)} sobran ({n(-sum(c['faltan'] for c in so))})</td></tr>")
@@ -371,7 +383,10 @@ def render(args):
                             f"<td class='{d(lambda w:1-(w['fino']+w['grueso'])/w['np'],'up')}'>{pct(1-(w['fino']+w['grueso'])/w['np']) if w['np'] else '—'}</td><td>{int(w['fino'])} / {int(w['grueso'])}</td>"
                             f"<td>{int(w['adv'])} · {int(w['resp'])}</td><td class='{d(lambda w:w['nocorr'],'down')}'>{int(w['nocorr'])}</td><td>{int(w['rech'])}</td></tr>")
         if area == 'Corte':
-            hd = "<tr><th>Operario</th><th>Fichado</th><th>Cortando</th><th>Parado por jornada</th><th>Cambios de bobina · tarda</th><th>Otras cortas</th><th>Paradas largas</th><th>Fichado sin cortar</th><th>Golpes</th><th>Órdenes cerradas</th></tr>"
+            tw = [M['emp'][e]['agg'][k0] for e in ids if M['emp'][e]['agg'][k0].get('dias')]
+            tf = sum(w['fich'] for w in tw); tc = sum(w['cort'] for w in tw)
+            if tf: rows.append(f"<tr><th>Sector</th><td><b>{n(tf/60,1)} h</b></td><td class='{'good' if tc/tf >= MU else 'bad'}'><b>{pct(tc/tf)}</b><span class='j'><br>{n(tc/60,1)} h cortando · cada 10 puntos = {n(tf/60*0.1,1)} h</span></td><td colspan='7'></td></tr>")
+            hd = f"<tr><th>Operario</th><th>Fichado</th><th>Uso del tiempo (meta {pct(MU)})</th><th>Parado por jornada</th><th>Cambios de bobina · tarda</th><th>Otras cortas</th><th>Paradas largas</th><th>Fichado sin cortar</th><th>Golpes</th><th>Órdenes cerradas</th></tr>"
         else:
             hd = "<tr><th>Operario</th><th>Fichado</th><th>Máquinas produciendo</th><th>Parada por jornada (3 máq.)</th><th>Producción · kg/h fichada</th><th>Peso justo</th><th>Finas / gruesas</th><th>Avisos · contestó</th><th>Sin corregir</th><th>Rechazos</th></tr>"
         cajas = ''.join(f'<div class="box {c.get("tipo","mal")}"><h3>{c["titulo"]}</h3><ul>{"".join(f"<li>{li}</li>" for li in c["items"])}</ul></div>' for c in R.get('cajas', []))
@@ -385,6 +400,7 @@ def render(args):
 </section>"""
     res = resumen('Corte', 'corte') + resumen('Extrusión', 'ext')
     pie = """<div class="pie"><b>Cómo se mide</b><ul>
+<li><b>Uso del tiempo</b> = cortando ÷ fichado (es la disponibilidad del OEE de corte). Metas del plan 2027: 70 % hasta febrero, 75 % desde marzo, 80 % desde junio. Al entrar ≤ 5 min y al salir ≤ 10 min por turno.</li>
 <li>Fichado: reloj. Cortando: tiempo con golpes (pausas de menos de 3 min cuentan como cortando). Tiempo muerto = cambios de bobina + otras paradas cortas (3 a 20 min) + paradas largas (más de 20 min) + fichado sin cortar. Una parada es «cambio de bobina» si se escaneó una bobina en esa cortadora durante la parada o hasta 5 min después.</li>
 <li>Peso justo, finas, gruesas, avisos y rechazos: solo bobinas de la EXT-01, EXT-03 y EXT-07, que tienen cuentametros. La EXT-02 no se cuenta porque sus metros se cargan a mano y no se pueden verificar; sus bobinas sí suman en kg y kg por hora.</li>
 <li>Extrusión: «máquinas produciendo» = minutos con film corriendo en el cuentametros mientras el operario estaba fichado. Si la máquina venía parada (más de 12 h sin producir), el tiempo hasta que arranca es calentamiento y no cuenta como parada.</li>

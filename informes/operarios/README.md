@@ -57,6 +57,12 @@ aparece. «turno» = horario real que fichó (ej. «22 a 06 (noche)»).
 ## Reglas para escribir (las pidió German; no cambiarlas)
 
 - Castellano rioplatense, frases cortas, sin tecnicismos. Hablarle al empleado de «vos».
+- **Corte: el primer punto de cada cortador es SIEMPRE el Uso del tiempo (cortando ÷ fichado) contra la meta** del plan 2027
+  (`config.json` → `metas`: 70 % hasta feb-2027, 75 % desde marzo, 80 % desde junio; base dic-2026 65 %), con sus horas:
+  «cortaste 38 de 59 h fichadas: 64 %, la meta es 70 %». Después «al entrar» (del fichaje al primer golpe, meta ≤ 5 min por
+  turno) y «al salir» (del último golpe a la salida, meta ≤ 10 min). En el resumen de corte, la primera caja es el uso del
+  sector contra la meta y cuántas horas vale cada 10 puntos (fila «Sector»). Lo pidió German el 23/12/2026: es el
+  indicador que más le preocupa (OEE de corte, objetivo de área de G1).
 - Solo hechos que estén en el resumen o en `metricas.json`: números, horas, bobinas, órdenes.
   Nunca inventar causas ni justificar al operario. Si algo no se sabe, decir «preguntar qué pasó».
 - 3 o 4 puntos en «Para hablar y corregir», 1 o 2 en «Lo que estuvo bien». Lo importante primero.
