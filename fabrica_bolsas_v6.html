@@ -2800,7 +2800,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-19e</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-24a</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8517,7 +8517,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-19e';   // 19e: 🏷 etiqueta de bulto con el producto comercial («facturar como»): BIO ve 45x60 / 60x80 / 80x100, no el largo corto.
+const APP_BUILD='2026-12-24a'; // antes 2026-12-19e
 // 19d anterior: // antes 2026-12-19c
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
@@ -19273,6 +19273,31 @@ function _cvvTile(M,D,G){
     +(()=>{try{return _cvvPstHTML(_cvvPstMaq(D,m),M.ult?M.ult.orden_corte_id:null,o&&o.pistas);}catch(e){return '';}})()   // 19b: las pistas, a la vista
     +'<div class="cvt-f">'+(empAhora!=null?'<b'+(fich?'':' class="warnTxt"')+'>'+escapeHtml(_cvvEmpNom(empAhora))+'</b>'+(fich?'':' · no fichado'):'sin operario')+' · '+_evvF(M.hoyG)+' golpes hoy</div></article>';
 }
+// 19e (German 24/12): cada operario, ¿justifica sus paradas y escanea sus bobinas? Misma regla que la tablet: parada de
+// 5 min o más (un cambio de bobina con escaneo de hasta 20 min no cuenta), motivo cargado por solapamiento (_parMotivoDe).
+// «Tardó en contestar» = de que empezó la parada a que se cargó el motivo. Es la prueba para hablar con la persona.
+function _cvvRegistro(D){
+  const mot=(CPZ&&CPZ.mot)||[];const O={};const ag=e=>O[e]||(O[e]={emp:e,n:0,sin:0,minSin:0,resp:[],sinEsc:0,ev:[]});
+  CVV.maqs.forEach(m=>{const sc=[];(D.cargas||[]).forEach(c=>{if(c.maquina_id===m)sc.push({t:c.t});});
+    const L=_cvvCorridas(D.tandas.filter(t=>t.maquina===m&&t.ti>=D.t0-3600000),null);
+    for(let i=1;i<L.length;i++){const h=_oeeCorteHueco(m,L[i-1].z,L[i].a,sc);if(h.min<OEE_MIN_PARADA||h.min>180||L[i].a<D.t0)continue;if(h.scans>0&&h.min<=20)continue;
+      const e=L[i-1].emp;if(e==null)continue;const X=ag(e);X.n++;const r=_parMotivoDe(mot,'corte',h);
+      if(!r){X.sin++;X.minSin+=h.min;X.ev.push({m,a:L[i-1].z,z:L[i].a,min:h.min,mot:null});}
+      else{const rt=r.creado_el?(new Date(r.creado_el).getTime()-L[i-1].z)/60000:null;if(rt!=null&&rt>=0)X.resp.push(rt);X.ev.push({m,a:L[i-1].z,z:L[i].a,min:h.min,mot:r.motivo,rt});}}});
+  D.tandas.filter(t=>t.ti>=D.t0&&!t.sin_hora&&(t.oc==null||t.regla==='tarde')&&t.emp!=null).forEach(t=>{ag(t.emp).sinEsc+=t.golpes;});
+  return Object.values(O).map(X=>({...X,nom:_cvvEmpNom(X.emp),respMed:X.resp.length?X.resp.slice().sort((a,b)=>a-b)[Math.floor(X.resp.length/2)]:null})).sort((a,b)=>(b.minSin-a.minSin)||(b.sinEsc-a.sinEsc));
+}
+function _cvvRegistroHTML(D){
+  const L=_cvvRegistro(D);if(!L.length)return '';const hm=x=>_cvvHM(x);const hh=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+  const c=(v,a,b)=>v>=b?'badTxt':v>=a?'warnTxt':'';
+  return '<section class="evx-sec" style="margin-top:14px"><div class="evx-sec-h"><h2>¿Justifica sus paradas y escanea sus bobinas? · '+escapeHtml(_cvvPerTxt())+'</h2><span>tocá un operario para ver cada parada</span></div>'
+    +'<div class="cvt-s" style="margin:0 0 8px"><b>Cómo se lee:</b> «Sin motivo» = paradas de 5 min o más que nadie justificó en la tablet (un cambio de bobina escaneado de hasta 20 min no cuenta). «Tardó en contestar» = cuánto pasó, en la mitad de los casos, desde que paró hasta que cargó el motivo. «Golpes sin escanear» = cortó sin la bobina cargada en el sistema. Lo normal es 0, 0 y menos de 10 min.</div>'
+    +'<div class="evx-panel"><table class="evx-table"><thead><tr><th class="l">Operario</th><th title="Paradas de 5 min o más en el período">Paradas</th><th title="Paradas sin motivo cargado">Sin motivo</th><th title="Minutos de esas paradas">Tiempo sin justificar</th><th title="Mediana de minutos entre el comienzo de la parada y la carga del motivo">Tardó en contestar</th><th title="Golpes con la bobina sin escanear o escaneada después">Golpes sin escanear</th></tr></thead><tbody>'
+    +L.map(X=>'<tr><td class="l"><details class="cpz-det"><summary><b>'+escapeHtml(X.nom)+'</b></summary><div style="font-size:12px;line-height:1.6;margin-top:4px">'
+        +X.ev.slice(-20).reverse().map(e=>_cvvMaqNom(e.m).replace('CORTE-','C')+' '+hh(e.a)+'–'+hh(e.z)+' ('+hm(e.min)+') · '+(e.mot?escapeHtml(e.mot)+(e.rt!=null?' · contestó a los '+hm(e.rt):''):'<b class="badTxt">sin motivo</b>')).join('<br>')+'</div></details></td>'
+      +'<td>'+X.n+'</td><td class="'+c(X.sin,1,3)+'">'+X.sin+'</td><td class="'+c(X.minSin,10,30)+'">'+hm(X.minSin)+'</td><td class="'+(X.respMed==null?'':c(X.respMed,10,20))+'">'+(X.respMed==null?'—':hm(X.respMed))+'</td><td class="'+c(X.sinEsc,50,200)+'">'+_evvF(X.sinEsc)+'</td></tr>').join('')
+    +'</tbody></table></div></section>';
+}
 // 19c: qué mide cada % de tiempo (German 19/12: «esa explicación tiene que estar en el sistema, si no confunde»)
 function _cvvLeyendaUso(abierta){
   const t='<table class="cen-m" style="margin-top:6px"><thead><tr><th class="l">Indicador</th><th class="l">Dónde está</th><th class="l">Cuenta</th><th class="l">Qué te dice</th></tr></thead><tbody>'
@@ -19491,7 +19516,7 @@ function _cpzRefCargar(){
 }
 function _cpzMotCargar(){
   if(CPZ.motP||Date.now()-CPZ.motT<30000)return;
-  CPZ.motP=Promise.resolve(sb.from('paradas_motivos').select('maquina_id,desde,hasta,motivo').eq('area','corte').gte('desde',new Date(Date.now()-14*3600000).toISOString()))
+  CPZ.motP=Promise.resolve(sb.from('paradas_motivos').select('area,maquina_id,desde,hasta,motivo,creado_el').eq('area','corte').gte('desde',new Date(Date.now()-26*3600000).toISOString()))
     .then(r=>{if(r&&!r.error){CPZ.mot=r.data||[];CPZ.motT=Date.now();}}).catch(()=>{}).finally(()=>{CPZ.motP=null;});
 }
 function _cpzRefDe(m,pid){const X=CPZ.ref;if(!X)return null;return (pid&&X.REF[m+'|'+pid])||X.refM[m]||null;}
@@ -19716,6 +19741,7 @@ function _cvvPintar(){
   h+=_cvvLeyendaUso(false);
   try{h+=_cpzPizarraHTML(D)+_cpzTendenciaHTML(D);}catch(e){console.warn('pizarra',e);}
   h+='<div class="cvv-nivel">Quién</div>';try{h+=_cpzOpsHTML(D);}catch(e){console.warn('ops',e);}
+  try{h+=_cvvRegistroHTML(D);}catch(e){console.warn('registro',e);}
   h+='<div class="cvv-nivel">Cuándo</div>'+_cvvTimeline(D,maqs);
   // detalle plegado
   const det=(k,t,sub,body)=>'<details class="cvv-det" data-k="'+k+'"'+(CVV.ab&&CVV.ab[k]?' open':'')+' ontoggle="CVV.ab=CVV.ab||{};CVV.ab[this.dataset.k]=this.open"><summary>'+t+'<span>'+sub+'</span></summary><div class="cvv-det-b">'+body+'</div></details>';
@@ -66935,16 +66961,21 @@ function _parOtroOk(area,maqId,i,k){
 //    en este turno (cambio de filtro, pinchadura…) o la alarma de peso «¿por qué no corregiste?» sin contestar.
 // Es un toque, sin clave. La máquina NO se frena: se frena el registro. Si falla la lectura de datos, no se
 // bloquea nada (nunca dejar al turno sin poder cargar por un error del sistema). La carga atrasada no se frena.
-const PAR_BLOQ_MIN={corte:20,extrusion:10};
+// 19e (German 24/12: «no podemos tolerar paradas largas sin justificación»): en corte, de 20 a 5 min (el mismo umbral del OEE
+// y de corte_permiso en la base). Un cambio de bobina con escaneo de hasta 20 min sigue sin preguntar (_parPendCorte).
+const PAR_BLOQ_MIN={corte:5,extrusion:10};
 // Sólo las del turno de quien está: no frenar al que entra por una parada del turno anterior (ésa queda en el informe como sin explicar).
 const PAR_BLOQ_CORTE_H=3;
 function _parBloqueantes(area,pend,desdeMs){return (pend||[]).filter(p=>p&&p.min>PAR_BLOQ_MIN[area]&&!(desdeMs>0&&new Date(p.hasta).getTime()<desdeMs));}   // pura
 function _parBloqDesde(area){return area==='corte'?Date.now()-PAR_BLOQ_CORTE_H*3600000:_eeTurnoIni().getTime();}
-function _parBloqModal(titulo,html){
+function _parBloqModal(titulo,html,obligatorio){
   document.getElementById('parbloq-modal')?.remove();
-  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="parbloq-modal" style="z-index:2147483000;"><div class="modal-card" style="max-width:760px;width:96%;border:5px solid var(--amber);">'
-    +'<div style="font-size:24px;font-weight:900;color:var(--amber);margin-bottom:8px;">⛔ '+escapeHtml(titulo)+'</div>'+html
-    +'<div class="btn-grp" style="margin-top:12px;"><button class="btn btn-sm" onclick="_parBloqCerrar()">Cerrar (no se registra nada)</button></div></div></div>');
+  const col=obligatorio?'var(--red)':'var(--amber)';
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="parbloq-modal" style="z-index:2147483000;'+(obligatorio?'background:rgba(80,10,10,.92);':'')+'"><div class="modal-card" style="max-width:820px;width:96%;border:6px solid '+col+';">'
+    +'<div style="font-size:26px;font-weight:900;color:'+col+';margin-bottom:8px;">⛔ '+escapeHtml(titulo)+'</div>'+html
+    +(obligatorio?'<div style="margin-top:12px;font-size:14px;color:var(--text2)">No se cierra hasta elegir el motivo. Si pasan 10 minutos sin contestar, se avisa al encargado.</div>'
+      :'<div class="btn-grp" style="margin-top:12px;"><button class="btn btn-sm" onclick="_parBloqCerrar()">Cerrar (no se registra nada)</button></div>')+'</div></div>');
+  setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),60);   // la pistola sigue escribiendo en su campo
 }
 function _parBloqCerrar(){document.getElementById('parbloq-modal')?.remove();window._parScanPend=null;setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),80);}
 // Después de cada respuesta: ¿queda algo que frene? si no, sigue con lo que estaba haciendo.
@@ -66952,7 +66983,7 @@ function _parBloqSeguir(area,maqId){
   if(!document.getElementById('parbloq-modal'))return;
   if(area==='corte'){
     let b=[];try{b=_parBloqueantes('corte',_parPendCorte(),_parBloqDesde('corte'));}catch(e){}
-    if(b.length){_parBloqModal('Antes de seguir, contestá por qué paró',_parPregHtml('corte',PARQ.corte.maq,b));return;}
+    if(b.length){_parBloqModal(b[0].sigue?'¿Por qué está parada?':'Antes de seguir, contestá por qué paró',_parPregHtml('corte',PARQ.corte.maq,b),true);return;}
     document.getElementById('parbloq-modal')?.remove();
     const raw=window._parScanPend;window._parScanPend=null;
     setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),80);
@@ -66975,7 +67006,7 @@ async function _parFrenaCorte(raw){
     const b=_parBloqueantes('corte',_parPendCorte(),_parBloqDesde('corte'));
     if(!b.length)return false;
     window._parScanPend=raw;
-    _parBloqModal('Antes de seguir, contestá por qué paró',_parPregHtml('corte',m,b));
+    _parBloqModal('Antes de seguir, contestá por qué paró',_parPregHtml('corte',m,b),true);
     return true;
   }catch(e){console.warn('freno de paradas (corte)',e);return false;}
 }
@@ -67032,11 +67063,38 @@ async function _pcorteParCargar(forzar){
 }
 function _pcorteParPintar(){
   const el=document.getElementById('pcorte-par');if(!el)return;
-  let h='';try{if(PARQ.corte.maq===(window._pcorteMaquinaId||null))h=_parPregHtml('corte',PARQ.corte.maq,_parPendCorte());}catch(e){console.warn(e);}
+  let h='',b=[];try{if(PARQ.corte.maq===(window._pcorteMaquinaId||null)){const pend=_parPendCorte();h=_parPregHtml('corte',PARQ.corte.maq,pend);b=_parBloqueantes('corte',pend,_parBloqDesde('corte'));}}catch(e){console.warn(e);}
   if(el.innerHTML!==h)el.innerHTML=h;
+  // 19e: la pregunta aparece sola a pantalla completa (no espera al próximo escaneo) y no se cierra hasta contestar
+  try{const pg=document.getElementById('page-panel-corte');const vis=pg&&pg.classList.contains('active');
+    if(vis&&b.length&&!document.getElementById('parbloq-modal')&&!document.getElementById('parotro-modal')){_parBloqModal(b[0].sigue?'¿Por qué está parada?':'Antes de seguir, contestá por qué paró',_parPregHtml('corte',PARQ.corte.maq,b),true);_pcBeep(2);}
+    if(!b.length){const mo=document.getElementById('parbloq-modal');if(mo&&!window._parScanPend&&!window._eeFrenoActivo)mo.remove();}}catch(e){}
 }
+// 19e: «Escaneá la bobina» en el momento. La base (corte_permiso) mira las pistas del PLC 2: si una pista sigue cortando y la
+// bobina escaneada en ella ya dio más bolsas que sus metros (+10 % + 30), están cortando una bobina nueva sin escanear.
+// Suena cada 30 s hasta que escaneen; se va sola cuando la bobina nueva entra. La máquina no se frena (eso es la etapa 2, PLC).
+const PCB={t:null,ult:null};
+function _pcBeep(n){try{const A=window._pcAud||(window._pcAud=new (window.AudioContext||window.webkitAudioContext)());for(let i=0;i<(n||1);i++){const o=A.createOscillator(),g=A.createGain();o.frequency.value=880;g.gain.value=.25;o.connect(g);g.connect(A.destination);o.start(A.currentTime+i*.35);o.stop(A.currentTime+i*.35+.22);}}catch(e){}}
+async function _pcBobinaTick(){
+  try{const pg=document.getElementById('page-panel-corte');if(!pg||!pg.classList.contains('active'))return;
+    const m=window._pcorteMaquinaId||null;if(!m||OEEC_MAQS.indexOf(m)<0)return;
+    const{data,error}=await sb.rpc('corte_permiso',{p_registrar:false});if(error||!data)return;
+    const r=data.find(x=>x.maquina===m);PCB.ult=r||null;
+    const ya=document.getElementById('pcb-modal');
+    if(r&&r.bloquearia&&r.causa==='bobina'){
+      const html='<div class="modal-overlay" id="pcb-modal" style="z-index:2147482900;background:rgba(60,40,0,.92);"><div class="modal-card" style="max-width:820px;width:96%;border:6px solid var(--amber);">'
+        +'<div style="font-size:30px;font-weight:900;color:var(--amber);margin-bottom:8px;">📷 Escaneá la bobina</div>'
+        +'<div style="font-size:19px;line-height:1.5;margin-bottom:10px;">'+escapeHtml(r.detalle||'')+'</div>'
+        +'<div style="font-size:17px;padding:14px;border-radius:10px;background:rgba(255,190,60,.12)">Pasá la pistola por la etiqueta de la bobina que está cortando. El cartel se va solo.</div>'
+        +'<div style="margin-top:10px;font-size:14px;color:var(--text2)">Suena cada 30 segundos hasta que se escanee. Si sigue sin escanear, se avisa al encargado.</div></div></div>';
+      if(!ya)document.body.insertAdjacentHTML('beforeend',html);else ya.outerHTML=html;
+      _pcBeep(3);setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),60);
+    }else if(ya)ya.remove();
+  }catch(e){}
+}
+function _pcBobinaIniciar(){if(!PCB.t)PCB.t=setInterval(_pcBobinaTick,30000);setTimeout(_pcBobinaTick,3000);}
 function _pcorteParIniciar(){
-  _pcorteParPintar();_pcorteParCargar();
+  _pcorteParPintar();_pcorteParCargar();try{_pcBobinaIniciar();}catch(e){}
   if(!PARQ.corte.timer)PARQ.corte.timer=setInterval(()=>{const pg=document.getElementById('page-panel-corte');if(pg&&pg.classList.contains('active'))_pcorteParCargar();},60000);
 }
 // Pura. PL=[[causa,minutos]] ; o={dias,kgHora,mkg,pres,cut} (minutos). Devuelve filas por semana, meta de % cortando y lo que se gana.

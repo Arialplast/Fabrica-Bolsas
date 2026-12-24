@@ -1,7 +1,6 @@
-// 19a: Alarmas de corte por Telegram — corre cada 2 minutos (pg_cron) en el servidor, aunque no haya ninguna PC prendida.
-// Regla (la misma que la alarma de la oficina, 18e): con cortadores fichados en planta, si hay menos máquinas cortando
-// que personas y una cortadora lleva 10 min o más sin cortar y nadie cargó el motivo → aviso. Recordatorio a los 30 min.
-// Alta de un teléfono: escribirle al bot «/alta CODIGO» (CODIGO = secreto TELEGRAM_CODIGO). «/baja» lo saca.
+// Alarmas de corte por Telegram — corre cada 2 minutos (pg_cron) en el servidor, aunque no haya ninguna PC prendida.
+// 19e: parada sin motivo → encargado a los 10 min, dueño a los 20; bobina sin escanear → encargado ya, dueño a los 15.
+// Alta: «/alta PALABRA» (dueño) o «/alta PALABRA encargado». «/baja» lo saca. Cierre de la jornada de corte a las 06:05.
 import { createClient } from "npm:@supabase/supabase-js@2";
 const TOKEN = (Deno.env.get("TELEGRAM_BOT_TOKEN") || "").trim();
 const CODIGO = (Deno.env.get("TELEGRAM_CODIGO") || "").trim();
@@ -29,8 +28,10 @@ async function altas() {
     if (/^\/?alta\b/i.test(txt)) {
       const cod = (txt.split(/\s+/)[1] || "").trim();
       if (CODIGO && cod.toLowerCase() === CODIGO.toLowerCase()) {
-        await sb.from("telegram_chats").upsert({ chat_id: chat, nombre: nom, activo: true });
-        await tg("sendMessage", { chat_id: chat, text: "✅ Listo. Vas a recibir las alarmas de corte de Arialplast. Para dejar de recibirlas: /baja" });
+        // 19e: «/alta PALABRA encargado» = recibe el primer aviso (10 min); sin rol = dueño (recibe el de 20 min y el cierre)
+        const rol = /encargad/i.test(txt.split(/\s+/)[2] || "") ? "encargado" : "duenio";
+        await sb.from("telegram_chats").upsert({ chat_id: chat, nombre: nom, activo: true, rol });
+        await tg("sendMessage", { chat_id: chat, text: `✅ Listo (${rol === "encargado" ? "encargado: primer aviso a los 10 min" : "dueño: aviso a los 20 min y cierre de jornada"}). Para dejar de recibirlas: /baja` });
       } else await tg("sendMessage", { chat_id: chat, text: "Código incorrecto. Escribí: /alta y la palabra, separados por un espacio." });
     } else if (/^\/?baja\b/i.test(txt)) {
       await sb.from("telegram_chats").update({ activo: false }).eq("chat_id", chat);
@@ -40,22 +41,58 @@ async function altas() {
   if (max > off) await setEstado("tg_offset", String(max));
 }
 
+// 19e: escalamiento. Parada sin motivo: a los 10 min al encargado, a los 20 min al dueño (con el nombre del operario y a quién
+// ya se avisó). Bobina sin escanear (la detecta corte_permiso con las pistas del PLC 2): al encargado enseguida, al dueño a los 15 min.
+// Si no hay encargado dado de alta, el primer aviso va al dueño.
+async function chatsDe(rol: string) {
+  const L = ((await sb.from("telegram_chats").select("chat_id,rol").eq("activo", true)).data || []) as any[];
+  const enc = L.filter((c) => c.rol === "encargado").map((c) => c.chat_id), due = L.filter((c) => c.rol !== "encargado").map((c) => c.chat_id);
+  return rol === "encargado" ? (enc.length ? enc : due) : due;
+}
+async function mandar(clave: string, txt: string, rol: string) {
+  const ya = (await sb.from("avisos_enviados").select("clave").eq("clave", clave).maybeSingle()).data; if (ya) return false;
+  const ins = await sb.from("avisos_enviados").insert({ clave, texto: txt }); if (ins.error) return false;
+  for (const c of await chatsDe(rol)) await tg("sendMessage", { chat_id: c, text: txt });
+  return true;
+}
+async function operarioDe(m: number) {
+  const r = (await sb.from("orden_corte_bobinas").select("empleado_id,fecha_asignacion").eq("maquina_id", m).order("fecha_asignacion", { ascending: false }).limit(1)).data?.[0];
+  if (!r || !r.empleado_id) return "";
+  const e = (await sb.from("empleados").select("apellido_nombre").eq("id", r.empleado_id).maybeSingle()).data;
+  return e ? String(e.apellido_nombre || "").split(" ")[0] : "";
+}
 async function revisar() {
   const ahora = Date.now();
   const esq = (await sb.from("esquemas_turno").select("id,area")).data || [];
   const idsEsq = esq.filter((e: any) => String(e.area || "").toLowerCase().startsWith("confec")).map((e: any) => e.id);
-  if (!idsEsq.length) return { pres: 0 };
-  const emps = (await sb.from("empleados").select("id,apellido_nombre,activo,esquema_turno_id").in("esquema_turno_id", idsEsq)).data || [];
+  const emps = ((await sb.from("empleados").select("id,apellido_nombre,activo,esquema_turno_id")).data || []) as any[];
   const act = emps.filter((e: any) => e.activo !== false);
   const ayer = new Date(ahora - 3 * 3600000 - 86400000).toISOString().slice(0, 10);
   const fich = (await sb.from("fichajes").select("empleado_id,fecha,hora,tipo").in("empleado_id", act.map((e: any) => e.id)).gte("fecha", ayer)).data || [];
-  const pres: string[] = [];
+  const pres: string[] = [];   // cualquiera fichado puede estar cortando (un extrusor que pasa a corte)
+  let presCorte = 0;
   for (const e of act) {
     const L = fich.filter((f: any) => f.empleado_id === e.id).map((f: any) => ({ t: new Date(`${f.fecha}T${f.hora}-03:00`).getTime(), tipo: f.tipo }))
       .filter((f) => f.t <= ahora && ahora - f.t < 16 * 3600000).sort((a, b) => a.t - b.t);
-    const u = L[L.length - 1]; if (u && u.tipo === "entrada") pres.push(String(e.apellido_nombre || "").split(" ")[0]);
+    const u = L[L.length - 1]; if (u && u.tipo === "entrada") { pres.push(String(e.apellido_nombre || "").split(" ")[0]); if (idsEsq.includes(e.esquema_turno_id)) presCorte++; }
   }
   if (!pres.length) return { pres: 0 };
+  const enviados: string[] = [];
+  // bobina sin escanear
+  try {
+    const P = ((await sb.rpc("corte_permiso", { p_registrar: false })).data || []) as any[];
+    for (const r of P) {
+      if (r.causa !== "bobina") continue;
+      const op = await operarioDe(r.maquina); const k = `bobina|${r.maquina}|${r.desde}`;
+      const t0 = `⚠️ ${MAQS[r.maquina]} corta sin escanear. ${r.detalle}${op ? ". Operario: " + op : ""}.`;
+      if (await mandar(k, t0, "encargado")) enviados.push(k);
+      const ya = (await sb.from("avisos_enviados").select("enviado_at").eq("clave", k).maybeSingle()).data;
+      if (ya && ahora - new Date(ya.enviado_at).getTime() >= 15 * 60000) {
+        const k2 = k + "|15"; if (await mandar(k2, `🔴 ${MAQS[r.maquina]} sigue cortando sin escanear hace 15 min. ${r.detalle}${op ? ". Operario: " + op : ""}. El encargado ya fue avisado.`, "duenio")) enviados.push(k2);
+      }
+    }
+  } catch (_) { /* sin datos de pistas: no avisa */ }
+  // parada sin motivo (en curso)
   const est: { m: number; min: number; id: number; fin: number }[] = [];
   for (const m of Object.keys(MAQS).map(Number)) {
     const t = (await sb.from("corte_tandas").select("id,fin").eq("maquina", m).order("inicio", { ascending: false }).limit(1)).data?.[0];
@@ -63,24 +100,22 @@ async function revisar() {
     est.push({ m, min: (ahora - fin) / 60000, id: t.id, fin });
   }
   const corriendo = est.filter((x) => x.min < 3).length;
-  let libres = pres.length - corriendo; if (libres <= 0) return { pres: pres.length, corriendo };
-  const paradas = est.filter((x) => x.min >= 10).sort((a, b) => b.min - a.min);
-  const chats = ((await sb.from("telegram_chats").select("chat_id").eq("activo", true)).data || []).map((c: any) => c.chat_id);
-  const enviados: string[] = [];
+  let libres = Math.max(presCorte, 1) - corriendo;
+  const paradas = est.filter((x) => x.min >= 10 && x.min <= 180).sort((a, b) => b.min - a.min);
   for (const p of paradas) {
     if (libres <= 0) break;
     const mot = (await sb.from("paradas_motivos").select("id").eq("area", "corte").eq("maquina_id", p.m).gte("desde", new Date(p.fin - 120000).toISOString()).limit(1)).data || [];
-    if (mot.length) { libres--; continue; }
-    libres--;
-    const rec = p.min >= 30; const clave = `corte|${p.m}|${p.id}${rec ? "|30" : ""}`;
-    const ya = (await sb.from("avisos_enviados").select("clave").eq("clave", clave).maybeSingle()).data; if (ya) continue;
-    const txt = `${rec ? "🔴" : "⚠️"} ${MAQS[p.m]} parada hace ${Math.round(p.min)} min y nadie cargó el motivo.\nÚltimo golpe: ${hhmm(p.fin)} · En planta: ${pres.join(", ")} · Cortando: ${corriendo} de ${pres.length}.`;
-    const ins = await sb.from("avisos_enviados").insert({ clave, texto: txt }); if (ins.error) continue;
-    for (const c of chats) await tg("sendMessage", { chat_id: c, text: txt });
-    enviados.push(clave);
+    libres--; if (mot.length) continue;
+    const op = await operarioDe(p.m);
+    const k1 = `corte|${p.m}|${p.id}`;
+    if (await mandar(k1, `⚠️ ${MAQS[p.m]} parada hace ${Math.round(p.min)} min sin motivo.${op ? " Operario: " + op + "." : ""} Último golpe: ${hhmm(p.fin)}.`, "encargado")) enviados.push(k1);
+    if (p.min >= 20) {
+      const k2 = k1 + "|20";
+      if (await mandar(k2, `🔴 ${MAQS[p.m]} parada hace ${Math.round(p.min)} min sin motivo.${op ? " Operario: " + op + "." : ""} Último golpe: ${hhmm(p.fin)}. El encargado fue avisado a los 10 min.`, "duenio")) enviados.push(k2);
+    }
   }
   if (Math.random() < 0.02) await sb.from("avisos_enviados").delete().lt("enviado_at", new Date(ahora - 14 * 86400000).toISOString());
-  return { pres: pres.length, corriendo, enviados };
+  return { pres: pres.length, presCorte, corriendo, enviados };
 }
 
 // 19b: cierre de la jornada de corte (06 a 06) a las 06:05: metros, kilos y gramaje de las bobinas escaneadas.
@@ -103,8 +138,7 @@ async function cierreJornada() {
     `\n${Math.round(kg).toLocaleString("es-AR")} kg · ${gm ? f1(gm) + " g/m (mezcla " + mez + ")" : "sin gramaje"} · ${rows.length} bobinas` +
     `\n${Object.keys(pm).sort().map((k) => "CORTE-0" + k + " " + f1(pm[k] / 1000) + " km").join(" · ")}`;
   const ins = await sb.from("avisos_enviados").insert({ clave, texto: txt }); if (ins.error) return null;
-  const chats = ((await sb.from("telegram_chats").select("chat_id").eq("activo", true)).data || []).map((c: any) => c.chat_id);
-  for (const c of chats) await tg("sendMessage", { chat_id: c, text: txt });
+  for (const c of await chatsDe("duenio")) await tg("sendMessage", { chat_id: c, text: txt });
   return clave;
 }
 
