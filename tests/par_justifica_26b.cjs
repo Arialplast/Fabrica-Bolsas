@@ -1,0 +1,32 @@
+// 26b: «Fui a imprimir» y «Fui a envasar» — lo único que justifica una parada, y comprobado
+const fs=require('fs');const s=fs.readFileSync(process.argv[2],'utf8');
+const fn=n=>{const m=new RegExp('(async )?function '+n+'\\(').exec(s);if(!m)throw new Error('falta '+n);let d=0,i=m.index,par=0,j=s.indexOf('(',i);for(;;j++){if(s[j]==='(')par++;else if(s[j]===')'&&!--par)break;}j=s.indexOf('{',j);for(let k=j;;k++){if(s[k]==='{')d++;else if(s[k]==='}'&&!--d)return s.slice(i,k+1);}};
+let ok=true;const A=(v,m)=>{if(!v){ok=false;console.log('✗',m);}};
+global.escapeHtml=x=>String(x);global.OEE_MOTIVOS=['Pinchadura de globo','Otro'];
+global.OEE_MOTIVOS_C=eval(s.match(/const OEE_MOTIVOS_C=(\[[^\]]+\])/)[1]);global.PAR_JUST=eval('('+s.match(/const PAR_JUST=(\{[^}]+\})/)[1]+')');
+const G=(...n)=>n.forEach(x=>{global[x]=eval('('+fn(x)+')');});
+G('_parHora','_oeePinchSensor','_parPregHtml','_parImpPrueba','_parEnvOCs','_parEnvError','_parJustPedir','_parJustModal','parResp','_parImpEsperando','_parImpSeguir');
+const T=m=>new Date(Date.UTC(2026,11,28,12,m)).toISOString();const p={nom:'C1',desde:T(0),hasta:T(20),min:20,k:T(0),ext:1};
+const h=_parPregHtml('corte',1,[p]);const bs=h.match(/onclick="parResp\('corte',1,(\d+),/g);
+A(bs.length===OEE_MOTIVOS_C.length,'un botón por motivo, ninguno repetido');
+A(h.indexOf('Fui a imprimir')<h.indexOf('Otros motivos')&&h.indexOf('Fui a envasar')<h.indexOf('Otros motivos')&&h.indexOf('Descanso')>h.indexOf('Otros motivos'),'los dos que justifican van aparte');
+const ix=+/parResp\('corte',1,(\d+),[^>]*>🖨/.exec(h)[1];A(OEE_MOTIVOS_C[ix]==='Fui a la impresora','el botón guarda el motivo correcto');
+A(!/Justifican/.test(_parPregHtml('extrusion',1,[{...p,e0:'S',f0:0}])),'extrusión no cambia');
+const R=(o)=>({id:1,estado:'impresa',origen:'pistola',empleado_id:5,inicio:T(5),fin:T(15),...o});
+A(_parImpPrueba([R()],p,5),'bobina del operario en la parada = prueba');A(!_parImpPrueba([R({empleado_id:2})],p,5),'la de otro no');
+A(!_parImpPrueba([R({origen:'declarada_en_corte'})],p,5),'declarada en corte no');A(!_parImpPrueba([R({inicio:T(-60),fin:T(-40)})],p,5),'de otra hora no');A(!_parImpPrueba([R()],p,null),'sin operario no');
+const O=[{id:1,numero_orden:'OC-1',estado:'Pendiente'},{id:2,numero_orden:'OC-2',estado:'En proceso',orden_corte_maquinas:[{maquina_id:2}]},{id:3,numero_orden:'OC-3',estado:'Pendiente empaque',orden_corte_maquinas:[{maquina_id:1}]},{id:4,numero_orden:'OC-4',estado:'Completada',fecha_completada:T(-3000)}];
+A(_parEnvOCs(O,1,Date.parse(T(0))).map(o=>o.id).join()==='3,2','OC: las de su máquina primero, sin pendientes ni viejas');
+A(_parEnvError(null,5)&&_parEnvError(O[0],0)&&_parEnvError(O[0],1.5)&&_parEnvError({cantidad_paquetes:100},500)&&!_parEnvError({cantidad_paquetes:100},100),'validación de envasado');
+(async()=>{
+  let imp=[],falla=false,ins=[];const q={select:()=>q,neq:()=>q,gte:async()=>falla?{error:{message:'x'}}:{data:imp}};
+  global.sb={from:t=>t==='impresion_bobinas'?q:{upsert:row=>({select:()=>({single:async()=>{ins.push(row);return{data:row};}})})}};
+  global.window={_pcorteEmpleadoId:5,_pcorteOperario:'SERGIO'};global.toast=()=>{};global._parPendCorte=()=>[p];global._parBloqSeguir=()=>{};global._pcorteParPintar=()=>{};global.PARQ={corte:{mot:[]}};global.PAR_MOT_DET={};global.C={ord_corte:O};global._parOCsMaq=()=>[];
+  let html='';global.document={getElementById:()=>null,body:{insertAdjacentHTML:(a,b)=>{html=b;}}};
+  await parResp('corte',1,ix,p.k);A(ins.length===0&&/Escanearla ahora/.test(html),'sin bobina escaneada: no se guarda, pide escanear');
+  window._parImpEspera={maqId:1,i:ix,k:p.k,hasta:Date.now()+1000};A(_parImpEsperando(),'espera el escaneo');
+  imp=[R({bobinas_producidas:{numero_bobina:'BOB-07000'}})];await _parImpSeguir();A(ins.length===1&&/comprobado BOB-07000/.test(ins[0].nota)&&ins[0].motivo==='Fui a la impresora','al escanear se anota sola y comprobada');A(!_parImpEsperando(),'deja de esperar');
+  falla=true;await parResp('corte',1,ix,p.k);A(ins.length===2&&/SIN COMPROBAR/.test(ins[1].nota),'si no puede leer: no traba, sin comprobar');
+  const ie=OEE_MOTIVOS_C.indexOf('Empaque o armado de bolsones');html='';await parResp('corte',1,ie,p.k);A(ins.length===2&&/¿Qué envasaste\?/.test(html),'envasar pide OC y paquetes');
+  await parResp('corte',1,ie,p.k,'OC-3 - 40 paquetes');A(ins.length===3&&ins[2].nota==='estación · SERGIO · OC-3 - 40 paquetes','nota de envasado');
+  console.log(ok?'OK par_justifica_26b':'FAIL par_justifica_26b');process.exit(ok?0:1);})();

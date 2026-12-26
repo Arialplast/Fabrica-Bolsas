@@ -2800,7 +2800,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-26a</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-26b</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8517,7 +8517,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-26a'; // antes 2026-12-24a
+const APP_BUILD='2026-12-26b'; // 26b: tablet de corte — «Fui a imprimir» y «Fui a envasar» con comprobación (los únicos que justifican una parada) · antes 2026-12-26a
 // 19d anterior: // antes 2026-12-19c
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
@@ -66898,12 +66898,18 @@ function _parPregHtml(area,maqId,pend){
   return '<div class="ee-alarma par-preg" role="alert"><b class="tit">'+(p.sigue?'⏸ ¿POR QUÉ ESTÁ PARADA?':'⏸ ¿POR QUÉ PARÓ?')+'</b>'
     +'<span><b>'+escapeHtml(p.nom)+'</b> '+(p.sigue?'está parada desde las <b>'+_parHora(p.desde)+'</b> ('+dur+')':'estuvo parada de <b>'+_parHora(p.desde)+'</b> a <b>'+_parHora(p.hasta)+'</b> ('+dur+')')+'. Tocá el motivo:</span>'
     +(area!=='corte'&&_oeePinchSensor(p)?'<span>🔎 El sensor vio que <b>se cortó el film</b> antes de parar ('+Math.round(p.f0)+' min con el rodillo girando sin film). Si fue una pinchadura tocá ese botón; si aprovecharon para cambiar el filtro u otra cosa, tocá lo que <b>de verdad</b> se hizo en ese tiempo.</span>':'')
-    +'<div class="ee-resp par-resp">'+mots.map((mo,i)=>'<button class="ee-pesar'+(area!=='corte'&&_oeePinchSensor(p)&&mo==='Pinchadura de globo'?' prim':'')+'" onclick="parResp(\''+area+'\','+maqId+','+i+',\''+p.k+'\')">'+escapeHtml(mo)+'</button>').join('')+'</div>'
+    +(()=>{const bt=(mo,i)=>'<button class="ee-pesar'+(area!=='corte'&&_oeePinchSensor(p)&&mo==='Pinchadura de globo'?' prim':'')+'" onclick="parResp(\''+area+'\','+maqId+','+i+',\''+p.k+'\')">'+escapeHtml(mo)+'</button>';
+      const J=area==='corte'&&typeof PAR_JUST!=='undefined'?PAR_JUST:{};   // 26b: los dos que justifican van arriba y aparte
+      const ju=mots.map((mo,i)=>J[mo]?bt(mo,i).replace('class="ee-pesar"','class="ee-pesar prim par-just"').replace(escapeHtml(mo)+'</button>',escapeHtml(J[mo])+'</button>'):'').join('');
+      const re=mots.map((mo,i)=>J[mo]?'':bt(mo,i)).join('');
+      return ju?'<span class="sub"><b>Justifican la parada</b> (el sistema lo comprueba):</span><div class="ee-resp par-resp">'+ju+'</div><span class="sub"><b>Otros motivos</b> (quedan anotados, no justifican):</span><div class="ee-resp par-resp">'+re+'</div>'
+        :'<div class="ee-resp par-resp">'+re+'</div>';})()
     +'<span class="sub">'+(pend.length>1?'Quedan '+(pend.length-1)+' parada'+(pend.length===2?'':'s')+' más sin motivo en este turno. ':'')+'Un toque y listo: queda registrado para el informe de paradas.</span></div>';
 }
 async function parResp(area,maqId,i,k,det){
   const esC=area==='corte';const mot=(esC?OEE_MOTIVOS_C:OEE_MOTIVOS)[i];if(!mot)return;
   // 08b: «Otro» sin detalle no explica nada (el informe lo cuenta como sin explicar): se pide qué pasó
+  if(esC&&PAR_JUST[mot]&&det==null){await _parJustPedir(maqId,i,k,mot);return;}   // 26b: envasar e imprimir se comprueban antes de anotar
   if(PAR_MOT_DET[mot]&&det==null){_parOtroPedir(area,maqId,i,k);return;}   // 10a: «Otro» y las roturas piden detalle
   // 10a (German 10/12: «lo de sin programa es falso»): no se acepta si la máquina tiene OC pendientes o en proceso asignadas
   if(esC&&mot==='Sin programa'){const ocs=_parOCsMaq(maqId);if(ocs.length){_parSinProgNo(ocs);return;}}
@@ -66932,6 +66938,79 @@ function _parSinProgNo(ocs){
     +'<div style="font-size:15px;color:var(--text2);">Tocá el motivo real de la parada (ej: «Sin bobinas», «Cambio de pedido», «Falta de operario»).</div>'
     +'<div class="btn-grp" style="margin-top:10px;"><button class="btn btn-primary" onclick="document.getElementById(\'parotro-modal\').remove()">Volver</button></div></div></div>');
 }
+// ============================================================
+//  26b — LO ÚNICO QUE JUSTIFICA UNA PARADA DE CORTE: ENVASAR O IMPRIMIR, Y COMPROBADO
+//  (German 26/12: «la única justificación válida es que hayan envasado o que vayan a la impresora; tengo miedo
+//  que si les dejo el botón libre me pongan eso para justificar cualquier cosa»)
+//  · Imprimir: tiene que haber una bobina escaneada en la impresora por ESE operario durante la parada.
+//    Si no la hay, puede escanearla ahí mismo; o anotarlo igual, pero queda «SIN COMPROBAR».
+//  · Envasar: elige la OC y escribe cuántos paquetes. El informe lo cruza con la producción declarada de esa OC.
+//  Nunca frena al turno: si falla la lectura, se anota «sin comprobar».
+// ============================================================
+const PAR_JUST={'Fui a la impresora':'🖨 Fui a imprimir','Empaque o armado de bolsones':'📦 Fui a envasar'};
+// Pura: la bobina que prueba que ese operario estuvo en la impresora durante la parada (± 10 min), o null.
+// No sirve la «declarada en corte» (no pasó por el escáner de la impresora) ni la que escaneó otro.
+function _parImpPrueba(rows,p,empId){
+  const a=new Date(p.desde).getTime()-600000,z=new Date(p.hasta).getTime()+600000;
+  return (rows||[]).find(r=>r.estado!=='anulada'&&r.origen!=='declarada_en_corte'&&r.inicio&&empId!=null&&String(r.empleado_id)===String(empId)
+    &&[r.inicio,r.fin].some(x=>x&&new Date(x).getTime()>=a&&new Date(x).getTime()<=z))||null;
+}
+// Pura: OC que se pueden haber envasado: de esta cortadora primero; abiertas o cerradas en las últimas 24 h.
+function _parEnvOCs(ocs,maqId,ahora){
+  const de=o=>(o.orden_corte_maquinas||[]).some(x=>String(x.maquina_id)===String(maqId));
+  return (ocs||[]).filter(o=>o.estado==='En proceso'||o.estado==='Pendiente empaque'||(o.estado==='Completada'&&o.fecha_completada&&ahora-new Date(o.fecha_completada).getTime()<86400000))
+    .sort((x,y)=>(de(y)-de(x))||String(y.numero_orden).localeCompare(String(x.numero_orden))).slice(0,10);
+}
+function _parJustModal(tit,html){
+  document.getElementById('parotro-modal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-overlay" id="parotro-modal" style="z-index:2147483100;"><div class="modal-card" style="max-width:680px;width:94%;"><div class="modal-title">'+escapeHtml(tit)+'</div>'+html+'</div></div>');
+}
+async function _parJustPedir(maqId,i,k,mot){
+  const pend=_parPendCorte(),p=(k?pend.find(x=>String(x.k)===String(k)):null)||pend[0];
+  if(!p){toast('Esa parada ya tiene motivo','amber');_parBloqSeguir('corte');return;}
+  if(mot==='Fui a la impresora'){
+    let rows=[],falla=false;
+    try{const{data,error}=await sb.from('impresion_bobinas').select('id,empleado_id,inicio,fin,estado,origen,bobinas_producidas(numero_bobina)').neq('estado','anulada').gte('created_at',new Date(new Date(p.desde).getTime()-6*3600000).toISOString());
+      if(error)throw error;rows=data||[];}catch(e){falla=true;console.warn('impresora',e);}
+    if(falla){await parResp('corte',maqId,i,p.k,'SIN COMPROBAR (no se pudo leer la impresora)');return;}
+    const b=_parImpPrueba(rows,p,window._pcorteEmpleadoId);
+    if(b){await parResp('corte',maqId,i,p.k,'comprobado '+((b.bobinas_producidas&&b.bobinas_producidas.numero_bobina)||'bobina '+b.id));return;}
+    _parJustModal('🖨 No hay ninguna bobina escaneada en la impresora','<div style="font-size:16px;color:var(--text2);line-height:1.5;margin-bottom:12px;">'+(window._pcorteOperario?escapeHtml(window._pcorteOperario)+': e':'E')+'n esa parada no figura ninguna bobina a tu nombre en la impresora. Para que quede <b>justificada</b>, escaneala.</div>'
+      +'<div class="btn-grp" style="flex-wrap:wrap;gap:10px;"><button class="btn btn-primary" style="font-size:18px;font-weight:800;" onclick="_parImpEscanear('+maqId+','+i+',\''+p.k+'\')">🖨 Escanearla ahora</button>'
+      +'<button class="btn" onclick="document.getElementById(\'parotro-modal\').remove()">Elegir otro motivo</button>'
+      +'<button class="btn btn-sm" onclick="document.getElementById(\'parotro-modal\').remove();parResp(\'corte\','+maqId+','+i+',\''+p.k+'\',\'SIN COMPROBAR\')">Anotar igual, sin comprobar</button></div>');
+    return;
+  }
+  const L=_parEnvOCs(C.ord_corte,maqId,Date.now());window._parEnvOC=null;
+  _parJustModal('📦 ¿Qué envasaste?','<div style="font-size:16px;color:var(--text2);margin-bottom:8px;">1 · Tocá la orden</div><div id="parenv-ocs" style="display:grid;gap:8px;max-height:38vh;overflow:auto;margin-bottom:12px;">'
+    +(L.length?L.map(o=>'<button class="btn" data-oc="'+o.id+'" style="text-align:left;font-size:16px;padding:12px;" onclick="_parEnvElegir('+o.id+')"><b>'+escapeHtml(o.numero_orden||'')+'</b> · '+escapeHtml(o.cliente||'')+'</button>').join(''):'<div style="font-size:15px;">No hay órdenes para envasar. Elegí otro motivo.</div>')+'</div>'
+    +'<label for="parenv-n" style="display:block;font-size:16px;color:var(--text2);margin-bottom:6px;">2 · ¿Cuántos paquetes?</label><input id="parenv-n" type="number" inputmode="numeric" min="1" style="width:180px;font-size:26px;font-weight:800;padding:8px 12px;">'
+    +'<div id="parotro-err" style="color:var(--red);font-size:15px;min-height:20px;margin-top:6px;"></div>'
+    +'<div class="btn-grp" style="margin-top:6px;"><button class="btn btn-primary" style="font-size:18px;" onclick="_parEnvOk('+maqId+','+i+',\''+p.k+'\')">Guardar</button><button class="btn" onclick="document.getElementById(\'parotro-modal\').remove()">Elegir otro motivo</button></div>');
+}
+function _parEnvElegir(id){window._parEnvOC=id;document.querySelectorAll('#parenv-ocs [data-oc]').forEach(b=>{const s=b.getAttribute('data-oc')===String(id);b.style.borderColor=s?'var(--green)':'';b.style.borderWidth=s?'3px':'';b.setAttribute('aria-pressed',s?'true':'false');});document.getElementById('parenv-n')?.focus();}
+// Pura: null si está bien, o el texto del error
+function _parEnvError(oc,n){
+  if(!oc)return 'Tocá la orden que envasaste.';
+  if(!(n>0)||n!==Math.floor(n))return 'Escribí cuántos paquetes hiciste.';
+  const t=parseFloat(oc.cantidad_paquetes)||0;if(t>0&&n>t*1.2)return 'La orden entera es de '+t.toLocaleString('es-AR')+' paquetes. Revisá el número.';
+  return null;
+}
+function _parEnvOk(maqId,i,k){
+  const oc=(C.ord_corte||[]).find(o=>o.id===window._parEnvOC)||null,n=parseFloat((document.getElementById('parenv-n')||{}).value);
+  const er=_parEnvError(oc,n);if(er){const e=document.getElementById('parotro-err');if(e)e.textContent=er;return;}
+  document.getElementById('parotro-modal')?.remove();
+  parResp('corte',maqId,i,k,oc.numero_orden+' - '+n+' paquetes');
+}
+// «Escanearla ahora»: pasa la pistola a la impresora y deja 5 min sin preguntar; al leer la bobina, la parada se anota sola.
+function _parImpEscanear(maqId,i,k){
+  window._parImpEspera={maqId,i,k,hasta:Date.now()+5*60000};
+  document.getElementById('parotro-modal')?.remove();document.getElementById('parbloq-modal')?.remove();window._parScanPend=null;
+  _impActivar();setTimeout(()=>document.getElementById('pcorte-pistola-input')?.focus(),80);
+}
+function _parImpEsperando(){const w=window._parImpEspera;return !!(w&&Date.now()<w.hasta);}
+async function _parImpSeguir(){const w=window._parImpEspera;if(!w)return;window._parImpEspera=null;if(Date.now()>=w.hasta)return;
+  try{await parResp('corte',w.maqId,w.i,w.k);}catch(e){console.warn('impresora: motivo',e);}}
 function _parOtroPedir(area,maqId,i,k){
   const _mot=(area==='corte'?OEE_MOTIVOS_C:OEE_MOTIVOS)[i]||'Otro';
   document.getElementById('parotro-modal')?.remove();
@@ -67003,6 +67082,7 @@ async function _parFrenaCorte(raw){
     if(!m||OEEC_MAQS.indexOf(m)<0)return false;
     await _pcorteParCargar(true);   // datos frescos: no frenar por una parada que ya terminó
     if(PARQ.corte.maq!==m)return false;
+    if(window._parImpEspera&&_parImpEsperando()&&window._pcorteImpresora&&!esEscaneoDeOC(raw))return false;   // 26b: está escaneando la bobina de la impresora
     const b=_parBloqueantes('corte',_parPendCorte(),_parBloqDesde('corte'));
     if(!b.length)return false;
     window._parScanPend=raw;
@@ -67067,7 +67147,7 @@ function _pcorteParPintar(){
   if(el.innerHTML!==h)el.innerHTML=h;
   // 19e: la pregunta aparece sola a pantalla completa (no espera al próximo escaneo) y no se cierra hasta contestar
   try{const pg=document.getElementById('page-panel-corte');const vis=pg&&pg.classList.contains('active');
-    if(vis&&b.length&&!document.querySelector('.modal-overlay')){_parBloqModal(b[0].sigue?'¿Por qué está parada?':'Antes de seguir, contestá por qué paró',_parPregHtml('corte',PARQ.corte.maq,b),true);_pcBeep(2);}
+    if(vis&&b.length&&!_parImpEsperando()&&!document.querySelector('.modal-overlay')){_parBloqModal(b[0].sigue?'¿Por qué está parada?':'Antes de seguir, contestá por qué paró',_parPregHtml('corte',PARQ.corte.maq,b),true);_pcBeep(2);}
     if(!b.length){const mo=document.getElementById('parbloq-modal');if(mo&&!window._parScanPend&&!window._eeFrenoActivo)mo.remove();}}catch(e){}
 }
 // 19e: «Escaneá la bobina» en el momento. La base (corte_permiso) mira las pistas del PLC 2: si una pista sigue cortando y la
@@ -67117,7 +67197,7 @@ function _pcorteParIniciar(){
   if(!PARQ.corte.timer)PARQ.corte.timer=setInterval(()=>{const pg=document.getElementById('page-panel-corte');if(pg&&pg.classList.contains('active'))_pcorteParCargar();},60000);
 }
 // Pura. PL=[[causa,minutos]] ; o={dias,kgHora,mkg,pres,cut} (minutos). Devuelve filas por semana, meta de % cortando y lo que se gana.
-const OEE_COMO={'Cambio de pedido o de medida':'Agrupar en el programa las órdenes de la misma medida; dejar la bobina y los insumos listos antes de terminar la anterior.','Cambio de bobina':'Bobina siguiente al pie de máquina antes de que termine la que está; bobinas más largas en las medidas que más rotan.','Empaque o armado de bolsones':'Que el armado no lo haga el cortador con la máquina parada: ayudante o armado en tandas.','Sin bobinas (espera de extrusión)':'Stock de bobinas de las medidas que más rotan; programar extrusión un turno antes que el corte.','Falta de operario':'Reemplazo definido en el Rol semanal; un segundo que sepa cada máquina.','Rotura o ajuste de máquina':'Anotar qué se rompió cada vez; con tres roturas iguales, mantenimiento preventivo de esa pieza.','Cambio de teflón':'Si se repite seguido en la misma máquina: teflón de mejor calidad o revisar la temperatura de sellado.','Resistencia (no calienta / no sella)':'Resistencias de repuesto al pie de máquina; si falla siempre la misma, revisar conexión y fusible.','Pirómetro de una pista':'Ver qué pista se repite en el detalle: si es siempre la misma, cambiar la termocupla.','Una pista no anda':'Ver qué pista se repite en el detalle y revisar esa pieza en el mantenimiento.','Otro problema eléctrico':'Leer el detalle: con tres iguales, mantenimiento preventivo.','Otro problema mecánico':'Leer el detalle: con tres iguales, mantenimiento preventivo.','Limpieza':'Fijar un momento del turno y un tiempo estándar.','Sin programa':'Programa de corte cargado antes de empezar el turno.','Microparadas':'Mirar qué producto y qué máquina las concentran (Ritmo por producto).','Sin clasificar':'Cargar el motivo de cada parada en el momento: sin motivo no se puede mejorar.','Máquina sin usar':'Ver si es empaque a mano, espera de bobinas o falta de cortador, y clasificarlo.','Otro':'Si «Otro» es grande, falta un motivo en la lista: avisar cuál.'};
+const OEE_COMO={'Fui a la impresora':'Imprimir en tandas con las dos cortadoras cubiertas, para que ninguna quede parada mientras se imprime.','Cambio de pedido o de medida':'Agrupar en el programa las órdenes de la misma medida; dejar la bobina y los insumos listos antes de terminar la anterior.','Cambio de bobina':'Bobina siguiente al pie de máquina antes de que termine la que está; bobinas más largas en las medidas que más rotan.','Empaque o armado de bolsones':'Que el armado no lo haga el cortador con la máquina parada: ayudante o armado en tandas.','Sin bobinas (espera de extrusión)':'Stock de bobinas de las medidas que más rotan; programar extrusión un turno antes que el corte.','Falta de operario':'Reemplazo definido en el Rol semanal; un segundo que sepa cada máquina.','Rotura o ajuste de máquina':'Anotar qué se rompió cada vez; con tres roturas iguales, mantenimiento preventivo de esa pieza.','Cambio de teflón':'Si se repite seguido en la misma máquina: teflón de mejor calidad o revisar la temperatura de sellado.','Resistencia (no calienta / no sella)':'Resistencias de repuesto al pie de máquina; si falla siempre la misma, revisar conexión y fusible.','Pirómetro de una pista':'Ver qué pista se repite en el detalle: si es siempre la misma, cambiar la termocupla.','Una pista no anda':'Ver qué pista se repite en el detalle y revisar esa pieza en el mantenimiento.','Otro problema eléctrico':'Leer el detalle: con tres iguales, mantenimiento preventivo.','Otro problema mecánico':'Leer el detalle: con tres iguales, mantenimiento preventivo.','Limpieza':'Fijar un momento del turno y un tiempo estándar.','Sin programa':'Programa de corte cargado antes de empezar el turno.','Microparadas':'Mirar qué producto y qué máquina las concentran (Ritmo por producto).','Sin clasificar':'Cargar el motivo de cada parada en el momento: sin motivo no se puede mejorar.','Máquina sin usar':'Ver si es empaque a mano, espera de bobinas o falta de cortador, y clasificarlo.','Otro':'Si «Otro» es grande, falta un motivo en la lista: avisar cuál.'};
 function _oeeCostoCausas(PL,o){
   const sem=7/Math.max(1,o.dias||7);const NOEV=/Descanso|comida/i,GRIS=/Sin clasificar|sin usar/i;
   const filas=(PL||[]).filter(x=>x[1]>0).map(x=>{const hSem=x[1]/60*sem;const kgSem=hSem*(o.kgHora||0);return {causa:x[0],min:x[1],hSem,kgSem,pSem:kgSem*(o.mkg||0),evitable:!NOEV.test(x[0]),gris:GRIS.test(x[0]),como:OEE_COMO[x[0]]||''};});
@@ -67129,7 +67209,7 @@ function oeeAlPlan(){const v=OEE._metaA;if(!(v>0)){toast('Todavía no hay meta c
   if(ya){ya.v=v;ya.off=false;}else L.push({t:'paradas',desde:1,hasta:N-1,costo:0,v});_pmpEscGuardar();PMP.memo=null;toast('✓ «Bajar las paradas de corte» a '+v+' % quedó en el Plan '+E.sel,'green');goAdmin('plan-medio');}
 // 10a (German 10/12: «rotura o ajuste no dice nada: que especifiquen — cambio de teflón, resistencia, una pista, el pirómetro…»):
 // «Rotura o ajuste de máquina» se reemplaza por lo que de verdad pasa. Las filas viejas con ese motivo siguen valiendo en el informe.
-const OEE_MOTIVOS_C=['Cambio de bobina','Cambio de pedido o de medida','Empaque o armado de bolsones','Sin bobinas (espera de extrusión)','Falta de operario','Cambio de teflón','Resistencia (no calienta / no sella)','Pirómetro de una pista','Una pista no anda','Otro problema eléctrico','Otro problema mecánico','Limpieza','Descanso o comida','Baño / necesidad personal','Sin programa','Otro'];
+const OEE_MOTIVOS_C=['Cambio de bobina','Cambio de pedido o de medida','Empaque o armado de bolsones','Fui a la impresora','Sin bobinas (espera de extrusión)','Falta de operario','Cambio de teflón','Resistencia (no calienta / no sella)','Pirómetro de una pista','Una pista no anda','Otro problema eléctrico','Otro problema mecánico','Limpieza','Descanso o comida','Baño / necesidad personal','Sin programa','Otro'];
 // 10a: motivos que no se aceptan sin detalle escrito (qué pista, qué se rompió). Texto = lo que se le pide al operario.
 const PAR_MOT_DET={'Otro':'Escribí qué se hizo en ese tiempo (ej: «cambiamos el filtro y limpiamos el cabezal»).',
   'Pirómetro de una pista':'¿Qué pista y qué hiciste? (ej: «pista 3, el pirómetro marcaba 0, lo reapreté»).',
@@ -77918,7 +77998,7 @@ async function _impEscanear(b,origen,nota){
   await _impCargar(true);
   if(IMP.err){_pcorteFeedback('✕ No pude leer la impresora: '+IMP.err,'var(--red)','error');return;}
   const viva=IMP.rows.find(r=>r.bobina_producida_id===b.id);
-  if(viva&&viva.estado==='imprimiendo')return _impTerminar(viva.id,'pistola');
+  if(viva&&viva.estado==='imprimiendo'){await _impTerminar(viva.id,'pistola');if(window._parImpEspera)await _parImpSeguir();return;}
   if(viva){_pcorteFeedback('✕ La bobina '+nro+' ya se imprimió.','var(--red)','error',
     {titulo:'✕ YA SE IMPRIMIÓ',numero:nro,detalle:(viva.fin?'el '+_cvvFH(viva.fin):'')+' · no se registra dos veces'});return;}
   if(!b.en_stock){_pcorteFeedback('✕ La bobina '+nro+' ya no está en stock (se cortó o se vendió).','var(--red)','error');return;}
@@ -77934,6 +78014,7 @@ async function _impEscanear(b,origen,nota){
   _pcorteFeedback('🖨 Bobina '+nro+' ENTRÓ a la impresora'+(oc?' · '+oc.numero_orden:''),'var(--green)','ok',
     {titulo:'🖨 ENTRÓ A LA IMPRESORA',numero:nro,detalle:(oc?oc.numero_orden+' · '+(oc.cliente||'')+' · ':'')+(parseFloat(b.metros_reales)||0).toLocaleString('es-AR')+' m · escaneala otra vez al sacarla'});
   await _impCargar(true);_pintarPanelCorte();
+  if(window._parImpEspera)await _parImpSeguir();   // 26b: si venía de «Fui a imprimir», la parada queda anotada y comprobada
 }
 async function _impTerminar(id,como,nota){
   const r=IMP.rows.find(x=>x.id===id);
