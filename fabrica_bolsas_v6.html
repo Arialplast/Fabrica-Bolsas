@@ -2800,7 +2800,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-26c</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-26d</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8517,7 +8517,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-26c'; // 26c: ⏱ Uso del tiempo del corte (OEE de corte, G1) en la ficha Producción y costos · 26b: tablet de corte — «Fui a imprimir» y «Fui a envasar» con comprobación (los únicos que justifican una parada) · antes 2026-12-26a
+const APP_BUILD='2026-12-26d'; // 26d: 👷 Extrusores · quién viene bien y quién no (Extrusión en vivo): eficiencia, uso, ritmo, en peso, sin corregir, paradas · 26c: ⏱ Uso del tiempo del corte (OEE de corte, G1) en la ficha Producción y costos · 26b: tablet de corte — «Fui a imprimir» y «Fui a envasar» con comprobación (los únicos que justifican una parada) · antes 2026-12-26a
 // 19d anterior: // antes 2026-12-19c
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
@@ -13834,6 +13834,9 @@ async function renderExtrusionVivo(){
     // 07v: respuestas de los operarios (tabla nueva: si no existe, sigue sin ellas)
     let resp=[];try{const rr=await sb.from('plc_respuestas').select('*').gte('creado_en',desde2).order('creado_en');if(!rr.error)resp=rr.data||[];}catch(e){}
     EVV.resp=resp;
+    // 26d: motivos de paradas de extrusión (para no cargarle al extrusor la falta de MP) y velocidades estándar (cacheadas 30 min)
+    try{const rp=await sb.from('paradas_motivos').select('maquina_id,desde,hasta,minutos,motivo').eq('area','extrusion').gte('desde',desde2).order('desde');EVV.parMot=rp.error?[]:(rp.data||[]);}catch(e){EVV.parMot=[];}
+    if(typeof _velAsegurar==='function'&&!(VEL.datos&&Date.now()-VEL.datos.ts<30*60000))_velAsegurar(60000).catch(()=>{});
     _plcVivoPush(re.data||[]);
     const bobinas=(rb.data||[]).filter(b=>!b.anulada);
     const porCierre=new Map();bobinas.forEach(b=>{if(b.plc_cierre_id)porCierre.set(b.plc_cierre_id,b);});
@@ -14078,6 +14081,105 @@ function _evvTabla(){
         +'<td>'+_evvF(o.kgh,1)+'</td><td class="l">'+(b&&b.peso_origen?(b.peso_origen==='balanza'?'<span class="evx-tag ok">BALANZA</span>':'<span class="evx-tag mut">MANUAL</span>'):'')+'</td><td class="l">'+_evvRxTag(o.rx,o.resp)+'</td><td class="l">'+_evvAvisos(o,cfgP).join(' ')+'</td></tr>';}).join('')
       :'<tr><td colspan="15" class="l mut">Sin cierres para este filtro.</td></tr>')+'</tbody>';
 }
+// ===== 26d: 👷 EXTRUSORES · QUIÉN VIENE BIEN Y QUIÉN NO (Extrusión en vivo) =====
+// German: «en corte en vivo esto está bueno como indicador… fijate qué hay y proponeme algo» (26/12).
+// Cada bobina es de quien la cargó (bobinas_producidas.operario): su intervalo de máquina (cierre anterior →
+// su cierre) y sus kg son de él. Esperado = minutos imputables × kg/h estándar de ESA máquina con ESE tipo
+// de bobina (Velocidades reales, mediana 28 días). No se le cuentan: paradas con motivo «Falta de materia
+// prima» o «Corte de luz», ni paradas de 6 h o más sin motivo (máquina apagada: fin de semana, sin programa).
+const EVO_EXCUSA=['Falta de materia prima','Corte de luz'];
+const EVO_APAGADA_MIN=360;
+const EVO_LARGA_MIN=20;
+function _evoStd(extId,tipoId){
+  const D=(typeof VEL!=='undefined')&&VEL.datos;if(!D||!D.maqs)return null;
+  const M=D.maqs.find(m=>String(m.ext&&m.ext.id)===String(extId));if(!M)return null;
+  const t=(M.tipos||[]).find(x=>String(x.id)===String(tipoId));
+  if(t&&t.std>0)return t.std;
+  const tipo=(C.bobinas||[]).find(x=>String(x.id)===String(tipoId));
+  const k=tipo&&M.kghModelo?M.kghModelo(parseFloat(tipo.kg_por_metro)):null;
+  return k>0?k:null;
+}
+// Pura. maqs: las de renderExtrusionVivo (con bobs ya marcadas con rx); sinPlc: [{e,bs}]; parMot: paradas_motivos
+function _evoOps(maqs,sinPlc,parMot,t0,stdFn){
+  const P={};
+  const get=n=>P[n]||(P[n]={nom:n,kg:0,nBob:0,ms:new Set(),minImp:0,minProd:0,minExc:0,kgEf:0,kgEsp:0,kgRit:0,espRit:0,nPeso:0,nJuz:0,nSinCorr:0,nLarga:0,minLarga:0,nSinMot:0});
+  const exT={};let minApag=0;
+  const solap=(xs,a,z)=>xs.reduce((s,p)=>s+Math.max(0,Math.min(z,p.z)-Math.max(a,p.a)),0)/60000;
+  (maqs||[]).forEach(m=>{
+    const id=String(m.ext.id);
+    const pm=(parMot||[]).filter(p=>String(p.maquina_id)===id&&p.desde).map(p=>{const a=new Date(p.desde).getTime();
+      return{a,z:p.hasta?new Date(p.hasta).getTime():a+(parseFloat(p.minutos)||0)*60000,mot:p.motivo||''};}).sort((x,y)=>x.a-y.a);
+    pm.forEach((p,i)=>{if(pm[i+1]&&pm[i+1].a<p.z)p.z=pm[i+1].a;});   // encimadas: corta en la siguiente (10j)
+    const exc=pm.filter(p=>EVO_EXCUSA.includes(p.mot)&&p.z>p.a);
+    exc.forEach(p=>{const mi=Math.max(0,Math.min(p.z,Date.now())-Math.max(p.a,t0))/60000;if(mi>0)exT[p.mot]=(exT[p.mot]||0)+mi;});
+    const pars=_evvParadas(m.mins,EVO_LARGA_MIN).map(p=>{const a=new Date(p.desde).getTime(),z=a+p.min*60000;
+      const q=pm.find(x=>x.a<z&&x.z>a);return{a,z,min:p.min,mot:q?q.mot:null};});
+    const apag=pars.filter(p=>!p.mot&&p.min>=EVO_APAGADA_MIN);
+    apag.forEach(p=>{minApag+=p.min;});
+    (m.bobs||[]).forEach(o=>{
+      if(!o.b||!String(o.b.operario||'').trim())return;
+      const O=get(String(o.b.operario).trim());
+      O.ms.add(m.ext.nombre);O.nBob++;const kg=_evvKgNeto(o.b);O.kg+=kg;
+      if(o.dg!=null){O.nJuz++;if(_evvJuicio(o.dg*100).k==='ok')O.nPeso++;}
+      if(o.rx&&(o.rx.estado==='nada'||o.rx.estado==='reves'))O.nSinCorr++;
+      const c=o.c;if(!c||!c.desde||c.descartado||!(c.minProd>0)||!(kg>0))return;
+      const a=new Date(c.desde).getTime(),z=new Date(c.cerrado_en).getTime();
+      if(a<t0-30*60000||z<=a)return;   // la bobina empezó antes del período: no se puede repartir su tiempo
+      const std=stdFn(m.ext.id,o.b.bobina_tipo_id);if(!(std>0))return;
+      const ex=solap(exc,a,z)+solap(apag,a,z);
+      const imp=Math.max(c.minProd,(z-a)/60000-ex);
+      O.minImp+=imp;O.minProd+=c.minProd;O.minExc+=ex;O.kgEf+=kg;O.kgEsp+=imp/60*std;
+      if(o.kgh>0){O.kgRit+=kg;O.espRit+=c.minProd/60*std;}
+    });
+    pars.forEach(p=>{
+      if(p.mot&&EVO_EXCUSA.includes(p.mot))return;
+      if(!p.mot&&p.min>=EVO_APAGADA_MIN)return;
+      const o=(m.bobs||[]).find(x=>x.b&&String(x.b.operario||'').trim()&&x.c&&x.c.desde&&new Date(x.c.desde).getTime()<=p.a&&p.a<new Date(x.c.cerrado_en).getTime());
+      if(!o)return;
+      const O=get(String(o.b.operario).trim());O.nLarga++;O.minLarga+=p.min;if(!p.mot)O.nSinMot++;
+    });
+  });
+  (sinPlc||[]).forEach(x=>(x.bs||[]).forEach(b=>{if(!String(b.operario||'').trim())return;const O=get(String(b.operario).trim());O.ms.add(x.e.nombre);O.nBob++;O.kg+=_evvKgNeto(b);}));
+  const L=Object.values(P).map(O=>Object.assign(O,{
+    maqs:[...O.ms].sort().map(n=>String(n).replace('EXT-0','E')).join(' + '),
+    efic:O.kgEsp>0?O.kgEf/O.kgEsp:null,uso:O.minImp>0?O.minProd/O.minImp:null,
+    ritmo:O.espRit>0?O.kgRit/O.espRit:null,peso:O.nJuz?O.nPeso/O.nJuz:null}))
+    .sort((a,b)=>(a.efic==null?9:a.efic)-(b.efic==null?9:b.efic));
+  return{L,exT,minApag};
+}
+const _EVO_EXPL={
+  efic:'Kilos que sacó ÷ los que tendría que haber sacado con las máquinas a su cargo, a la velocidad estándar de cada máquina con ese tipo de bobina (mediana medida de 28 días = 100 %). No le cuenta las paradas por falta de materia prima o corte de luz, ni las máquinas apagadas (6 h o más paradas sin motivo). Verde ≥ 95 % · ámbar 85–95 % · rojo < 85 %.',
+  uso:'Del tiempo que las máquinas estuvieron a su cargo, cuánto estuvieron produciendo. Si es bajo, estuvieron paradas con él en planta: mirá las paradas.',
+  ritmo:'Kg/h mientras producía, contra el estándar de esa máquina con esa bobina. Si es bajo, tuvo las máquinas lentas.',
+  peso:'Bobinas que salieron dentro del rango de peso de la orden (el mismo criterio de la carga). Si es bajo, regala material o hace bobinas livianas.',
+  corr:'Pesadas fuera de rango que no corrigió, o corrigió al revés (el sistema le avisa en la estación).',
+  larga:'Paradas de '+EVO_LARGA_MIN+' minutos o más en sus bobinas, sin contar falta de materia prima ni corte de luz. Entre paréntesis, las que no tienen motivo: tienen que tenerlo todas.',
+  hm:'Horas-máquina a su cargo (suma de las máquinas): las que cuentan para la eficiencia.'
+};
+function _evoOpsHTML(R){
+  if(!R||!R.L.length)return '';
+  const sinStd=!(typeof VEL!=='undefined'&&VEL.datos);
+  const pc=v=>v==null?'—':Math.round(v*100)+' %';const c3=(v,a,b)=>v==null?'':v>=a?'':v>=b?'warnTxt':'badTxt';
+  const th=(t,k)=>'<th title="'+escapeHtml(_EVO_EXPL[k]||'')+'">'+t+' <span class="cpz-i">ⓘ</span></th>';
+  let h='<section class="evx-sec"><div class="evx-sechead"><h2>Extrusores · quién viene bien y quién no · últimas '+EVV.horas+' h</h2><span class="evx-lbl">ordenados del peor al mejor</span></div>'
+    +'<div class="cpz-lee"><b>Cómo se lee:</b> mirá primero la <b>eficiencia</b> (columna grande). Si está en rojo, las de al lado te dicen <b>por qué</b>: uso bajo = máquinas paradas · ritmo bajo = máquinas lentas · en peso bajo = regala material o salen livianas · sin corregir = no hizo caso al aviso de peso · paradas = se fue de las máquinas. Pasá el mouse por ⓘ para la cuenta exacta.'
+    +(sinStd?' <b class="warnTxt">Calculando las velocidades estándar: la eficiencia aparece en el próximo refresco.</b>':'')+'</div>'
+    +'<div class="evx-panel evx-tw cpz"><table><thead><tr><th class="l">Extrusor</th>'+th('Eficiencia','efic')+th('Uso de las máquinas','uso')+th('Ritmo','ritmo')+th('En peso','peso')+th('Sin corregir','corr')+th('Paradas ≥ '+EVO_LARGA_MIN+' min','larga')+'<th>Kg neto</th><th>Bobinas</th>'+th('Horas-máq.','hm')+'</tr></thead><tbody>';
+  R.L.forEach(o=>{h+='<tr><td class="l"><b>'+escapeHtml(o.nom)+'</b>'+(o.maqs?' <span class="mut">'+escapeHtml(o.maqs)+'</span>':'')+'</td>'
+    +'<td class="cpz-big '+c3(o.efic,.95,.85)+'"><b>'+pc(o.efic)+'</b></td>'
+    +'<td class="'+c3(o.uso,.9,.8)+'">'+pc(o.uso)+'</td><td class="'+c3(o.ritmo,.95,.85)+'">'+pc(o.ritmo)+'</td>'
+    +'<td class="'+c3(o.peso,.9,.8)+'">'+pc(o.peso)+(o.nJuz?' <span class="mut">('+o.nPeso+'/'+o.nJuz+')</span>':'')+'</td>'
+    +'<td class="'+(o.nSinCorr?'badTxt':'')+'">'+(o.nSinCorr||'—')+'</td>'
+    +'<td class="'+(o.nSinMot?'badTxt':o.nLarga?'warnTxt':'')+'">'+(o.nLarga?o.nLarga+' · '+_evvF(o.minLarga)+' min'+(o.nSinMot?' <span>('+o.nSinMot+' sin motivo)</span>':''):'—')+'</td>'
+    +'<td>'+_evvF(o.kg)+'</td><td>'+o.nBob+'</td><td>'+(o.minImp?_evvF(o.minImp/60,1):'—')+'</td></tr>';});
+  h+='</tbody></table></div>';
+  const ex=Object.entries(R.exT||{}).filter(([,v])=>v>=1).sort((a,b)=>b[1]-a[1]);
+  if(ex.length||R.minApag)h+='<div class="cpz-lee" style="margin-top:8px"><b>No cuenta contra los extrusores:</b> '
+    +ex.map(([k,v])=>escapeHtml(k)+' '+(v>=90?_evvF(v/60,1)+' h':_evvF(v)+' min')).join(' · ')
+    +(R.minApag?(ex.length?' · ':'')+'máquinas apagadas (6 h o más sin motivo) '+_evvF(R.minApag/60,1)+' h':'')
+    +(R.exT&&R.exT['Falta de materia prima']>=60?' — <b class="warnTxt">la falta de materia prima es producción perdida de la planta: es plata, aunque no sea culpa del extrusor.</b>':'')+'</div>';
+  return h+'</section>';
+}
 function _evvPintar(w,maqs,bobsSinPlc,bobinas,cfgP,t0){
   const N=EVV.horas*60,t1=Date.now();
   // ---- resumen de planta
@@ -14193,6 +14295,7 @@ function _evvPintar(w,maqs,bobsSinPlc,bobinas,cfgP,t0){
   EVV.filas=maqs.flatMap(m=>m.bobs.map(o=>Object.assign({maq:m.ext.nombre,ext:m.ext},o))).sort((a,b)=>(new Date(b.c.cerrado_en)-new Date(a.c.cerrado_en))||_extCmp(a.ext,b.ext));   // 13a: a igual hora, por número de máquina
   const fil=['Todas',...maqs.map(m=>m.ext.nombre),'Con aviso'];
   if(!fil.includes(EVV.filtro))EVV.filtro='Todas';
+  try{h+=_evoOpsHTML(_evoOps(maqs,bobsSinPlc,EVV.parMot||[],t0,_evoStd));}catch(e){console.warn('26d extrusores',e);}   // 26d: si falla, la pantalla sigue sin la tabla
   h+='<section class="evx-sec"><div class="evx-sechead"><h2>Bobinas cerradas · '+EVV.horas+' h</h2><div class="evx-filt" id="evx-filt">'+fil.map(f=>'<button type="button" data-f="'+escapeHtml(f)+'" aria-pressed="'+(f===EVV.filtro)+'" onclick="evvFiltro(this.dataset.f)">'+escapeHtml(f)+'</button>').join('')+'</div></div>'
     +'<div class="evx-panel evx-tw"><table id="evx-tab">'+_evvTabla()+'</table></div></section>';
   // ---- turnos y paradas
