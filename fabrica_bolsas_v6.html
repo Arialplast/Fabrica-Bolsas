@@ -2800,7 +2800,7 @@ td.pr-c.pr-pend{box-shadow:inset 0 0 0 2px #c98a0b;}
 <div id="app">
   <div class="sidebar">
     <div class="logo">Producción<span>.</span></div>
-    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-27a</span></div>
+    <div class="logo-sub">Fábrica de Bolsas v6 · <span style="color:var(--green);font-weight:700;">build 2026-12-27b</span></div>
     <!-- ⚡ 29a: accesos rápidos + buscador + más usados (bloque // ===== ⚡ ACCESOS RÁPIDOS) -->
     <div id="qa-wrap">
       <div id="qa-btns">
@@ -8517,7 +8517,7 @@ function _recibosDegradadoBanner(){
   return '<div style="background:'+bg+';border:1.5px solid '+col+';border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:12px;color:'+col+';font-weight:600;">'
     +(crit?'🛑 ':'⚠ ')+d.msg+'</div>';
 }
-const APP_BUILD='2026-12-27a'; // 27a: 🛡 Colchón del corte (bobinas listas + MP en días de corte, camión de la Coop y su plata) en la ficha Producción + indicador colchon_corte del Plan · 26d: 👷 Extrusores · quién viene bien y quién no (Extrusión en vivo): eficiencia, uso, ritmo, en peso, sin corregir, paradas · 26c: ⏱ Uso del tiempo del corte (OEE de corte, G1) en la ficha Producción y costos · 26b: tablet de corte — «Fui a imprimir» y «Fui a envasar» con comprobación (los únicos que justifican una parada) · antes 2026-12-26a
+const APP_BUILD='2026-12-27b'; // 27b: 🛡 Colchón: capacidad de extrusión MEDIDA (kg/h PLC ÷ pérdidas × horas del Plan de recursos, día por día con feriados) y pedidos contra la fecha prometida (atrasados/en riesgo por material y «orden al revés») · 27a: 🛡 Colchón del corte (bobinas listas + MP en días de corte, camión de la Coop y su plata) en la ficha Producción + indicador colchon_corte del Plan · 26d: 👷 Extrusores · quién viene bien y quién no (Extrusión en vivo): eficiencia, uso, ritmo, en peso, sin corregir, paradas · 26c: ⏱ Uso del tiempo del corte (OEE de corte, G1) en la ficha Producción y costos · 26b: tablet de corte — «Fui a imprimir» y «Fui a envasar» con comprobación (los únicos que justifican una parada) · antes 2026-12-26a
 // 19d anterior: // antes 2026-12-19c
 // antes const APP_BUILD='2026-12-18e';   // 18e: ✂ Corte en vivo — 👷 operarios con eficiencia (y sus causas: uso, ritmo, cambio de bobina, paradas, kg) explicada en pantalla, 📈 tendencia hora a hora del día, ⚙ velocidad de cada máquina (golpes/min, pistas, bolsas/h, kg/h) y 🔔 alarma de parada en segundo plano en las PC de oficina
 // antes const APP_BUILD='2026-12-18d';   // 18d: ✂ Corte en vivo — 📋 pizarra hora a hora (bolsas contra objetivo de cada hora, por máquina, con proyección del turno) y 🚨 alarma de parada (con cortador en turno, > 10 min sin motivo: cartel rojo, sonido y notificación)
@@ -71009,7 +71009,7 @@ function _pfPinchHtml(X){
 // Zonas (como los sistemas de reposición por colchón): bobinas listas 2–3 días (menos = el corte se puede quedar
 // sin bobinas; más = plata parada en bobinas → no apurar extrusión); total ≥ 5 días; MP al llegar el camión ≥ 2 días.
 // Camión de la Coop: 1 por semana (excepción 2), máx. 9.000–9.500 kg; se encarga con la plata en la mano.
-const PF_COL={bobMin:2,bobMax:3,totMin:5,totRojo:4,mpMin:2,camKg:9000,camDias:7,viejaDias:45,extDia:2000};   // extDia: la MP se gasta al ritmo de extrusión (German 27/12: «puedo hacer 2.000 kg por día»), repartida según la mezcla de los últimos 28 días
+const PF_COL={bobMin:2,bobMax:3,totMin:5,totRojo:4,mpMin:2,camKg:9000,camDias:7,viejaDias:45,extDia:2000,horiz:21};   // extDia: SOLO respaldo si no hay medición. La capacidad sale de los datos: kg/h medido de cada extrusora (📐 Velocidades reales, 28 d, ÷ factor de pérdidas dentro de la OE) × horas del 🗓 Plan de recursos de cada día (feriados y paros incluidos)
 async function _pfColCargar(hoy){
   const d28=localDate(new Date(Date.now()-28*86400000)),d70=localDate(new Date(Date.now()-70*86400000));
   const[rb,rm,rl,rc]=await Promise.all([
@@ -71018,7 +71018,10 @@ async function _pfColCargar(hoy){
     _traerQ(()=>sb.from('lotes_mp').select('id,tipo_mp_id,kg_disponibles,activo').gt('kg_disponibles',0).order('id')),
     _traerQ(()=>sb.from('lotes_mp').select('id,tipo_mp_id,proveedor_id,kg_ingresados,precio_kg,fecha_ingreso,proveedores(nombre)').gte('fecha_ingreso',d70).order('id'))]);
   [rb,rm,rl,rc].forEach(r=>{if(r.error)throw r.error;});
-  PE._pfCol={k:hoy,bob:rb.data||[],cons:rm.data||[],lotes:rl.data||[],ing:rc.data||[]};
+  // capacidad medida: velocidades del PLC (cacheadas 30 min) + Plan de recursos de extrusión de las próximas semanas
+  let vel=null;try{vel=await _velAsegurar(25000);}catch(e){}
+  let plan={};try{const rp=await sb.from('plan_recursos').select('fecha,recurso,turno,nota').like('recurso','e:%').gte('fecha',hoy).lte('fecha',localDate(new Date(Date.now()+(PF_COL.horiz+2)*86400000)));if(!rp.error)_planNorm(rp.data||[]).forEach(f=>{plan[f.recurso+'|'+String(f.fecha)]=f.turno;});}catch(e){}
+  PE._pfCol={k:hoy,bob:rb.data||[],cons:rm.data||[],lotes:rl.data||[],ing:rc.data||[],vel,plan};
 }
 // Pura. P={bob,cons,lotes,ing,ocs:[{estado,fecha_completada,kg}],tipos:[{id,nombre,categoria}],hoy}
 function _pfColCalc(P){
@@ -71036,10 +71039,16 @@ function _pfColCalc(P){
     return{id,nom:String(t.nombre||'').replace(/^MATERIAL RECUPERADO\s*/i,'').toLowerCase()||t.nombre,kg,porDia,dias:porDia?kg/porDia:null};}).filter(x=>x.kg>0||x.porDia);
   const mpKg=mp.reduce((a,x)=>a+x.kg,0);
   // 27a: días de cada material a ritmo de extrusión (2.000 kg/día) con su parte en la mezcla; el histórico estaba bajo por las paradas
-  // Ritmo de extrusión que manda: con bobinas de más (> bobMax días) la extrusión va al ritmo del corte; si no, a pleno (2.000 kg/día)
-  const bobX=corteDia&&bobKg/corteDia>PF_COL.bobMax;const extRate=bobX&&corteDia?corteDia:PF_COL.extDia;
-  const sumPD=mp.reduce((a,x)=>a+(x.porDia||0),0);mp.forEach(x=>{x.share=sumPD>0&&x.porDia?x.porDia/sumPD:(mp.length?1/mp.length:1);x.diasFull=x.kg/(PF_COL.extDia*x.share);x.dias=x.kg/(extRate*x.share);});
-  const dMPext=mpKg/PF_COL.extDia,dMPrate=mpKg/extRate;
+  // CAPACIDAD DE EXTRUSIÓN MEDIDA, día por día (P.cap: [{fs,ext,corte}] kg que puede extruir y que corta el corte ese día).
+  // Ritmo que manda: con bobinas de más (> bobMax días de corte) la extrusión va al ritmo del corte; si no, a su capacidad.
+  const bobX=corteDia&&bobKg/corteDia>PF_COL.bobMax;
+  const cap=(P.cap&&P.cap.length)?P.cap:Array.from({length:PF_COL.horiz},(_,i)=>({fs:dS(i),ext:PF_COL.extDia,corte:corteDia||0}));
+  const abiertos=cap.filter(c=>c.ext>0);const extDiaMed=abiertos.length?abiertos.reduce((a,c)=>a+c.ext,0)/abiertos.length:null;
+  const sumPD=mp.reduce((a,x)=>a+(x.porDia||0),0);mp.forEach(x=>{x.share=sumPD>0&&x.porDia?x.porDia/sumPD:(mp.length?1/mp.length:1);});
+  // días corridos (calendario, con feriados) hasta que se termina cada material, consumiendo día a día
+  const simDias=(kg,share,modo)=>{let r=kg;for(let i=0;i<cap.length;i++){const c=cap[i];const cc=c.cf!=null?(corteDia||0)*c.cf:(c.corte||0);const use=(modo==='corte'?Math.min(cc,c.ext):c.ext)*share;if(use>=r)return i+(use>0?r/use:0);r-=use;}return cap.length;};
+  mp.forEach(x=>{x.diasFull=simDias(x.kg,x.share,'pleno');x.diasCorte=simDias(x.kg,x.share,'corte');x.dias=bobX?x.diasCorte:x.diasFull;});
+  const dMPext=simDias(mpKg,1,'pleno'),dMPrate=bobX?simDias(mpKg,1,'corte'):dMPext;const extRate=bobX?corteDia:extDiaMed;
   const dBob=corteDia?bobKg/corteDia:null,dMP=corteDia?mpKg/corteDia:null,dTot=dBob!=null&&dMP!=null?dBob+dMP:null;
   // camiones de material base (se agrupa por día y proveedor); el último de la Coop marca el próximo
   const cam={};(P.ing||[]).forEach(l=>{if(!base.some(t=>String(t.id)===String(l.tipo_mp_id)))return;const pv=l.proveedores&&l.proveedores.nombre||'';if(!/coop/i.test(pv))return;const k=String(l.fecha_ingreso).slice(0,10);
@@ -71062,7 +71071,7 @@ function _pfColCalc(P){
   if(zBob==='x')acc.push(['x','Bobinas para '+dBob.toFixed(1).replace('.',',')+' días de corte (más de '+PF_COL.bobMax+'): no apurar la extrusión; si sigue subiendo, apagar una extrusora. Cada kilo de más es plata parada.']);
   if(zBob==='r'||zBob==='a')acc.push([zBob,'Bobinas para '+(dBob||0).toFixed(1).replace('.',',')+' días de corte: la extrusión tiene que ir a pleno para que el corte no espere.']);
   if(bobVieja>0)acc.push(['a',Math.round(bobVieja).toLocaleString('es-AR')+' kg de bobinas con más de '+PF_COL.viejaDias+' días en stock: no cuentan para el colchón. Venderlas o reprocesarlas.']);
-  return{corteDia,nDias:dias.size,bobKg,bobVieja,nBob,mp,mpKg,dBob,dMP,dMPext,dMPrate,extRate,bobX,dTot,camiones,ult,prox,hasta,pKg,plataCam,crit,zBob,zTot,zMP,acc};
+  return{corteDia,nDias:dias.size,bobKg,bobVieja,nBob,mp,mpKg,dBob,dMP,dMPext,dMPrate,extRate,extDiaMed,capMaq:P.capMaq||[],capDias:cap,bobX,dTot,camiones,ult,prox,hasta,pKg,plataCam,crit,zBob,zTot,zMP,acc};
 }
 function _pfColHtml(hoy){
   const X=PE._pfCol;
@@ -71086,11 +71095,18 @@ function _pfColHtml(hoy){
     +_dkKpis([
       {l:'Días de corte cubiertos',v:f1(R.dTot)+' días',s:'mínimo '+PF_COL.totMin+' · alarma debajo de '+PF_COL.totRojo,cls:cls[R.zTot]},
       {l:'Bobinas listas para cortar',v:f0(R.bobKg)+' kg',s:f1(R.dBob)+' días · zona '+PF_COL.bobMin+'–'+PF_COL.bobMax+(R.zBob==='x'?' · de más: plata parada':''),cls:cls[R.zBob]},
-      {l:'Materia prima base',v:f0(R.mpKg)+' kg',s:'a pleno ('+PF_COL.extDia.toLocaleString('es-AR')+' kg/día): '+f1(R.dMPext)+' d'+(R.bobX?' · al ritmo del corte ('+f0(R.extRate)+' kg/día, porque sobran bobinas): '+f1(R.dMPrate)+' d':'')+' · '+R.mp.map(x=>x.nom+' '+f0(x.kg)+' kg = '+f1(x.dias)+' d').join(' · '),cls:cls[R.zMP]},
+      {l:'Materia prima base',v:f0(R.mpKg)+' kg',s:'a capacidad ('+f0(R.extDiaMed)+' kg por día abierto'+(R.capMaq&&R.capMaq.length?'':' · SIN MEDICIÓN: respaldo fijo')+'): '+f1(R.dMPext)+' d'+(R.bobX?' · al ritmo del corte (sobran bobinas): '+f1(R.dMPrate)+' d':'')+' · '+R.mp.map(x=>x.nom+' '+f0(x.kg)+' kg = '+f1(x.dias)+' d').join(' · '),cls:cls[R.zMP]},
       {l:'Próximo camión de la Coop',v:R.prox?fd(R.prox)+(R.hasta!=null?(R.hasta<0?' · atrasado '+(-R.hasta)+' d':' · en '+R.hasta+' d'):''):'—',s:R.ult?'último '+fd(R.ult.f)+' · '+f0(R.ult.kg)+' kg':'sin camiones en 70 días',cls:R.hasta!=null&&R.hasta<0?'dk-red':''},
       {l:'Plata del camión lleno',v:fM(R.plataCam),s:PF_COL.camKg.toLocaleString('es-AR')+' kg × $ '+f0(R.pKg)+'/kg (último) · apartarla 2 días antes',cls:''}])
     +'<svg viewBox="0 -2 '+W+' 68" style="width:100%;height:auto;margin:6px 0 2px">'+g+'</svg>'
-    +'<div class="dk-mut" style="font-size:12px">Gris oscuro = bobinas listas · gris claro = materia prima convertida en días de corte (≈ 1 kg por kg cortado) · línea azul = cuándo llega el camión. Cuánto dura cada material: extruyendo a pleno ('+PF_COL.extDia.toLocaleString('es-AR')+' kg por día) o, si sobran bobinas, al ritmo del corte; repartido según la mezcla de las últimas 4 semanas. Corte: '+f0(R.corteDia)+' kg por día trabajado ('+R.nDias+' días con corte en las últimas 4 semanas).</div>';
+    +'<div class="dk-mut" style="font-size:12px">Gris oscuro = bobinas listas · gris claro = materia prima convertida en días de corte (≈ 1 kg por kg cortado) · línea azul = cuándo llega el camión. Cuánto dura cada material: en días corridos, gastándolo día por día a la capacidad medida de extrusión (kg/h de cada extrusora × horas del Plan de recursos, con feriados) o, si sobran bobinas, al ritmo del corte; repartido según la mezcla de las últimas 4 semanas. Corte: '+f0(R.corteDia)+' kg por día trabajado ('+R.nDias+' días con corte en las últimas 4 semanas).</div>';
+  // capacidad medida por extrusora
+  if(R.capMaq&&R.capMaq.length){const d7=(R.capDias||[]).slice(0,7);const tot7=d7.reduce((a,c)=>a+c.ext,0);
+    h+='<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;font-weight:600">🏭 Capacidad de extrusión medida · próximos 7 días: '+f0(tot7)+' kg ('+f0(R.extDiaMed)+' kg por día abierto)</summary><table class="cen-m" style="margin-top:6px"><thead><tr><th class="l">Extrusora</th><th>kg/h</th><th class="l">De dónde sale</th>'+d7.map(c=>'<th>'+c.fs.slice(8,10)+'/'+c.fs.slice(5,7)+'</th>').join('')+'</tr></thead><tbody>'
+      +R.capMaq.map(m=>'<tr><td class="l">'+escapeHtml(m.nom)+'</td><td>'+f1(m.kgh)+'</td><td class="l">'+(m.fuente==='medido'?'PLC 28 días'+(m.f>1.001?' ÷ '+m.f.toFixed(2).replace('.',',')+' (pérdidas en la OE)':''):'ficha (sin PLC)')+'</td>'+d7.map(()=> '<td class="dk-mut">·</td>').join('')+'</tr>').join('')
+      +'<tr style="font-weight:700;background:#f8fafc"><td class="l">kg por día</td><td></td><td class="l">kg/h × horas del Plan de recursos</td>'+d7.map(c=>'<td class="'+(c.ext<=0?'dk-mut':'')+'">'+(c.ext>0?f0(c.ext):'cerrado')+'</td>').join('')+'</tr></tbody></table>'
+      +'<div class="dk-mut" style="font-size:12px;margin-top:4px">Sale de los datos, no de un número fijo: velocidad real de cada máquina mientras produce (📐 Velocidades reales) por las horas que el 🗓 Plan de recursos le da cada día (feriados y paros descontados). Hoy cuenta sólo lo que queda del día. Es la capacidad máxima: con paradas se hace menos.</div></details>';}
+  try{h+=_pfColPedidosHtml();}catch(e){console.warn('colchón: pedidos',e);}
   if(R.acc.length)h+='<div style="margin-top:8px;display:flex;flex-direction:column;gap:4px">'+R.acc.map(a=>'<div style="font-size:13px;padding:6px 10px;border-radius:6px;background:'+(a[0]==='r'?'#fef2f2':a[0]==='x'?'#eff6ff':'#fffbeb')+';border-left:3px solid '+(a[0]==='r'?'#dc2626':a[0]==='x'?'#2563eb':'#d97706')+'">'+escapeHtml(a[1])+'</div>').join('')+'</div>';
   else h+='<div style="margin-top:8px;font-size:13px;padding:6px 10px;border-radius:6px;background:#f0fdf4;border-left:3px solid #16a34a">Colchón en zona: el corte tiene bobinas y la materia prima llega al camión.</div>';
   // camiones
@@ -71103,10 +71119,50 @@ function _pfColHtml(hoy){
     +'Camión de la Coop lleno ('+PF_COL.camKg.toLocaleString('es-AR')+' kg) una vez por semana, 2 solo como excepción. La plata del camión se aparta antes que todo lo demás (después de la Caja 2 del IVA): materia prima → V898262 → sueldos → resto. AIQ (colorantes y antihumedad) cada 2 semanas, la mitad apartada cada semana.</div>';
   return h+'</div>';
 }
+// Capacidad de extrusión medida para los próximos días: kg/h de cada extrusora activa (📐 Velocidades reales 28 d ÷ factor
+// de pérdidas dentro de la OE, el mismo de la capacidad medida de Planificar; sin PLC: ficha) × horas del Plan de recursos.
+function _pfColCap(X,hoy){
+  const D=X.vel;let fa={};try{fa=D?_capFactores(D):{};}catch(e){}
+  let act=null;try{act=new Set(_planRecActivos('extrusion'));}catch(e){}
+  const maqs=(C.extrusoras||[]).filter(e=>act?act.has('e:'+e.id):e.en_servicio!==false).map(e=>{
+    const M=D&&D.maqs?D.maqs.find(m=>String(m.ext&&m.ext.id)===String(e.id)):null;const f=(fa[e.id]&&fa[e.id].f)||1;
+    const med=M&&M.kgh>0;return{id:e.id,nom:e.nombre,kgh:med?M.kgh/f:(parseFloat(e.kg_por_hora)||0),fuente:med?'medido':'ficha',f};}).filter(m=>m.kgh>0).sort((a,b)=>_extCmp({nombre:a.nom},{nombre:b.nom}));
+  const tramos=(id,d)=>{const fs=localDate(d);if(_esFeriadoProd(fs,'extrusion'))return [];const k='e:'+id;let cod=(X.plan||{})[k+'|'+fs];
+    if(cod==null){const t=_planTipo()[k];cod=t?t[d.getDay()]:null;}
+    if(cod==null)return _jorTramosFecha(d,'extrusion');
+    const base=((PLAN_TURNOS[cod]||PLAN_TURNOS['0']).tr||[]).map(x=>({a:x[0],b:Math.min(24,x[1])}));const cortes=(_parosIdx()['extrusion|'+fs]||[]).slice();return cortes.length?_restarTramos(base,cortes):base;};
+  const now=new Date(),hNow=now.getHours()+now.getMinutes()/60;const dias=[];
+  for(let i=0;i<PF_COL.horiz;i++){const d=new Date(hoy+'T12:00:00');d.setDate(d.getDate()+i);dias.push(d);}
+  let hsRef=0;dias.forEach(d=>{try{hsRef=Math.max(hsRef,hsJornadaDia(d,'corte'));}catch(e){}});
+  const cap=dias.map((d,i)=>{let ext=0;maqs.forEach(m=>{(tramos(m.id,d)||[]).forEach(t=>{const a=i===0?Math.max(t.a,hNow):t.a;if(t.b>a)ext+=(t.b-a)*m.kgh;});});
+    let hc=0;try{hc=hsJornadaDia(d,'corte');}catch(e){}let cf=hsRef>0?Math.min(1,hc/hsRef):1;if(i===0)cf*=Math.max(0,(24-hNow)/24);
+    return{fs:localDate(d),ext,cf};});
+  return{maqs,cap};
+}
+// Lo que de verdad importa: la FECHA PROMETIDA de cada pedido. Mismo diagnóstico que Centro · Compromisos y la Torre
+// (_tceFilas con el cronograma real): pedidos atrasados o en riesgo por material, y «inversiones»: un pedido prometido
+// ANTES espera material mientras otro prometido DESPUÉS ya tiene bobinas o se está cortando.
+function _pfColPedidosHtml(){
+  let TF;try{TF=_tceFilas({schedOC:calcScheduleCorteReal()});}catch(e){return '';}
+  const MAT=['material','mp','robadas','reponiendo'];const fd=d=>{const x=new Date(d);return String(x.getDate()).padStart(2,'0')+'/'+String(x.getMonth()+1).padStart(2,'0');};
+  const L=(TF.filas||[]).filter(f=>f&&f.promesa).map(f=>({f,E:_estadoEntrega(f.promesa,f.entregaFinal),k:f.principal&&f.principal.clave})).sort((a,b)=>new Date(a.f.promesa)-new Date(b.f.promesa));
+  const mat=L.filter(x=>MAT.includes(x.k)&&x.E.tipo&&x.E.tipo!=='ok');
+  const avz=L.filter(x=>['cortando','cola','lista'].includes(x.k));
+  const inv=mat.map(m=>({m,b:avz.filter(a=>new Date(a.f.promesa)>new Date(m.f.promesa))})).filter(x=>x.b.length);
+  const nRiesgo=L.filter(x=>x.E.tipo&&x.E.tipo!=='ok').length;
+  let h='<div style="margin-top:10px"><div style="font-size:13px;font-weight:700;margin-bottom:4px">📅 Contra las fechas prometidas · '+L.length+' pedidos con fecha, '+nRiesgo+' atrasados o en riesgo, '+mat.length+' por material</div>';
+  if(!mat.length){h+='<div style="font-size:13px;padding:6px 10px;border-radius:6px;background:#f0fdf4;border-left:3px solid #16a34a">Ningún pedido atrasado ni en riesgo por falta de material o bobinas.</div></div>';return h;}
+  if(inv.length)h+='<div style="font-size:13px;padding:6px 10px;border-radius:6px;background:#fef2f2;border-left:3px solid #dc2626;margin-bottom:6px"><b>Orden al revés:</b> '+inv.slice(0,4).map(x=>escapeHtml(x.m.f.p.numero_pedido||'')+' ('+escapeHtml(String(x.m.f.cliente).slice(0,18))+', prometido '+fd(x.m.f.promesa)+') espera material mientras '+x.b.slice(0,2).map(a=>escapeHtml(a.f.p.numero_pedido||'')+' (prometido '+fd(a.f.promesa)+')').join(' y ')+' ya tiene bobinas o se corta').join(' · ')+'. Extrudir primero lo del pedido prometido antes: Planificar → 📐 Ordenar por reglas (fecha comprometida primero), y si hace falta, que use las bobinas del otro (préstamo con reposición).</div>';
+  h+='<table class="cen-m"><thead><tr><th class="l">Pedido</th><th class="l">Cliente</th><th>Prometido</th><th>Estado</th><th class="l">Qué le falta</th><th class="l">Qué hacer</th></tr></thead><tbody>'
+    +mat.slice(0,8).map(x=>{const M=(typeof _CEN_MOT!=='undefined'&&_CEN_MOT[x.k])||['Material','',''];return '<tr><td class="l">'+escapeHtml(x.f.p.numero_pedido||'')+'</td><td class="l">'+escapeHtml(String(x.f.cliente).slice(0,22))+'</td><td>'+fd(x.f.promesa)+'</td><td class="'+(x.E.tipo==='atrasada'?'badTxt':'warnTxt')+'">'+escapeHtml(x.E.txt)+'</td><td class="l">'+escapeHtml((x.f.principal&&x.f.principal.txt)||M[0])+'</td><td class="l">'+escapeHtml(M[1])+'</td></tr>';}).join('')
+    +'</tbody></table><div class="dk-mut" style="font-size:12px;margin-top:4px">Mismo diagnóstico que 🏭 Centro de producción · Compromisos. El colchón dice si alcanza el material en total; esta tabla dice si alcanza para cada pedido en su fecha.</div></div>';
+  return h;
+}
 function _pfColCalcHoy(hoy){
   const X=PE._pfCol;if(!X||X.err)return null;
+  let CP={maqs:[],cap:null};try{CP=_pfColCap(X,hoy);}catch(e){console.warn('colchón: capacidad',e);}
   const ocs=(C.ord_corte||[]).map(o=>{const pr=o.productos||(C.productos||[]).find(x=>x.id===o.producto_id);return{estado:o.estado,fecha_completada:o.fecha_completada,kg:(parseFloat(o.unidades_reales)||0)*(pr?parseFloat(pr.peso_por_bolsa)||0:0)};});
-  return _pfColCalc({bob:X.bob,cons:X.cons,lotes:X.lotes,ing:X.ing,ocs,tipos:C.tipos_mp||[],hoy});
+  return _pfColCalc({bob:X.bob,cons:X.cons,lotes:X.lotes,ing:X.ing,ocs,tipos:C.tipos_mp||[],hoy,cap:CP.cap,capMaq:CP.maqs});
 }
 function _pfProduccion(hoy){
   const X=PE._pfProd;if(!X||X.k!==hoy){_pfProdCargar().then(()=>{if(document.getElementById('page-plan-empresa')?.classList.contains('active')&&PE.tab==='fichas')renderPlanEmpresa();});return '<div style="padding:40px;text-align:center"><div class="spinner"></div><div class="dk-mut" style="margin-top:8px">Leyendo la telemetría de extrusión y corte…</div></div>';}
