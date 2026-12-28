@@ -70178,14 +70178,28 @@ const PE_PRUEBAS={
   m_viejas:{n:'kg de bobinas con más de 45 días',meta:'0'},
   e_kgh37:{n:'kg/h medido de EXT-03 y EXT-07 (PLC, 28 días)',meta:'≥ 30'},
   e_pinch:{n:'horas de pinchadura de globo, últimos 7 días contra los 7 anteriores',meta:'que baje'},
-  e_sinmot:{n:'paradas de 15 min o más con motivo (extrusión y corte, como en OEE)',meta:'100 %'}
+  e_sinmot:{n:'paradas de 15 min o más con motivo (extrusión y corte, como en OEE)',meta:'100 %'},
+  c_kgh:{n:'kg por hora de máquina cortando (7 días)',meta:'≥ 74 kg/h'},
+  e_hpar:{n:'horas paradas de extrusión por semana sin falta de MP ni corte de luz',meta:'que bajen'},
+  e_pareto:{n:'la causa n.º 1 de paradas de extrusión de la semana pasada bajó',meta:'baja'},
+  e_ext02:{n:'kg de EXT-02 en 7 días',meta:'≥ 2.000'},
+  e02_plc:{n:'EXT-02 conectada al PLC',meta:'conectada'},
+  prom_marg:{n:'promesas con fecha ≥ posible del sistema + 1 día hábil (3 semanas)',meta:'≥ 95 %'}
 };
 async function _peTacCargar(hoy){
   const d15=new Date(Date.now()-15*86400000).toISOString();
   const r=await sb.from('paradas_motivos').select('area,maquina_id,desde,hasta,minutos,motivo').in('area',['corte','extrusion']).gte('desde',d15).order('desde');
   if(r.error)throw r.error;
-  PE._tac={k:hoy,par:r.data||[]};
-  try{if(typeof _velAsegurar==='function'&&!(VEL.datos&&Date.now()-VEL.datos.ts<30*60000))_velAsegurar(60000).then(()=>{if(PE.tab==='tac')renderPlanEmpresa();}).catch(()=>{});}catch(e){}
+  const X={k:hoy,par:r.data||[]};
+  // 27h: datos de las pruebas nuevas (cada una tolera que su consulta falle)
+  const d14=localDate(new Date(Date.now()-14*86400000)),d7=localDate(new Date(Date.now()-7*86400000)),d21=new Date(Date.now()-21*86400000).toISOString();
+  const [rv,rb,rg,rp]=await Promise.all([
+    sb.from('corte_vel_dia').select('dia,minutos,kg').gte('dia',d14),
+    sb.from('bobinas_producidas').select('extrusora_id,kg_reales,fecha_produccion,anulada').eq('extrusora_id',2).gte('fecha_produccion',d7),
+    sb.from('plc_grupos').select('grupo,extrusora_id,hasta').eq('extrusora_id',2),
+    sb.from('pedido_promesas').select('pedido_id,promesa,posible_sistema,creado_el').gte('creado_el',d21)]);
+  X.vel=rv.error?null:(rv.data||[]);X.e02=rb.error?null:(rb.data||[]).filter(b=>!b.anulada);X.plc02=rg.error?null:(rg.data||[]);X.prom=rp.error?null:(rp.data||[]);X.d7=d7;PE._tac=X;
+  try{if(typeof _velAsegurar==='function'&&!(VEL.datos&&Date.now()-VEL.datos.ts<30*60000))_velAsegurar(60000).then(()=>{if(['tac','ficha','arbol'].includes(PE.tab))renderPlanEmpresa();}).catch(()=>{});}catch(e){}
 }
 // Pura: horas por área y motivo en [a,z) (sin encimadas: cada parada se corta en la siguiente de la misma máquina)
 function _peTacHoras(par,a,z){
@@ -70219,6 +70233,16 @@ function _peTacEval(key,ctx){
     if(key==='e_kgh37'){const D=(typeof VEL!=='undefined')&&VEL.datos;if(!D)return{txt:'leyendo…',ok:null};const k=id=>{const M=D.maqs.find(m=>String(m.ext.id)===String(id));return M?M.kgh:null;};const a=k(3),b=k(7);
       return{txt:'EXT-03 '+f1(a)+' · EXT-07 '+f1(b)+' kg/h',ok:a!=null&&b!=null?(a>=30&&b>=30):null};}
     if(key==='e_pinch'){if(!ctx.par)return{txt:'leyendo…',ok:null};const a=hm(H14,'extrusion',/pinchadura/i),b=hm(H7,'extrusion',/pinchadura/i);return{txt:f1(a)+' → '+f1(b)+' h',ok:b<=a};}
+    if(key==='e_pareto'){if(!ctx.par)return{txt:'leyendo…',ok:null};const prev=Object.keys(H14).filter(k=>k.indexOf('extrusion|')===0&&!/descanso|ba[ñn]o|falta de mat|corte de luz/i.test(k)).sort((a,b)=>H14[b]-H14[a])[0];
+      if(!prev)return{txt:'sin paradas la semana anterior',ok:true};const a=H14[prev],b=H7[prev]||0;return{txt:prev.slice(10)+': '+f1(a)+' → '+f1(b)+' h',ok:b<a};}
+    if(key==='e_hpar'){if(!ctx.par)return{txt:'leyendo…',ok:null};const re=/^(?!falta de mat|corte de luz|descanso|ba[ñn]o)/i;const a=hm(H14,'extrusion',re),b=hm(H7,'extrusion',re);return{txt:f1(a)+' → '+f1(b)+' h/sem',ok:b<=a};}
+    if(key==='c_kgh'){const T=ctx.T;if(!T||!T.vel)return{txt:T?'sin dato':'leyendo…',ok:null};const L=T.vel.filter(v=>v.dia>=T.d7);const kg=L.reduce((a,v)=>a+(parseFloat(v.kg)||0),0),h=L.reduce((a,v)=>a+(parseFloat(v.minutos)||0),0)/60;
+      if(!h)return{txt:'sin corte en 7 días',ok:null};const v=kg/h;return{txt:f1(v)+' kg/h (meta 74)',ok:v>=74};}
+    if(key==='e_ext02'){const T=ctx.T;if(!T||!T.e02)return{txt:T?'sin dato':'leyendo…',ok:null};const kg=T.e02.reduce((a,b)=>a+(parseFloat(b.kg_reales)||0),0);return{txt:f0(kg)+' kg en 7 días (meta 2.000)',ok:kg>=2000};}
+    if(key==='e02_plc'){const T=ctx.T;if(!T||!T.plc02)return{txt:T?'sin dato':'leyendo…',ok:null};const c=T.plc02.some(g=>!g.hasta);return{txt:c?'conectada al PLC':'sin conectar',ok:c};}
+    if(key==='prom_marg'){const T=ctx.T;if(!T||!T.prom)return{txt:T?'sin dato':'leyendo…',ok:null};const L=T.prom.filter(p=>p.promesa&&p.posible_sistema);if(!L.length)return{txt:'sin promesas en 3 semanas',ok:null};
+      const mas1=x=>{const d=new Date(x+'T12:00:00');do{d.setDate(d.getDate()+1);}while(d.getDay()===0||d.getDay()===6);return d.toISOString().slice(0,10);};
+      const ok=L.filter(p=>p.promesa>=mas1(p.posible_sistema)).length;const v=ok/L.length;return{txt:Math.round(v*100)+' % con margen ('+ok+' de '+L.length+')',ok:v>=0.95};}
     if(key==='e_sinmot'){const v=ctx.hoy&&ctx.hoy.paradas_mot;return v==null?{txt:'abrir OEE y paradas para medir',ok:null}:{txt:Math.round(v)+' %',ok:v>=99.5};}
   }catch(e){console.warn('prueba '+key,e);}
   return{txt:'—',ok:null};
@@ -70261,12 +70285,12 @@ function _peIni(r){r=String(r||'').trim();if(!r)return '—';const p=r.split(/\s
 function _pePersCol(r){let s=0;for(const ch of String(r||''))s=(s*31+ch.charCodeAt(0))>>>0;return PE_PERS_COL[s%PE_PERS_COL.length];}
 // contexto de las pruebas (mismo que ✅ Tácticas); dispara la carga si falta
 function _peTacCtx(hoy){
-  if(!PE._tac||PE._tac.k!==hoy){if(!PE._tacCargando){PE._tacCargando=true;_peTacCargar(hoy).catch(e=>{PE._tac={k:hoy,err:String(e&&e.message||e)};}).finally(()=>{PE._tacCargando=false;if(['tac','arbol','pal'].includes(PE.tab))renderPlanEmpresa();});}}
+  if(!PE._tac||PE._tac.k!==hoy){if(!PE._tacCargando){PE._tacCargando=true;_peTacCargar(hoy).catch(e=>{PE._tac={k:hoy,err:String(e&&e.message||e)};}).finally(()=>{PE._tacCargando=false;if(['tac','arbol','pal','ficha'].includes(PE.tab))renderPlanEmpresa();});}}
   try{if(!PE._pfCol||PE._pfCol.k!==hoy)_pfColHtml(hoy);}catch(e){}
   const T=PE._tac&&!PE._tac.err?PE._tac:null;const now=Date.now();
   let col=null;try{col=PE._pfCol&&PE._pfCol.k===hoy&&!PE._pfCol.err?_pfColCalcHoy(hoy):null;}catch(e){}
   let H=null;try{H=_peHoyCalc();}catch(e){}
-  return {par:T?T.par:null,H7:T?_peTacHoras(T.par,now-7*86400000,now):{},H14:T?_peTacHoras(T.par,now-14*86400000,now-7*86400000):{},col,hoy:H,cargando:!T};
+  return {T,par:T?T.par:null,H7:T?_peTacHoras(T.par,now-7*86400000,now):{},H14:T?_peTacHoras(T.par,now-14*86400000,now-7*86400000):{},col,hoy:H,cargando:!T};
 }
 // pura: arma el árbol filtrado. f = {q, resp, est} ; est: todas|pend|venc|rojo|hecha
 function _peArbolData(d,hoy,f,evalFn){
@@ -70397,7 +70421,7 @@ function _pePalHtml(d,hoy,AV){
 const PE_PISO={obj:['OBJETIVO','¿Qué resultado quiero?','#EEEDFE','#3C3489','#534AB7'],est:['ESTRATEGIA','¿Por qué camino?','#E1F5EE','#085041','#0F6E56'],
   tac:['TÁCTICA','¿Qué hace quién y para cuándo?','#FAECE7','#712B13','#993C1D'],pru:['PRUEBA','¿Cómo sé que se hizo, sin preguntar?','#F1EFE8','#444441','#5F5E5A']};
 // claves de prueba que miden un RESULTADO (sirven como valor de control de una estrategia, no como prueba de una acción)
-const PE_PRU_RESULTADO=['c_cambio','c_sinprog','c_empaque','c_pareto','c_arrcie','c_uso','c_uso_acevedo','hs_extra','m_camion','m_colchon','m_bobinas','m_viejas','e_kgh37','e_pinch'];
+const PE_PRU_RESULTADO=[];
 function peObjFicha(id){PE.fichaId=id;PE.tab='ficha';renderPlanEmpresa();try{document.getElementById('page-plan-empresa').scrollIntoView({block:'start'});}catch(e){}}
 // pura: arma la lectura de un objetivo. ev(key)->{ok,txt}; AVo = avance del objetivo
 function _peFichaData(d,oid,hoy,ev,AVo){
@@ -70440,9 +70464,9 @@ function _peFichaHtml(d,hoy,AV){
    +'.fi-bd{padding:11px 14px;min-width:0}.fi-t1{font-size:16px;font-weight:650;color:#0f172a;line-height:1.35}.fi-t2{font-size:14px;font-weight:600;color:#0f172a;line-height:1.35}'
    +'.fi-vc{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:7px;padding:6px 10px;border-radius:9px;background:#f8fafc;border:1px solid #eef0f4;font-size:12.5px;color:#334155}'
    +'.fi-vc .k{font-size:10.5px;font-weight:700;letter-spacing:.04em;color:#64748b;text-transform:uppercase}'
-   +'.fi-ind{margin-left:34px}.fi-tc{display:grid;grid-template-columns:22px minmax(0,1fr) 110px 62px minmax(150px,auto);gap:10px;align-items:center;padding:7px 0;border-top:1px dashed #eef0f4;font-size:13px}'
+   +'.fi-ind{margin-left:34px}.fi-tc{display:grid;grid-template-columns:22px minmax(0,1fr) 100px 52px 230px;gap:10px;align-items:center;padding:7px 0;border-top:1px dashed #eef0f4;font-size:13px}'
    +'.fi-tc:first-child{border-top:0}.fi-ic{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}'
-   +'.fi-ch{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:7px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}'
+   +'.fi-ch{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:7px;max-width:230px;line-height:1.35}'
    +'.fi-le{font-size:12.5px;margin-top:8px;padding:6px 10px;border-radius:8px;line-height:1.45}.fi-mu{font-size:11.5px;color:#64748b}'
    +'.fi-key{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.fi-key span{font-size:11.5px;padding:3px 9px;border-radius:7px;font-weight:600}'
    +'@media(max-width:760px){.fi-r{grid-template-columns:1fr}.fi-ind{margin-left:12px}.fi-tc{grid-template-columns:22px minmax(0,1fr) auto}.fi-tc .fi-mu{display:none}}'
@@ -70466,9 +70490,9 @@ function _peFichaHtml(d,hoy,AV){
     x.tac.forEach(y=>{const t=y.t;const st=t.estado||'pend';
       const ic=st==='hecha'?['✓','#15803d','#dcfce7']:st==='curso'?['◐','#b45309','#fef3c7']:y.venc?['!','#b91c1c','#fee2e2']:['','#94a3b8','#f1f5f9'];
       const PP=t.prueba?(PE_PRUEBAS[t.prueba]||PE_PRUEBAS.manual):null;
-      const pz=st==='hecha'?chip(true,'hecha'):!PP?chip(false,'sin prueba'):t.prueba==='manual'?chip(null,'a mano'):chip(y.P?y.P.ok:null,(y.P&&y.P.txt)||(ctx.cargando?'midiendo…':'sin dato hoy'));
+      const pz=st==='hecha'?chip(true,'hecha'):!PP?chip(false,'sin prueba'):t.prueba==='manual'?chip(null,'a mano'+(t.comp?': '+t.comp:'')):chip(y.P?y.P.ok:null,(y.P&&y.P.txt)||(ctx.cargando?'midiendo…':'sin dato hoy'));
       h+='<div class="fi-tc"><span class="fi-ic" style="color:'+ic[1]+';background:'+ic[2]+';border:1.5px solid '+ic[1]+'55">'+ic[0]+'</span><span style="line-height:1.4'+(st==='hecha'?';color:#64748b':'')+'">'+escapeHtml(t.n||'')
-        +((y.igualEst||y.esRes)&&st!=='hecha'?'<div style="font-size:11.5px;color:#b45309;margin-top:2px">⚠ Su prueba mide un resultado, no si la acción se hizo: corregir en el paso 2c.</div>':'')+'</span>'
+        +(t.nota?'<div style="font-size:11.5px;color:#64748b;margin-top:2px">'+escapeHtml(t.nota)+'</div>':'')+((y.igualEst||y.esRes)&&st!=='hecha'?'<div style="font-size:11.5px;color:#b45309;margin-top:2px">⚠ Su prueba es el mismo número de la estrategia: no dice si la acción se hizo.</div>':'')+'</span>'
         +'<span class="fi-mu">'+escapeHtml(t.resp||'—')+'</span><span class="fi-mu'+(y.venc?'" style="color:#b91c1c;font-weight:600':'')+'">'+fd(t.fecha)+'</span><span>'+pz+'</span></div>';});
     h+='</div></div>';});
   h+='<div class="dk-mut" style="font-size:12px;line-height:1.55;margin-top:6px">Cómo se lee, de abajo hacia arriba: la <b>prueba</b> dice si la táctica se hizo · el <b>valor anticipado</b> dice si la estrategia funciona · el <b>valor de resultado</b> dice si el objetivo se cumple. Prueba en verde y valor de la estrategia quieto → la táctica no sirve. Estrategias en verde y objetivo quieto → falta una estrategia. Para cambiar textos, fechas o responsables: 🎯 Objetivos, estrategias y tácticas.</div>';
