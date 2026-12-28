@@ -15,6 +15,7 @@ const L=[{orden:0,opcion:'principal',cantidad:100,precio_unitario:10,peso_kg:0.0
 const T=_preTotales(L);A(T.t1===2000,'total pedido 2000 ('+T.t1+')');A(T.t2===1900,'total con alternativas 1900 ('+T.t2+')');A(T.hayAlt,'hay alternativas');A(Math.abs(T.pkg-2000)<1e-6,'$/kg 2000');
 A(Math.abs(_preTotales([{opcion:'principal',cantidad:10,precio_unitario:5},{opcion:'principal',cantidad:10,precio_unitario:10,peso_kg:0.01}]).pkg-1000)<1e-6,'$/kg ignora renglones sin peso');
 A(_preTotales([{opcion:'principal',cantidad:0,precio_unitario:31.16}]).t1===0,'lista sin cantidades: total 0');
+const M=_preTotales([{orden:0,opcion:'principal',cantidad:10,precio_unitario:10},{orden:1,opcion:'alternativa',cantidad:10,precio_unitario:5},{orden:2,opcion:'alternativa',cantidad:10,precio_unitario:3}]);A(M.multiAlt&&!M.hayAlt&&M.t1===100,'varias opciones: sin total con alternativas');
 const p={estado:'aceptado',cliente_id:7};
 A(_preSinCargar(p,[{producto_id:1,opcion:'principal',precio_unitario:31.16}]).length===1,'precio distinto al que factura → aviso');
 A(_preSinCargar(p,[{producto_id:1,opcion:'principal',precio_unitario:20}]).length===0,'mismo precio → sin aviso');
