@@ -33,5 +33,5 @@ const gr=src.match(/async function guardarRemito\(\)\{[\s\S]*?\n\}/)[0];A(gr.ind
 A(/if\(mot\.length<4\)/.test(src)&&/if\(bajo&&!opt\.sinClave\)pedirAdminYEjecutar\(\(\)=>res\(\{motivo:mot,clave:true\}\)\)/.test(src),'22c: motivo obligatorio y clave debajo del piso');
 const ge=src.match(/async function guardarEditarPedido\(pedidoId\)\{[\s\S]*?\n\}/)[0];A(ge.indexOf('_pxConfirmar')>0&&ge.indexOf('_pxConfirmar')<ge.indexOf('pedirAdminYEjecutar(async'),'22e: corregir un pedido pide motivo antes de guardar');
 const gx=src.match(/async function guardarEditarRemitoPrecios\(\)\{[\s\S]*?\n\}/)[0];A(gx.indexOf('_pxConfirmar')>0&&/_pxRegistrar\(_x,_pxR\.conf/.test(gx),'22e: corregir un remito pide motivo y registra');
-A((src.match(/<div class="prec-hub" data-on="/g)||[]).length===4&&!/\['grupos','🧩 Englobar clientes'\]/.test(src),'22e: hub en dos zonas; grupos fuera de Análisis');
+A((src.match(/<div class="prec-hub" data-on="/g)||[]).length===5&&!/\['grupos','🧩 Englobar clientes'\]/.test(src),'22e: hub en dos zonas; grupos fuera de Análisis');
 console.log('✓ precio_escalera '+n+' ok');
