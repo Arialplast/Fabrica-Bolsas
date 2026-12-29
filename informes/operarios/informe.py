@@ -164,7 +164,7 @@ def calc(args):
         print(f"\n== {x['nombre']} ({x['area']}) id {e}")
         for k, et, *_ in P:
             w = x['agg'].get(k)
-            if not w or not w.get('dias'): print(f"  {k} {et}: sin datos ({int(w['trab']) if w else 0} turnos)"); continue
+            if not w or not w.get('dias'): print(f"  {k} {et}: sin datos ({int(w.get('trab', 0)) if w else 0} turnos)"); continue
             if x['area'] == 'Corte':
                 mu = meta_uso(P[0][2]); mt = CFG.get('metas', {})
                 print(f"  {k} {et}: USO {100*w['cort']/w['fich']:.0f}% (meta {100*mu:.0f}% → {'CUMPLE' if w['cort']/w['fich'] >= mu else 'NO CUMPLE'}) · al entrar {w['arr']/w['dias']:.0f} min/turno (meta ≤ {mt.get('arranque_min')}) · al salir {w['cie']/w['dias']:.0f} min/turno (meta ≤ {mt.get('cierre_min')})")
