@@ -1,4 +1,7 @@
-"""Foto semanal del Uso del tiempo de corte para el MES (ficha Producción y costos → ⏱ Uso del tiempo del corte).
+"""OBSOLETO desde el 31/12/2026 (build 28e): la ficha ⏱ del MES ya no lee esta foto; lee la función corte_semana de la base
+(fuente única, la misma de las tareas Corte diario y semanal). No hace falta correrlo. Se deja por historia.
+
+Foto semanal del Uso del tiempo de corte para el MES (ficha Producción y costos → ⏱ Uso del tiempo del corte).
 Uso (solo con --tipo semana, después de `informe.py calc`):  python3 uso_semanal.py <dir_trabajo>
 Imprime UNA sentencia SQL: correrla con execute_sql. Es la ÚNICA escritura permitida del informe (German, 23/12/2026):
 guarda en configuracion «uso_corte_semanas» → sem[<lunes>][<id empleado>] = {n, fich, cort, arr, cie} (minutos).

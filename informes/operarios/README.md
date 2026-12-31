@@ -30,7 +30,7 @@ python3 informe.py rango --tipo dia        # o --tipo semana. Imprime DESDE y HA
 2. `TZ=America/Argentina/Buenos_Aires python3 informe.py calc --tipo dia --dir $W` (o `--tipo semana`).
    Imprime un resumen por empleado: el período, la comparación, cada turno, las paradas largas,
    las bobinas desviadas y las órdenes cerradas. Con eso se escriben los textos.
-   **Solo en el semanal:** `python3 uso_semanal.py $W` imprime una sentencia SQL; correrla con `execute_sql`. Guarda
+   **(OBSOLETO desde 31/12/2026: NO correr.** La ficha ⏱ del MES lee la función `corte_semana` de la base, fuente única del corte.) Antes: `python3 uso_semanal.py $W` imprimía una sentencia SQL; correrla con `execute_sql`. Guarda
    la semana en `configuracion` «uso_corte_semanas», que alimenta la ficha ⏱ Uso del tiempo del corte del MES. Es la
    ÚNICA escritura permitida del informe (German, 23/12/2026); todo lo demás sigue siendo solo lectura.
 3. Escribir `$W/textos.json` (formato abajo) mirando SOLO ese resumen y `metricas.json`.
