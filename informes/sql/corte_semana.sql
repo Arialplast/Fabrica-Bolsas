@@ -3,6 +3,8 @@
 -- La usan: las tareas de corte, la ficha ⏱ Uso del tiempo del corte del Plan de empresa y cualquier informe nuevo. Nadie recalcula.
 -- Jornada 06 a 06. d1..d2 = jornadas. Meta de uso según la fecha (plan 2027): 70 % · 75 % desde 01/03/2027 · 80 % desde 01/06/2027.
 -- Solo lectura.
+-- v2 (31/12): «sin_fichada» incluye bobinas escaneadas sin operario («sin nombre»): así sin_fichada suma exacto total.kg_sin_turno
+-- y los días suman exacto la semana.
 create or replace function public.corte_semana(p_d1 date, p_d2 date)
 returns json language sql stable security invoker set search_path = public as $fn$
 with recursive par as (select p_d1 d1, p_d2 d2, 8300.0 meta_sem, (case when p_d1>=date '2027-06-01' then 0.80 when p_d1>=date '2027-03-01' then 0.75 else 0.70 end)::numeric meta_uso, 3.5 v_ref, 24.3 g_ref),
@@ -41,7 +43,7 @@ dia as (select coalesce(b.e,r.e) e, coalesce(b.j,r.j) j, coalesce(r.h,0) rol, co
 det as (select d.*, emp.nom, emp.cortador, coalesce(p.km,0) km, coalesce(p.kg,0) kg, q.nc,q.mc,q.nl,q.ml,q.ncb,q.mcb, mn.envasado,mn.impresion,mn.sin_prueba,mn.descanso,mn.cambios,mn.falla,mn.sin_trabajo,mn.otro,mn.sin_motivo, coalesce(mn.envasado,0)+coalesce(mn.impresion,0) justif
  from dia d join emp on emp.id=d.e left join prod p on p.e=d.e and p.j=d.j left join pq q on q.e=d.e and q.j=d.j left join mn on mn.e=d.e and mn.j=d.j where emp.cortador or coalesce(p.kg,0)>0),
 gen as (select ((t at time zone 'America/Argentina/Buenos_Aires')-interval '6 hours')::date j, sum(mt)/1000 km, sum(kg) kg from scan, lim where t>=lim.a and t<lim.z group by 1),
-sf as (select ((s.t at time zone 'America/Argentina/Buenos_Aires')-interval '6 hours')::date j, emp.nom, sum(mt)/1000 km, sum(kg) kg, bool_or(exists (select 1 from rol where rol.e=s.e and s.t between ra-interval '2 hours' and rz+interval '2 hours')) con_rol from scan s join emp on emp.id=s.e, lim where s.t>=lim.a and s.t<lim.z and not exists (select 1 from pj where pj.e=s.e and pj.p @> s.t) group by 1,2),
+sf as (select ((s.t at time zone 'America/Argentina/Buenos_Aires')-interval '6 hours')::date j, coalesce(emp.nom,'sin nombre') nom, sum(mt)/1000 km, sum(kg) kg, bool_or(exists (select 1 from rol where rol.e=s.e and s.t between ra-interval '2 hours' and rz+interval '2 hours')) con_rol from scan s left join emp on emp.id=s.e, lim where s.t>=lim.a and s.t<lim.z and not exists (select 1 from pj where pj.e=s.e and pj.p @> s.t) group by 1,2),
 cal as (select (t at time zone 'America/Argentina/Buenos_Aires')::date j, sum(mt)/1000 km, sum(kg) kg from scan, par where (t at time zone 'America/Argentina/Buenos_Aires')::date between d1 and d2 group by 1),
 hab as (select coalesce(sum(case when extract(isodow from j)=6 then 0.5 else 1 end) filter (where j<=d2),0) d, sum(case when extract(isodow from j)=6 then 0.5 else 1 end) ds from (select distinct j from rol where extract(isodow from j)<7 and not exists (select 1 from feriados f where f.fecha=j and f.activo)) x, par),
 q as (select t.*, par.*, meta_sem*d/5.5 meta, meta_sem*ds/5.5 meta_s, (meta_sem*d/5.5)/(meta_uso*v_ref*g_ref)*60 rol_ref, (select sum(kg) from gen) kg_t, (select sum(km) from gen) km_t

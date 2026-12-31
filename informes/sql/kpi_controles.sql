@@ -1,0 +1,5 @@
+-- CONTROLES DE LAS FUENTES ÚNICAS (31/12/2026). Correr ANTES y DESPUÉS de tocar cualquier fuente:  select * from kpi_controles() where not ok;
+-- Vacío = todo bien. Una fila = no se sube nada hasta explicarla.
+-- (definición completa aplicada en la base con la migración kpi_controles; ver pg_get_functiondef('kpi_controles()'::regprocedure))
+-- Casos: golden 14-19/12/2026 (6.401 kg · 332,9 km · uso 71 % Braian y Sergio) + coherencia de las últimas 8 semanas
+-- (cortadores + extrusores + sin turno = total; los días suman la semana; tolerancia ±2/±3 kg por redondeo).
