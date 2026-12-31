@@ -8,7 +8,7 @@ A(_prgPedEmpezado(T,{})&&!_prgPedEmpezado([{oc:{id:2,estado:'Pendiente'}}],{}),'
 A(_prgPedEmpezado([{oc:{id:2,estado:'Pendiente'}}],{2:{pctAvance:30}}),'o con avance');
 const av=_prgPedAvance(T,{3:{pctAvance:100}});A(av.n===2&&av.tot===3,'2 de 3 medidas cortadas: '+av.n+'/'+av.tot);
 // regla: a igual día, primero el pedido ya empezado; las medidas de un pedido, juntas
-const D=86400000,t0=Date.now()+2*D;   // 10e: fechas relativas a hoy (con fechas fijas la prueba vencía)
+const D=86400000,t0=(()=>{const x=Date.now()+2*D;const d=new Date(x-3*3600000);d.setUTCHours(15,0,0,0);return d.getTime();})();   // 10e: fechas relativas a hoy · 31b: anclada al mediodía (12:00 AR): de madrugada «promesa − horas» cruzaba la medianoche y la prueba fallaba sola
 let _regTest={};const _cliRegimen=id=>_regTest[id]||'entrega';
 let _prioTest=[];const _prgPrio=()=>new Set(_prioTest);
 const C={ord_corte:[10,11,12,13].map(id=>({id})),ordenes:[]};const _cliClase=()=>'B';const _oesDeOC=()=>[];const _ordDuracion=()=>({estHs:2});
