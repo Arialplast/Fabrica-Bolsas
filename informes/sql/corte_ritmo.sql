@@ -1,4 +1,8 @@
--- FUENTE ÚNICA del RITMO del corte (31/12/2026). Es la CONSULTA 2 de las tareas de corte (aprobada por German 26/12) con grano fino:
+-- FUENTE ÚNICA del RITMO del corte — v2 (31/12/2026, aprobado por German): REFERENCIA FIJA POR DÍA = p90 de los 14 días que terminan
+-- al cierre de esa jornada (por máquina y producto, ≥5 tandas; si no, de la máquina). Así un día da lo mismo pedido solo o dentro de
+-- la semana (v1 tomaba los 14 días antes del FIN del período: el lunes 14/12 de Sergio daba 80,6 solo y 91,4 dentro de la semana).
+-- La definición vigente está en la base: select pg_get_functiondef('corte_ritmo(date,date)'::regprocedure);
+-- Texto de la v1: Es la CONSULTA 2 de las tareas de corte (aprobada por German 26/12) con grano fino:
 -- una fila por operario × máquina × jornada (06-06) con golpes, golpes esperados al mejor ritmo (p90 de 14 días de esa máquina y
 -- producto) y minutos. Ritmo de cualquier período = Σ golpes ÷ Σ esperados (suma exacta: la semana es la suma de los días).
 create or replace function public.corte_ritmo(p_d1 date, p_d2 date)
