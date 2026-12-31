@@ -1,0 +1,4 @@
+-- FUENTE ÚNICA de la referencia de ritmo del corte para un día (31/12/2026). Definición vigente en la base:
+-- select pg_get_functiondef('corte_ritmo_ref(date)'::regprocedure);
+-- p90 de golpes/min de las tandas (≥5 min) de los 14 días que terminan al cierre de la jornada, por máquina y producto (≥5 tandas)
+-- y por máquina (p null). Comprobado 30/12: Σ ref × minutos = esperado de corte_ritmo para Celia, Braian y Sergio (12.275 / 10.002 / 11.137).
