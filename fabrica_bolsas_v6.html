@@ -19624,8 +19624,16 @@ function _cvvTablaOps(D,sinOps){
 const CPZ_OBJ=0.80,CPZ_ALARMA_MIN=10;
 const CPZ={ref:null,refT:0,refP:null,mot:[],motT:0,motP:null,avisado:{}};
 function _cpzRefCargar(){
-  if(CPZ.refP)return CPZ.refP;if(CPZ.ref&&Date.now()-CPZ.refT<3600000)return Promise.resolve(CPZ.ref);
-  CPZ.refP=(async()=>{try{await _oeeCorteCargar();const R=_oeeCorte();_bphGuardar(R);if(R&&R.REF){CPZ.ref={REF:R.REF,refM:R.refM||{}};CPZ.refT=Date.now();}}catch(e){}finally{CPZ.refP=null;}
+  if(CPZ.refP)return CPZ.refP;if(CPZ.ref&&Date.now()-CPZ.refT<3600000&&CPZ.refJ===_cvvJornada(Date.now()))return Promise.resolve(CPZ.ref);
+  // 28i: FUENTE ÚNICA — la referencia de ritmo (golpes/min de cada máquina con cada producto) sale de corte_ritmo_ref(jornada),
+  // la misma de corte_ritmo/corte_semana: el objetivo de la pizarra y el «hoy va al X %» de cada máquina usan el mismo 100 % que el
+  // ritmo de la tabla de operarios y del informe. Antes salía de _oeeCorte (14 días hasta ahora, otra cuenta).
+  CPZ.refP=(async()=>{try{const r=await sb.rpc('corte_ritmo_ref',{p_dia:_cvvJornada(Date.now())});if(r.error)throw r.error;
+      const REF={},refM={};(r.data||[]).forEach(x=>{const v=parseFloat(x.gpm);if(!(v>0))return;if(x.p==null)refM[x.m]=v;else REF[x.m+'|'+x.p]=v;});
+      CPZ.ref={REF,refM,fuente:'corte_ritmo_ref'};CPZ.refT=Date.now();CPZ.refJ=_cvvJornada(Date.now());}catch(e){console.warn('referencia de ritmo',e);}
+    // las bolsas por hora para planificar (_bphGuardar) siguen saliendo del OEE de corte, como antes: es otra cosa
+    try{_oeeCorteCargar().then(()=>{try{_bphGuardar(_oeeCorte());}catch(e){}}).catch(()=>{});}catch(e){}
+    CPZ.refP=null;
     try{if(document.getElementById('page-corte-vivo')?.classList.contains('active'))_cvvPintar();}catch(e){}return CPZ.ref;})();
   return CPZ.refP;
 }
@@ -19662,7 +19670,7 @@ function _cpzGrilla(D,a0,nH){
   return {a,z,H,tot,ahora};
 }
 function _cpzPizarraHTML(D){
-  if(!CPZ.ref){_cpzRefCargar();return '<section class="evx-sec"><div class="evx-sechead"><h2>Pizarra hora a hora</h2><span class="evx-lbl">calculando el ritmo de referencia…</span></div></section>';}
+  if(!CPZ.ref){_cpzRefCargar();return '<section class="evx-sec"><div class="evx-sechead"><h2>Pizarra hora a hora</h2><span class="evx-lbl">leyendo la referencia de ritmo (fuente única)…</span></div></section>';}
   const G=_cpzGrilla(D);const f=v=>_evvF(Math.round(v));const hh=t=>String(new Date(t).getHours()).padStart(2,'0')+':00';
   const cls=(r,o)=>{if(o==null||!(o>0))return '';const p=r/o;return p>=0.95?'':p>=0.8?'warnTxt':'badTxt';};   // 18f: normal sin color (ISA-101)
   const pct=(r,o)=>o>0?Math.round(r/o*100)+' %':'—';
